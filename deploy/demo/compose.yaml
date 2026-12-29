@@ -1,0 +1,78 @@
+# The public application has no network interface except loopback. The relay
+# can reach only its dedicated Unix socket, not the private app or database.
+services:
+  socket-init:
+    image: "${COFFEE_LAB_DEMO_IMAGE:?Set a verified release image}"
+    pull_policy: never
+    user: '0:0'
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - socket:/relay
+    command: ["sh", "-ec", "chown 0:0 /relay; chmod 0700 /relay; chown 10001:10001 /relay"]
+
+  app:
+    image: "${COFFEE_LAB_DEMO_IMAGE:?Set a verified release image}"
+    pull_policy: never
+    network_mode: none
+    depends_on:
+      socket-init:
+        condition: service_completed_successfully
+    environment:
+      PHX_SERVER: 'true'
+      PORT: '4001'
+      COFFEE_LAB_WEB_MODE: demo
+      COFFEE_LAB_WEB_ORIGIN: "${COFFEE_LAB_DEMO_ORIGIN:?Set the canonical HTTPS origin}"
+      SECRET_KEY_BASE: "${COFFEE_LAB_DEMO_SECRET:?Generate a separate secret}"
+      RELEASE_COOKIE: "${COFFEE_LAB_DEMO_COOKIE:?Generate a separate release cookie}"
+      RELEASE_DISTRIBUTION: none
+      RELEASE_TMP: /tmp/coffee-lab-demo
+      ERL_AFLAGS: '+S 2:2 +A 4'
+    volumes:
+      - socket:/relay
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=0700
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 512m
+    pids_limit: 128
+    command:
+      - sh
+      - -ec
+      - |
+        mkdir -p "$${RELEASE_TMP}"
+        socat UNIX-LISTEN:/relay/demo.sock,fork,unlink-early,mode=0600 TCP:127.0.0.1:4001 &
+        exec bin/coffee_lab start
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'curl -fsS --max-time 2 -H "Host: $${COFFEE_LAB_WEB_ORIGIN#https://}" -H "X-Forwarded-Proto: https" http://127.0.0.1:4001/api/recipes/baseline >/dev/null'
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  relay:
+    image: "${COFFEE_LAB_DEMO_IMAGE:?Set a verified release image}"
+    pull_policy: never
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - socket:/relay:ro
+    ports:
+      - "127.0.0.1:${COFFEE_LAB_DEMO_PORT:?Choose a free loopback port}:4001"
+    command: ["socat", "TCP-LISTEN:4001,reuseaddr,fork", "UNIX-CONNECT:/relay/demo.sock"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 64m
+    pids_limit: 64
+
+volumes:
+  socket:

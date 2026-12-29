@@ -71,6 +71,7 @@ a missing database belonging to an established installation. Upgrades, restoring
 an existing Pi database and off-host backups are separate maintenance operations.
 The initial container target supports the private web app and database.
 OAuth MCP tunnel setup and public access are not configured for these targets.
+For anonymous access, use the separate [public demo](demo/README.md).
 
 ## Remote Linux or AWS EC2
 

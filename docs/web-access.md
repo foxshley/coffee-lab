@@ -64,8 +64,9 @@ anonymous demo process on the same host could connect to the owner's
 loopback port and spoof Serve identity headers. Before enabling any Funnel
 route, isolate the guest's network/socket namespace so it cannot reach or
 forge requests to that port, or run the demo on a separate dedicated host.
-The current demo uses ordinary loopback TCP, so run it on a separate host.
-Same-host deployment requires a verified network isolation mechanism.
+The [Docker demo](../deploy/demo/README.md) uses a network-disabled application
+container with a dedicated Unix socket relay. Other same-host deployments
+require an equivalent verified isolation mechanism.
 
 The demo uses:
 
