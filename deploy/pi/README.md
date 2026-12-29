@@ -66,12 +66,13 @@ From the project root on the Pi:
 sudo python3 deploy/pi/install.py --release RELEASE_TAR --release-sha256 SHA256 --tunnel TUNNEL_ZIP --tunnel-sha256 SHA256
 ```
 
-The installer does not start the services. Follow the
+The installer does not start the services. Generate the private app
+configuration with `generate_config.py` before restoring a database. Follow the
 [deployment runbook](../../docs/deployment-runbook.md) for configuration,
 database migration, activation and startup tests.
 
 ## Tests
 
-Run `cd deploy/pi && python3 -m unittest -v test_policy.py test_install.py`
+Run `cd deploy/pi && python3 -m unittest -v test_policy.py test_install.py test_generate_config.py`
 to test watchdog policy and archive validation. Use `systemd-analyze verify`
 to check the installed unit files on Linux.
