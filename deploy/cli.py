@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from deploy import remote, wizard
+from deploy import dependencies, remote, wizard
 from deploy.docker import provision as container
 from deploy.pi import provision as pi
 
@@ -21,7 +21,18 @@ def parser() -> argparse.ArgumentParser:
     cli.add_argument("--host", help="existing trusted SSH host, e.g. user@server")
     cli.add_argument("--checkout", help="absolute repository path on the remote host")
 
+    cli.add_argument(
+        "--with-tailscale", action="store_true", help="include Tailscale in dependency setup"
+    )
+
     modes = cli.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--dependencies",
+        action="store_const",
+        const="dependencies",
+        dest="action",
+        help="install missing host packages",
+    )
     modes.add_argument("--check", action="store_const", const="check", dest="action")
     modes.add_argument("--start", action="store_const", const="start", dest="action")
     modes.add_argument("--stop", action="store_const", const="stop", dest="action")
@@ -30,7 +41,27 @@ def parser() -> argparse.ArgumentParser:
     return cli
 
 
-def configuration_fields(target: str) -> tuple[wizard.Field, ...]:
+def configuration_fields(target: str, action: str = "install") -> tuple[wizard.Field, ...]:
+    if action == "dependencies":
+        networking = wizard.Field(
+            "with_tailscale",
+            "Install Tailscale",
+            "no",
+            "Left/right or Space to change",
+            choices=("no", "yes"),
+        )
+        if target == "ssh":
+            return (
+                wizard.Field("host", "Trusted SSH host", hint="SSH alias or user@hostname"),
+                wizard.Field(
+                    "checkout",
+                    "Remote repository path",
+                    hint="Absolute path to an existing checkout",
+                ),
+                networking,
+            )
+        return (networking,)
+
     port = wizard.Field(
         "port", "Private web port", str(container.DEFAULT_PORT), "Loopback port, 1024–65535"
     )
@@ -69,6 +100,12 @@ def configuration_fields(target: str) -> tuple[wizard.Field, ...]:
 def validate_selection(selection: wizard.Selection) -> None:
     """Validate entered values before showing the confirmation screen."""
     values = selection.values
+    if selection.action == "dependencies":
+        if values.get("with_tailscale") not in ("no", "yes"):
+            raise ValueError("Select whether to install Tailscale")
+        if selection.target == "ssh":
+            remote.validate(values["host"], values["checkout"], None)
+        return
     if selection.target == "pi":
         if not values["config"]:
             raise ValueError("Private setup file is required")
@@ -92,7 +129,10 @@ def selection_arguments(selection: wizard.Selection) -> list[str]:
     if selection.action != "install":
         arguments.append(f"--{selection.action}")
     for key, value in selection.values.items():
-        if value:
+        if key == "with_tailscale":
+            if value == "yes":
+                arguments.append("--with-tailscale")
+        elif value:
             arguments.append(f"--{key.replace('_', '-')}={value}")
     return arguments
 
@@ -111,6 +151,28 @@ def interactive(cli: argparse.ArgumentParser) -> None:
 def dispatch(args: argparse.Namespace) -> None:
     # Existing command-line Pi invocations remain valid. New targets are explicit.
     target = args.target or "pi"
+
+    if args.with_tailscale and args.action != "dependencies":
+        raise ValueError("--with-tailscale requires --dependencies")
+    if args.action == "dependencies":
+        if args.config or args.state_dir:
+            raise ValueError("Host dependency setup does not use deployment configuration")
+        if target == "ssh":
+            if not args.host or not args.checkout:
+                raise ValueError("SSH setup requires --host and --checkout")
+            remote.deploy(
+                args.host,
+                args.checkout,
+                None,
+                args.port,
+                args.action,
+                with_tailscale=args.with_tailscale,
+            )
+        else:
+            if args.host or args.checkout:
+                raise ValueError("Choose the SSH target for a remote host")
+            dependencies.install(target, args.with_tailscale)
+        return
 
     if target == "pi":
         if args.action == "stop" or args.host or args.checkout or args.state_dir:

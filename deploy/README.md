@@ -10,6 +10,26 @@ Use `--check` for a read-only host preflight, `--start` to install and start
 services, and the Docker/SSH `--stop` option to stop a stack without deleting
 its data. Set `NO_COLOR=1` or `COFFEE_LAB_REDUCED_MOTION=1` for a simpler display.
 
+## Host dependencies
+
+Choose **Install host dependencies** before deployment. Tailscale is optional
+and disabled by default. The Mac target uses Homebrew for Docker Desktop and
+Tailscale. Linux uses apt on Debian 13 or Ubuntu 24.04 (Docker only). Raspberry
+Pi requires Debian 13 ARM64 and a healthy power supply.
+
+```sh
+sudo python3 setup.py --target pi --dependencies --with-tailscale
+python3 setup.py --target docker --dependencies
+python3 setup.py --target ssh --host user@server --checkout /srv/coffee-lab --dependencies
+```
+
+Linux package installation requires root or non-interactive sudo. Python,
+Homebrew on macOS, the remote checkout and SSH access must already be available.
+Existing Docker and Tailscale installations are preserved. The installer does
+not upgrade or replace an existing container engine, join a tailnet, or change
+network sharing settings. Complete Docker or Tailscale onboarding separately.
+Run **Check prerequisites** before installing the application.
+
 ## Raspberry Pi
 
 Native systemd deployment retains the Pi hardware watchdog, local PostgreSQL,
@@ -57,7 +77,7 @@ OAuth MCP tunnel setup and public access are not configured for these targets.
 Use an existing dedicated Linux server with the same Docker requirements,
 Python 3.11+, a trusted SSH host key, non-interactive SSH authentication and
 a checkout of this repository. This option runs the same Docker setup on the
-remote host. It does not create an EC2 instance or install Docker.
+remote host. It does not create an EC2 instance. Use the dependency operation to install Docker on a supported host.
 
 ```sh
 python3 setup.py --target ssh --host user@server --checkout /srv/coffee-lab --check

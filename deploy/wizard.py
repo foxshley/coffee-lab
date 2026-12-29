@@ -44,6 +44,11 @@ ACTIONS = (
     Option("check", "Check prerequisites", "Inspect the host without writing or starting anything"),
     Option("install", "Install only", "Prepare the deployment and leave services inactive"),
     Option("start", "Install and start", "Prepare the deployment and verify the app endpoint"),
+    Option(
+        "dependencies",
+        "Install host dependencies",
+        "Install missing packages and optional Tailscale",
+    ),
     Option("exit", "Cancel", "Return without making changes"),
 )
 CONTAINER_ACTIONS = (
@@ -60,6 +65,7 @@ class Field:
     initial: str = ""
     hint: str = ""
     required: bool = True
+    choices: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -106,6 +112,14 @@ class FormState:
             return None
 
         value = self.values[self.selected]
+        choices = self.fields[self.selected].choices
+        if choices:
+            if key in (curses.KEY_LEFT, curses.KEY_RIGHT, " "):
+                step = -1 if key == curses.KEY_LEFT else 1
+                self.values[self.selected] = choices[(choices.index(value) + step) % len(choices)]
+                self.cursor = len(self.values[self.selected])
+                self.error = ""
+            return None
         if key == curses.KEY_LEFT:
             self.cursor = max(0, self.cursor - 1)
         elif key == curses.KEY_RIGHT:
@@ -171,7 +185,7 @@ def draw(
     accent, normal, highlight = colors
 
     # Compact terminals still get a complete, navigable menu.
-    compact = height < 30 or width < 64
+    compact = height < max(30, 19 + 2 * len(options)) or width < 64
     margin = max(2, (width - 66) // 2)
     put(window, 1, margin, "COFFEE LAB  /  DEPLOYMENT STUDIO", accent)
     put(window, 2, margin, "─" * min(62, width - margin - 2), accent)
@@ -187,7 +201,11 @@ def draw(
     put(window, row, margin, title.upper(), accent)
     row += 2
 
-    for index, option in enumerate(options):
+    rows_per_option = 1 if compact else 2
+    visible = max(1, (height - row - 3) // rows_per_option)
+    first = max(0, min(selected, len(options) - visible))
+    for index in range(first, min(first + visible, len(options))):
+        option = options[index]
         marker = "›" if index == selected else " "
         label = f" {marker} {index + 1:>2}. {option.title}"
         style = highlight if index == selected else normal
@@ -300,7 +318,7 @@ def draw_form(window, target: str, form: FormState, colors) -> None:
         visible = value[offset : offset + field_width]
         style = highlight if active else normal | curses.A_REVERSE
         put(window, row + 1, margin, visible.ljust(field_width), style)
-        if active:
+        if active and not item.choices:
             active_position = (row + 1, margin + form.cursor - offset)
         row += 2
 
@@ -312,6 +330,7 @@ def draw_form(window, target: str, form: FormState, colors) -> None:
         else "Tab/↑↓ Field  Enter Next  Ctrl+U Clear  Esc Back"
     )
     put(window, height - 2, margin, footer, accent)
+    set_cursor(active_position is not None)
     if active_position is not None:
         set_cursor(True)
         try:
@@ -381,6 +400,8 @@ def draw_review(
 
     if action == "check":
         note = "Read-only prerequisite check. No installation."
+    elif action == "dependencies":
+        note = "Installs host packages only. No app deployment or login."
     elif action == "stop":
         note = "Stops this deployment. Database and credentials are kept."
     else:
@@ -550,7 +571,7 @@ def run_operation(window, selection: Selection, command: list[str], colors) -> s
 
 def graphical_wizard(
     window,
-    fields_for: Callable[[str], Sequence[Field]],
+    fields_for: Callable[[str, str], Sequence[Field]],
     validate: Callable[[Selection], None],
     command_for: Callable[[Selection], list[str]],
 ) -> None:
@@ -572,7 +593,7 @@ def graphical_wizard(
             if action == "back":
                 break
 
-            form = FormState(fields_for(target))
+            form = FormState(fields_for(target, action))
             target_title = next(option.title for option in TARGETS if option.value == target)
             action_title = next(option.title for option in actions if option.value == action)
             while True:
@@ -597,7 +618,7 @@ def graphical_wizard(
 
 
 def run(
-    fields_for: Callable[[str], Sequence[Field]],
+    fields_for: Callable[[str, str], Sequence[Field]],
     validate: Callable[[Selection], None],
     command_for: Callable[[Selection], list[str]],
 ) -> None:

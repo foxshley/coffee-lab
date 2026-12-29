@@ -60,6 +60,9 @@ See [deployment runbook](../../docs/deployment-runbook.md) for migrations, activ
 
 ## Setup
 
+Install missing host packages with `sudo python3 setup.py --target pi --dependencies`.
+Add `--with-tailscale` to install Tailscale. Sign in separately if needed.
+
 Copy [setup.toml.example](config/setup.toml.example) to
 `/etc/coffee-lab/setup.toml` with mode 0600. Specify the verified release,
 tunnel archive, private OAuth settings and new database names. Existing

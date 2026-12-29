@@ -21,15 +21,25 @@ def validate(host: str, checkout: str, state: str | None) -> None:
             raise ValueError(f"Remote {name} must be an absolute path")
 
 
-def command(host: str, checkout: str, state: str | None, port: int, action: str) -> list[str]:
+def command(
+    host: str,
+    checkout: str,
+    state: str | None,
+    port: int,
+    action: str,
+    *,
+    with_tailscale: bool = False,
+) -> list[str]:
     """Quote paths and require a previously trusted SSH host key."""
 
     validate(host, checkout, state)
     arguments = ["python3", "setup.py", "--target", "docker", "--port", str(port)]
     if state is not None:
         arguments.extend(("--state-dir", state))
-    if action in ("check", "start", "stop"):
+    if action in ("check", "start", "stop", "dependencies"):
         arguments.append(f"--{action}")
+    if with_tailscale:
+        arguments.append("--with-tailscale")
 
     remote = f"cd {shlex.quote(checkout)} && exec {shlex.join(arguments)}"
     return [
@@ -46,8 +56,18 @@ def command(host: str, checkout: str, state: str | None, port: int, action: str)
     ]
 
 
-def deploy(host: str, checkout: str, state: str | None, port: int, action: str) -> None:
-    subprocess.run(command(host, checkout, state, port, action), check=True)
+def deploy(
+    host: str,
+    checkout: str,
+    state: str | None,
+    port: int,
+    action: str,
+    *,
+    with_tailscale: bool = False,
+) -> None:
+    subprocess.run(
+        command(host, checkout, state, port, action, with_tailscale=with_tailscale), check=True
+    )
 
     if action == "start":
         forwarding = shlex.join(
