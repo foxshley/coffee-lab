@@ -104,7 +104,9 @@ def create_role(config: str) -> None:
     if os.geteuid() != 0:
         raise ValueError("Run role creation as root")
     command = [
-        "runuser", "-u", "postgres", "--", "createuser", "--pwprompt",
+        "runuser", "-u", "postgres", "--", "env", "-i", "PATH=/usr/bin:/bin",
+        "HOME=/var/lib/postgresql", "PGHOST=/var/run/postgresql", "PGPORT=5432",
+        "PGUSER=postgres", "createuser", "--pwprompt",
         "--login", "--no-superuser", "--no-createdb", "--no-createrole",
         "--no-replication", "--no-bypassrls", "--", role,
     ]

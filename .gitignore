@@ -61,3 +61,7 @@ tunnel-client-v*.zip
 
 # Local milestone reports, historical test evidence and screenshots.
 /docs/_archive/
+
+# Private deployment settings.
+/setup.toml
+/deploy/pi/config/setup.toml

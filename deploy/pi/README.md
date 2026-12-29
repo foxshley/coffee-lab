@@ -58,21 +58,28 @@ cannot recover from card failure.
 
 See [deployment runbook](../../docs/deployment-runbook.md) for migrations, activation, upgrades, backup copies and rollback. For owner access see [web access](../../docs/web-access.md).
 
-## Install
+## Setup
 
-From the project root on the Pi:
+Copy [setup.toml.example](config/setup.toml.example) to
+`/etc/coffee-lab/setup.toml` with mode 0600. Specify the verified release,
+tunnel archive, private OAuth settings and new database names. Existing
+recipes can be restored from a migration bundle.
+
+From the repository root:
 
 ```sh
-sudo python3 deploy/pi/install.py --release RELEASE_TAR --release-sha256 SHA256 --tunnel TUNNEL_ZIP --tunnel-sha256 SHA256
+sudo python3 setup.py
 ```
 
-The installer does not start the services. Generate the private app
-configuration with `generate_config.py` before restoring a database. Follow the
-[deployment runbook](../../docs/deployment-runbook.md) for configuration,
-database migration, activation and startup tests.
+This installs the release and services, generates credentials, creates or
+restores the database and runs migrations. It leaves services inactive.
+Use `--check` to verify prerequisites without changes, or `--start` to enable
+services after setup. Setup refuses unhealthy power and existing installations.
+
+See the [deployment runbook](../../docs/deployment-runbook.md) for upgrading
+and recovering an existing installation.
 
 ## Tests
 
-Run `cd deploy/pi && python3 -m unittest -v test_policy.py test_install.py test_generate_config.py`
-to test watchdog policy and archive validation. Use `systemd-analyze verify`
-to check the installed unit files on Linux.
+Run `python3 -m unittest discover -s deploy/pi -p 'test_*.py'` from the
+repository root.

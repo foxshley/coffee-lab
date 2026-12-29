@@ -1,0 +1,22 @@
+# Copy to /etc/coffee-lab/setup.toml (root, mode 0600).
+# All file paths must be absolute. Keep this filled-in file outside Git.
+release = "/path/to/coffee-lab-linux-arm64.tar.gz"
+release_sha256 = "REPLACE_SHA256"
+tunnel = "/path/to/tunnel-client-linux-arm64.zip"
+tunnel_sha256 = "REPLACE_SHA256"
+
+# Private app settings from app.env.example, with owner and OAuth fields filled in.
+# Database URL, secret key base and release cookie are generated automatically.
+app_settings = "/private/app.settings.env"
+tunnel_key = "/private/tunnel.key"
+jwks = "/private/public-jwks.json"
+
+# New, unused PostgreSQL database and role.
+db_role = "coffee_lab_app"
+database = "coffee_lab_live"
+
+# Optional migration bundle from a stopped source. Omit for a fresh database.
+# migration_bundle = "/private/migration-bundle"
+
+# Optional owner account for read-only backup access.
+# backup_reader = "pi"

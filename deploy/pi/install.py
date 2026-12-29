@@ -290,7 +290,7 @@ def main() -> int:
         ops.chmod(0o755)
         for name in ("policy.py","watchdog.py","mcp-ready.sh"):
             copy_immutable(HERE/name,ops/name,0o755 if name.endswith(".sh") else 0o644)
-        for name in ("backup_archive.py","backup_native.py"):
+        for name in ("backup_archive.py","backup_native.py","migration_bundle.py"):
             copy_immutable(PROJECT/"scripts"/name,ops/name)
         for source in units:
             copy_immutable(source,Path("/etc/systemd/system")/source.name)

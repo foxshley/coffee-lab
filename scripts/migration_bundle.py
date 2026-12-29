@@ -191,6 +191,8 @@ def main() -> None:
     export.add_argument("--destination",required=True,type=Path)
     export.add_argument("--writers-stopped",required=True,action="store_true",
                         help="assert that the operator stopped all application writers")
+    verify=sub.add_parser("verify",help="verify the archive without restoring it")
+    verify.add_argument("--bundle",required=True,type=Path)
     restore=sub.add_parser("restore",help="restore into a fresh database, never overwrite")
     restore.add_argument("--bundle",required=True,type=Path)
     restore.add_argument("--database",required=True,type=identifier)
@@ -199,6 +201,9 @@ def main() -> None:
     try:
         if args.action=="export":
             export_bundle(args.database,args.destination)
+        elif args.action=="verify":
+            verify_bundle(args.bundle)
+            print("Migration bundle verified.")
         else:
             restore_bundle(args.bundle,args.database,args.owner)
     except (OSError,ValueError,RuntimeError,subprocess.CalledProcessError,TypeError,KeyError) as exc:
