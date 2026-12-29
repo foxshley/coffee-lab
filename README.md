@@ -40,13 +40,13 @@ mix assets.setup
 
 Studio: `/brew`. Recipe library: `/recipes`. This mode loads the reference recipe. You can edit parameters and replay pours, but cannot save.
 
-**Temporary phone preview on a trusted LAN** (read-only):
+**LAN preview** (read-only):
 
 ```sh
 ./scripts/start_preview.sh lan <your-private-ipv4>
 ```
 
-Access `/brew` at the configured private IPv4 address and port from the same LAN. The server listens on that IP only. Database writes, MCP, the development dashboard, code reloading and debug errors are disabled. The launcher recompiles when switching modes because Phoenix configures some routes at compile time. Stop with Ctrl+C. Do not forward the port to the internet. Stop any previous preview before reusing its port.
+Binds to the specified private IPv4 address for LAN access. Database writes, MCP, the development dashboard, live reload and debug errors are disabled.
 
 **Development with PostgreSQL** (requires a running Docker engine):
 
