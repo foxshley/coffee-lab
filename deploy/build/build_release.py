@@ -1,21 +1,33 @@
 #!/usr/bin/env python3
 """Stage only reviewed source categories; export a fresh ARM64 release bundle."""
+
 import argparse
 import hashlib
-import tarfile
 import shutil
 import subprocess
+import tarfile
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = (
-    "mix.exs", "mix.lock", "config/config.exs", "config/prod.exs",
-    "config/runtime.exs", "assets/package.json", "assets/package-lock.json",
-    "assets/tsconfig.json", "priv/recipes/ud71_v1.json", "priv/recipes/water-model-v2.json",
-    "priv/static/favicon.ico", "priv/static/robots.txt",
-    "priv/static/images/logo.svg", "priv/static/fonts/geist-sans-v1.9.2.woff2",
-    "priv/static/fonts/geist-OFL.txt", "deploy/build/Dockerfile", ".dockerignore",
+    "mix.exs",
+    "mix.lock",
+    "config/config.exs",
+    "config/prod.exs",
+    "config/runtime.exs",
+    "assets/package.json",
+    "assets/package-lock.json",
+    "assets/tsconfig.json",
+    "priv/recipes/ud71_v1.json",
+    "priv/recipes/water-model-v2.json",
+    "priv/static/favicon.ico",
+    "priv/static/robots.txt",
+    "priv/static/images/logo.svg",
+    "priv/static/fonts/geist-sans-v1.9.2.woff2",
+    "priv/static/fonts/geist-OFL.txt",
+    "deploy/build/Dockerfile",
+    ".dockerignore",
 )
 TREES = {
     "lib": {".ex", ".heex"},
@@ -32,15 +44,19 @@ def stage(context: Path) -> None:
     for directory, suffixes in TREES.items():
         for source in (ROOT / directory).rglob("*"):
             relative = source.relative_to(ROOT)
-            if (source.is_file() and source.suffix in suffixes
-                    and not any(part.startswith(".") for part in relative.parts)):
+            if (
+                source.is_file()
+                and source.suffix in suffixes
+                and not any(part.startswith(".") for part in relative.parts)
+            ):
                 files.add(relative)
 
     for relative in sorted(files):
         source = ROOT / relative
         # Reject symlink traversal even if a file appears to have an allowed suffix.
-        if not source.is_file() or any((ROOT / parent).is_symlink()
-                                       for parent in (relative, *relative.parents)):
+        if not source.is_file() or any(
+            (ROOT / parent).is_symlink() for parent in (relative, *relative.parents)
+        ):
             raise ValueError(f"Missing regular source or symbolic link: {relative}")
         destination = context / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -67,8 +83,9 @@ def verify(export: Path) -> None:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path, help="new output directory")
-    parser.add_argument("--list-context", action="store_true",
-                        help="list staged paths without Docker or output")
+    parser.add_argument(
+        "--list-context", action="store_true", help="list staged paths without Docker or output"
+    )
     args = parser.parse_args()
     if not args.list_context and args.output is None:
         parser.error("provide a new output directory")
@@ -87,12 +104,25 @@ def main():
         output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".coffee-lab-artifact-", dir=output.parent) as tmp:
             export = Path(tmp) / "export"
-            subprocess.run([
-                "docker", "buildx", "build", "--platform", "linux/arm64",
-                "--target", "artifact", "--progress", "plain",
-                "--file", str(context / "deploy/build/Dockerfile"),
-                "--output", f"type=local,dest={export}", str(context),
-            ], check=True)
+            subprocess.run(
+                [
+                    "docker",
+                    "buildx",
+                    "build",
+                    "--platform",
+                    "linux/arm64",
+                    "--target",
+                    "artifact",
+                    "--progress",
+                    "plain",
+                    "--file",
+                    str(context / "deploy/build/Dockerfile"),
+                    "--output",
+                    f"type=local,dest={export}",
+                    str(context),
+                ],
+                check=True,
+            )
             verify(export)
             # Publish only verified complete results; reject existing destinations.
             output.mkdir(exist_ok=False)

@@ -1,11 +1,18 @@
 import base64
-from pathlib import Path
 import stat
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from generate_config import TEMPLATE, create_role, database_credentials, read_private, render_config, write_config
+from generate_config import (
+    TEMPLATE,
+    create_role,
+    database_credentials,
+    read_private,
+    render_config,
+    write_config,
+)
 
 
 class GenerateConfigTest(unittest.TestCase):
@@ -17,7 +24,11 @@ class GenerateConfigTest(unittest.TestCase):
         role, password = database_credentials(first)
         self.assertEqual(role, "coffee_service")
         self.assertEqual(len(password), 64)
-        settings = dict(line.split("=", 1) for line in first.splitlines() if "=" in line and not line.startswith("#"))
+        settings = dict(
+            line.split("=", 1)
+            for line in first.splitlines()
+            if "=" in line and not line.startswith("#")
+        )
         self.assertEqual(len(base64.b64decode(settings["SECRET_KEY_BASE"])), 64)
         self.assertEqual(len(settings["RELEASE_COOKIE"]), 64)
         self.assertIn("COFFEE_LAB_MCP_ISSUER=", first)
@@ -45,7 +56,10 @@ class GenerateConfigTest(unittest.TestCase):
     def test_password_not_passed_as_command_argument(self):
         content = render_config(TEMPLATE.read_text(), "coffee", "database")
         _, password = database_credentials(content)
-        with patch("generate_config.os.geteuid", return_value=0), patch("generate_config.subprocess.run") as run:
+        with (
+            patch("generate_config.os.geteuid", return_value=0),
+            patch("generate_config.subprocess.run") as run,
+        ):
             run.return_value.returncode = 0
             create_role(content)
             args, kwargs = run.call_args

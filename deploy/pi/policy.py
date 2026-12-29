@@ -1,4 +1,5 @@
 """Pure safety policy for dedicated Coffee Lab hosts; no system access."""
+
 from dataclasses import dataclass
 
 
@@ -35,8 +36,10 @@ class Decision:
 def evaluate(sample: Observation, previous: Counter, policy: Policy = Policy()) -> Decision:
     """Evaluate consecutive samples. Historical throttle bits never count as active faults."""
     telemetry_missing = (
-        sample.flags is None or sample.temperature_c is None
-        or sample.filesystem_read_only is None or sample.storage_error is None
+        sample.flags is None
+        or sample.temperature_c is None
+        or sample.filesystem_read_only is None
+        or sample.storage_error is None
     )
     active_undervoltage = sample.flags is not None and bool(sample.flags & 0x1)
     counts = Counter(

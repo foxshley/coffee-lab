@@ -29,15 +29,18 @@ class BackupTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "backup.dump"
             with self.assertRaises(ValueError):
-                write_archive(path, command("print('x'*100)"),
-                              command("print('verified')"), max_bytes=10)
+                write_archive(
+                    path, command("print('x'*100)"), command("print('verified')"), max_bytes=10
+                )
             self.assertFalse(path.exists())
 
     def test_failed_validation_cannot_leave_a_published_archive(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "backup.dump"
             with self.assertRaises(subprocess.CalledProcessError):
-                write_archive(path, command("print('damaged archive')"), command("raise SystemExit(1)"))
+                write_archive(
+                    path, command("print('damaged archive')"), command("raise SystemExit(1)")
+                )
             self.assertFalse(path.exists())
             self.assertEqual(list(Path(directory).iterdir()), [])
 

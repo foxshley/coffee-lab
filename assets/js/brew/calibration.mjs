@@ -37,18 +37,25 @@ export function compareWaterObservation(recipe, observations, overrides = {}) {
     }
   }
   const measuredWater = pours.reduce((sum, pour) => sum + pour.grams, 0);
-  const sim = createWaterSimulation({
-    ...recipe, water_g: measuredWater, pours
-  }, overrides);
+  const sim = createWaterSimulation(
+    {
+      ...recipe,
+      water_g: measuredWater,
+      pours
+    },
+    overrides
+  );
   const finalPourEnd = sim.pours.at(-1).end_s;
 
   let surface_clear_s = null;
   if (observations.surface_clear_s != null) {
     const observed = measuredNumber(observations.surface_clear_s, 'surface_clear_s', true);
-    if (observed < finalPourEnd) throw new RangeError('Final surface-clear observation precedes final pour end');
-    surface_clear_s = sim.end_reason === 'surface_clear'
-      ? residual(observed, sim.duration_s)
-      : { observed, modeled: null, residual: null, reason: 'model_tail_cap' };
+    if (observed < finalPourEnd)
+      throw new RangeError('Final surface-clear observation precedes final pour end');
+    surface_clear_s =
+      sim.end_reason === 'surface_clear'
+        ? residual(observed, sim.duration_s)
+        : { observed, modeled: null, residual: null, reason: 'model_tail_cap' };
   }
 
   let beverage_g = null;
@@ -58,11 +65,13 @@ export function compareWaterObservation(recipe, observations, overrides = {}) {
   if (hasMass) {
     const observed = measuredNumber(observations.beverage_g, 'beverage_g', true);
     const time = measuredNumber(observations.beverage_at_s, 'beverage_at_s', true);
-    if (time < finalPourEnd) throw new RangeError('Final beverage measurement precedes final pour end');
+    if (time < finalPourEnd)
+      throw new RangeError('Final beverage measurement precedes final pour end');
     const predicted = sim.sampleObservation(time);
     beverage_g = {
       ...residual(observed, predicted.drained_g),
-      at_s: time, beyond_replay_end: time > sim.duration_s,
+      at_s: time,
+      beyond_replay_end: time > sim.duration_s,
       modeled_quantity: 'drained water, excluding dissolved coffee solids'
     };
   }

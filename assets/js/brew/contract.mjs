@@ -4,9 +4,14 @@ export const SCHEMA_VERSION = 1;
 export const PRECISION = 6;
 export const UNITS = 1_000_000;
 export const LIMITS = Object.freeze({
-  coffee_g: [0.000001, 1000], water_g: [0.000001, 5000], temp_c: [0, 100],
-  start_s: [0, 3600], grams: [0.000001, 5000], duration_s: [0.000001, 3600],
-  rate_g_s: [0.000001, 500], grind_setting: [0, 10000]
+  coffee_g: [0.000001, 1000],
+  water_g: [0.000001, 5000],
+  temp_c: [0, 100],
+  start_s: [0, 3600],
+  grams: [0.000001, 5000],
+  duration_s: [0.000001, 3600],
+  rate_g_s: [0.000001, 500],
+  grind_setting: [0, 10000]
 });
 
 export function decimalUnits(value, name) {
@@ -20,17 +25,21 @@ export function decimalUnits(value, name) {
 export function quantity(value, name) {
   const [min, max] = LIMITS[name];
   const units = decimalUnits(value, name);
-  if (value < min || value > max) throw new RangeError(`${name} must be between ${min} and ${max}.`);
+  if (value < min || value > max)
+    throw new RangeError(`${name} must be between ${min} and ${max}.`);
   return units;
 }
 
 export function exactMassTotal(pours, water) {
-  return pours.reduce((sum, pour) => sum + quantity(pour.grams, 'grams'), 0n) === quantity(water, 'water_g');
+  return (
+    pours.reduce((sum, pour) => sum + quantity(pour.grams, 'grams'), 0n) ===
+    quantity(water, 'water_g')
+  );
 }
 
 export function validateSchedule(pours) {
   if (!pours.length || pours.length > 30) throw new RangeError('One to thirty pours are required.');
-  const rows = pours.map(pour => ({
+  const rows = pours.map((pour) => ({
     start: quantity(pour.start_s, 'start_s'),
     mass: quantity(pour.grams, 'grams'),
     duration: pour.duration_s == null ? null : quantity(pour.duration_s, 'duration_s'),
@@ -40,19 +49,26 @@ export function validateSchedule(pours) {
   const endLimit = 7200n * scale;
   function endsBy(row, deadline) {
     const gap = deadline - row.start;
-    return row.duration !== null ? row.duration <= gap
-      : row.rate !== null ? row.mass * scale <= gap * row.rate : true;
+    return row.duration !== null
+      ? row.duration <= gap
+      : row.rate !== null
+        ? row.mass * scale <= gap * row.rate
+        : true;
   }
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index];
     const next = rows[index + 1];
     if (row.duration !== null && row.rate !== null) {
       const error = row.duration * row.rate - row.mass * scale;
-      if (error > scale * scale / 10n || error < -scale * scale / 10n)
+      if (error > (scale * scale) / 10n || error < (-scale * scale) / 10n)
         throw new Error(`Pour ${index + 1} rate and duration do not match grams.`);
     }
     if (!endsBy(row, endLimit)) throw new Error(`Pour ${index + 1} ends beyond 7200 seconds.`);
-    if (next && next.start <= row.start) throw new Error(`Pour ${index + 2} must start after pour ${index + 1}.`);
-    if (next && !endsBy(row, next.start)) throw new Error(`Pour ${index + 2} overlaps pour ${index + 1}. Adjust start time, rate or duration.`);
+    if (next && next.start <= row.start)
+      throw new Error(`Pour ${index + 2} must start after pour ${index + 1}.`);
+    if (next && !endsBy(row, next.start))
+      throw new Error(
+        `Pour ${index + 2} overlaps pour ${index + 1}. Adjust start time, rate or duration.`
+      );
   }
 }

@@ -12,10 +12,14 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:4000';
-const chromePath = process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const chromePath =
+  process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const screenshots = process.env.BREW_SCREENSHOT_DIR;
 const endpoint = new URL('/brew', origin);
-assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname), 'Use only a loopback test server');
+assert.ok(
+  ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname),
+  'Use only a loopback test server'
+);
 assert.ok(typeof WebSocket === 'function', 'Node.js with WebSocket support is required');
 
 async function until(predicate, label, timeout = 12_000) {
@@ -28,14 +32,26 @@ async function until(predicate, label, timeout = 12_000) {
 }
 
 const profile = await mkdtemp(join(tmpdir(), 'brew-chrome-'));
-const chrome = spawn(chromePath, [
-  '--headless=new', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
-  `--user-data-dir=${profile}`, '--no-first-run', '--disable-extensions',
-  '--disable-background-networking', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-  'about:blank'
-], { stdio: 'ignore' });
+const chrome = spawn(
+  chromePath,
+  [
+    '--headless=new',
+    '--remote-debugging-port=0',
+    '--remote-debugging-address=127.0.0.1',
+    `--user-data-dir=${profile}`,
+    '--no-first-run',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    'about:blank'
+  ],
+  { stdio: 'ignore' }
+);
 let chromeError;
-chrome.on('error', error => { chromeError = error; });
+chrome.on('error', (error) => {
+  chromeError = error;
+});
 let socket;
 
 try {
@@ -47,8 +63,10 @@ try {
     return port > 0;
   }, 'isolated Chrome launch');
 
-  const tabs = await fetch(`http://127.0.0.1:${port}/json/list`).then(response => response.json());
-  const page = tabs.find(tab => tab.type === 'page');
+  const tabs = await fetch(`http://127.0.0.1:${port}/json/list`).then((response) =>
+    response.json()
+  );
+  const page = tabs.find((tab) => tab.type === 'page');
   assert.ok(page, 'Chrome page exists');
   socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -69,41 +87,53 @@ try {
       if (message.error) reject(new Error(message.error.message));
       else resolve(message.result);
     } else if (message.method === 'Runtime.exceptionThrown') {
-      errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+      errors.push(
+        message.params.exceptionDetails.exception?.description ??
+          message.params.exceptionDetails.text
+      );
     } else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') {
       // Chrome's default favicon and unsupported Performance APIs are unrelated to the brew flow.
       const entry = message.params.entry;
-      if (entry.source !== 'network' || entry.url?.endsWith('/app.js') || entry.url?.includes('/api/recipes/baseline')) {
+      if (
+        entry.source !== 'network' ||
+        entry.url?.endsWith('/app.js') ||
+        entry.url?.includes('/api/recipes/baseline')
+      ) {
         errors.push(entry.text);
       }
     }
   });
 
-  const call = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++callId;
-    const timeout = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error(`DevTools hung on ${method}`));
-    }, 6000);
-    pending.set(id, { resolve, reject, timeout });
-    socket.send(JSON.stringify({ id, method, params }));
-  });
+  const call = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++callId;
+      const timeout = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`DevTools hung on ${method}`));
+      }, 6000);
+      pending.set(id, { resolve, reject, timeout });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
 
-  const evaluate = async expression => {
+  const evaluate = async (expression) => {
     const result = await call('Runtime.evaluate', { expression, returnByValue: true });
     if (result.exceptionDetails) {
-      throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+      throw new Error(
+        result.exceptionDetails.exception?.description ?? result.exceptionDetails.text
+      );
     }
     return result.result.value;
   };
 
-  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-  const fill = (selector, value) => evaluate(`(() => {
+  const click = (selector) =>
+    evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const fill = (selector, value) =>
+    evaluate(`(() => {
     const input = document.querySelector(${JSON.stringify(selector)});
     input.value = ${JSON.stringify(value)};
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  const snapshot = async name => {
+  const snapshot = async (name) => {
     if (!screenshots) return;
     await mkdir(screenshots, { recursive: true });
     const result = await call('Page.captureScreenshot', { format: 'png' });
@@ -112,7 +142,8 @@ try {
   const size = (width, height, mobile = false) =>
     call('Emulation.setDeviceMetricsOverride', { width, height, mobile, deviceScaleFactor: 1 });
   const ready = () => evaluate(`!!document.querySelector('#brew-start:not([disabled])')`);
-  const shot = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).hidden === false`);
+  const shot = (selector) =>
+    evaluate(`document.querySelector(${JSON.stringify(selector)}).hidden === false`);
 
   await call('Page.enable');
   await call('Log.enable');
@@ -122,16 +153,23 @@ try {
   await until(ready, 'baseline loaded and hooks mounted');
 
   assert.equal(await shot('#brew-scene'), true, 'WebGL canvas active');
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(
+    await evaluate(`(() => {
     const r = document.querySelector('#brew-scene').getBoundingClientRect();
     return [r.width, r.height, document.querySelector('#brew-phase').textContent,
       document.querySelector('#brew_water_g').value, document.querySelector('#brew-pour-list').children.length];
-  })()`), [1280, 850, 'Sweet & Silky', '90', 3]);
-  assert.ok(await evaluate(`document.querySelector('.brew-dock').getBoundingClientRect().height <= 200`), 'unexpanded desktop instrument dock remains low profile');
+  })()`),
+    [1280, 850, 'Sweet & Silky', '90', 3]
+  );
+  assert.ok(
+    await evaluate(`document.querySelector('.brew-dock').getBoundingClientRect().height <= 200`),
+    'unexpanded desktop instrument dock remains low profile'
+  );
   await snapshot('brew-desktop-idle');
 
   // The scene must change in idle rather than replacing the user's chosen recipe.
-  const choose = (selector, value) => evaluate(`(() => {
+  const choose = (selector, value) =>
+    evaluate(`(() => {
     const select = document.querySelector(${JSON.stringify(selector)});
     select.value = ${JSON.stringify(value)};
     select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -139,16 +177,44 @@ try {
   const dripperPreset = '[data-catalog-field="dripper"]';
   const serverPreset = '[data-catalog-field="server"]';
   await evaluate(`document.querySelector('#brew-draft-details').open=true`);
-  await until(() => evaluate(`document.fonts.check('500 16px Geist') && getComputedStyle(document.querySelector('#brew-phase')).fontFamily.includes('Geist')`), 'Geist typography');
-  for (const [label, profile] of [['Hario V60', 'v60'], ['Origami ReWork', 'origami'], ['Timemore Crystal Eye', 'crystalEye'], ['CAFEC Deep 27', 'deep27'], ['UD71', 'ud71']]) {
+  await until(
+    () =>
+      evaluate(
+        `document.fonts.check('500 16px Geist') && getComputedStyle(document.querySelector('#brew-phase')).fontFamily.includes('Geist')`
+      ),
+    'Geist typography'
+  );
+  for (const [label, profile] of [
+    ['Hario V60', 'v60'],
+    ['Origami ReWork', 'origami'],
+    ['Timemore Crystal Eye', 'crystalEye'],
+    ['CAFEC Deep 27', 'deep27'],
+    ['UD71', 'ud71']
+  ]) {
     await choose(dripperPreset, label);
-    await until(() => evaluate(`document.querySelector('#brew-scene').dataset.dripperProfile === ${JSON.stringify(profile)}`), `render ${label}`);
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('#brew-scene').dataset.dripperProfile === ${JSON.stringify(profile)}`
+        ),
+      `render ${label}`
+    );
     assert.equal(await evaluate(`document.querySelector('#brew_dripper_model').value`), label);
     assert.equal(await shot('#brew-scene'), true);
   }
-  for (const [label, profile] of [['Glass beaker', 'beaker'], ['Ceramic server', 'ceramic'], ['Glass carafe', 'carafe']]) {
+  for (const [label, profile] of [
+    ['Glass beaker', 'beaker'],
+    ['Ceramic server', 'ceramic'],
+    ['Glass carafe', 'carafe']
+  ]) {
     await choose(serverPreset, label);
-    await until(() => evaluate(`document.querySelector('#brew-scene').dataset.serverProfile === ${JSON.stringify(profile)}`), `render ${label}`);
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('#brew-scene').dataset.serverProfile === ${JSON.stringify(profile)}`
+        ),
+      `render ${label}`
+    );
     assert.equal(await evaluate(`document.querySelector('#brew_server_model').value`), label);
   }
   await choose(dripperPreset, 'Hario V60');
@@ -157,24 +223,41 @@ try {
   await sleep(600);
   await snapshot('brew-v60-beaker');
   await evaluate(`document.querySelector('#brew-templates').open=true`);
-  const starters = [['deep27-small',8,120,'CAFEC Deep 27',3], ['ud71-balanced',10,160,'UD71',3], ['v60-daily',15,250,'Hario V60',3], ['origami-four-pour',15,240,'Origami ReWork',4], ['crystal-eye-two-cups',20,320,'Timemore Crystal Eye',4], ['v60-batch',25,400,'Hario V60',5]];
-  for (const [key,dose,water,dripper,pourCount] of starters) {
+  const starters = [
+    ['deep27-small', 8, 120, 'CAFEC Deep 27', 3],
+    ['ud71-balanced', 10, 160, 'UD71', 3],
+    ['v60-daily', 15, 250, 'Hario V60', 3],
+    ['origami-four-pour', 15, 240, 'Origami ReWork', 4],
+    ['crystal-eye-two-cups', 20, 320, 'Timemore Crystal Eye', 4],
+    ['v60-batch', 25, 400, 'Hario V60', 5]
+  ];
+  for (const [key, dose, water, dripper, pourCount] of starters) {
     await choose('#brew-template', key);
     await click('#brew-apply-template');
-    assert.deepEqual(await evaluate(`(() => {const $=s=>document.querySelector(s);return [$('#brew_coffee_g').valueAsNumber,$('#brew_water_g').valueAsNumber,$('#brew_dripper_model').value,$('#brew-pour-list').children.length];})()`),[dose,water,dripper,pourCount]);
-    assert.equal(await shot('#brew-error'),false);
+    assert.deepEqual(
+      await evaluate(
+        `(() => {const $=s=>document.querySelector(s);return [$('#brew_coffee_g').valueAsNumber,$('#brew_water_g').valueAsNumber,$('#brew_dripper_model').value,$('#brew-pour-list').children.length];})()`
+      ),
+      [dose, water, dripper, pourCount]
+    );
+    assert.equal(await shot('#brew-error'), false);
   }
   await choose('#brew-template', 'v60-daily');
   await click('#brew-apply-template');
   await click('#brew-start');
-  await until(()=>shot('#brew-playback'),'independent complete recipe starts');
+  await until(() => shot('#brew-playback'), 'independent complete recipe starts');
   await click('#brew-reset');
   await evaluate(`document.querySelector('#brew-templates').open=true`);
   await choose('#brew-template', 'reference-recipe');
   await click('#brew-apply-template');
   await choose('#brew-template', 'single-pour');
   await click('#brew-apply-template');
-  assert.deepEqual(await evaluate(`(() => { const rows = document.querySelectorAll('#brew-pour-list fieldset'); return [rows.length, rows[0].querySelector('[data-pour="grams"]').value]; })()`), [1, '90']);
+  assert.deepEqual(
+    await evaluate(
+      `(() => { const rows = document.querySelectorAll('#brew-pour-list fieldset'); return [rows.length, rows[0].querySelector('[data-pour="grams"]').value]; })()`
+    ),
+    [1, '90']
+  );
   await choose('#brew-template', 'bloom-two-pours');
   await click('#brew-apply-template');
   assert.equal(await evaluate(`document.querySelector('#brew-pour-list').children.length`), 3);
@@ -192,58 +275,144 @@ try {
     await fill('[data-model-param="assumed_pour_rate_g_s"]', '7.25');
     await fill('[data-model-param="drain_conductance_g_s_per_cm"]', '0.8');
     await click('#brew-save-new');
-    await until(() => evaluate(`document.querySelector('#brew-save-status').textContent.includes('revision 1')`), 'new recipe saved');
+    await until(
+      () =>
+        evaluate(`document.querySelector('#brew-save-status').textContent.includes('revision 1')`),
+      'new recipe saved'
+    );
     await fill('#brew_title', 'Edited browser test');
     await fill('[data-model-param="assumed_pour_rate_g_s"]', '9.1');
     await fill('[data-model-param="drain_conductance_g_s_per_cm"]', '');
     await click('#brew-save-revision');
-    await until(() => evaluate(`document.querySelector('#brew-save-status').textContent.includes('revision 2')`), 'next revision saved');
+    await until(
+      () =>
+        evaluate(`document.querySelector('#brew-save-status').textContent.includes('revision 2')`),
+      'next revision saved'
+    );
     await call('Page.navigate', { url: new URL(`/recipes/${slug}`, origin).href });
-    await until(() => evaluate(`!!document.querySelector('#revision-1') && !!document.querySelector('#revision-2')`), 'both immutable revisions visible');
-    assert.match(await evaluate(`document.querySelector('#revision-1').textContent`), /Sweet & Silky/);
-    assert.match(await evaluate(`document.querySelector('#revision-2').textContent`), /Edited browser test/);
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('#revision-1') && !!document.querySelector('#revision-2')`
+        ),
+      'both immutable revisions visible'
+    );
+    assert.match(
+      await evaluate(`document.querySelector('#revision-1').textContent`),
+      /Sweet & Silky/
+    );
+    assert.match(
+      await evaluate(`document.querySelector('#revision-2').textContent`),
+      /Edited browser test/
+    );
     await call('Page.navigate', { url: new URL(`/brew/${slug}/1`, origin).href });
     await until(ready, 'historic studio loaded');
     assert.equal(await evaluate(`document.querySelector('#brew_title').value`), 'Sweet & Silky');
-    assert.equal(await evaluate(`document.querySelector('#brew_dripper_model').value`), 'Hario V60');
-    assert.equal(await evaluate(`document.querySelector('#brew_server_model').value`), 'Glass beaker');
-    assert.equal(await evaluate(`document.querySelector('[data-model-param="assumed_pour_rate_g_s"]').value`), '7.25');
-    assert.equal(await evaluate(`document.querySelector('[data-model-param="drain_conductance_g_s_per_cm"]').value`), '0.8');
-    assert.equal(await evaluate(`document.querySelector('[data-model-param="effective_area_cm2"]').value`), '');
-    await until(() => evaluate(`document.querySelector('#brew-scene').dataset.serverProfile === 'beaker'`), 'saved equipment rendered');
+    assert.equal(
+      await evaluate(`document.querySelector('#brew_dripper_model').value`),
+      'Hario V60'
+    );
+    assert.equal(
+      await evaluate(`document.querySelector('#brew_server_model').value`),
+      'Glass beaker'
+    );
+    assert.equal(
+      await evaluate(`document.querySelector('[data-model-param="assumed_pour_rate_g_s"]').value`),
+      '7.25'
+    );
+    assert.equal(
+      await evaluate(
+        `document.querySelector('[data-model-param="drain_conductance_g_s_per_cm"]').value`
+      ),
+      '0.8'
+    );
+    assert.equal(
+      await evaluate(`document.querySelector('[data-model-param="effective_area_cm2"]').value`),
+      ''
+    );
+    await until(
+      () => evaluate(`document.querySelector('#brew-scene').dataset.serverProfile === 'beaker'`),
+      'saved equipment rendered'
+    );
     await click('#brew-save-revision');
-    await until(() => evaluate(`document.querySelector('#brew-save-status').textContent.includes('newer revision')`), 'revision conflict displayed');
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('#brew-save-status').textContent.includes('newer revision')`
+        ),
+      'revision conflict displayed'
+    );
     await call('Page.navigate', { url: new URL(`/brew/${slug}/2`, origin).href });
     await until(ready, 'current studio loaded');
-    assert.equal(await evaluate(`document.querySelector('[data-model-param="assumed_pour_rate_g_s"]').value`), '9.1');
-    assert.equal(await evaluate(`document.querySelector('[data-model-param="drain_conductance_g_s_per_cm"]').value`), '');
+    assert.equal(
+      await evaluate(`document.querySelector('[data-model-param="assumed_pour_rate_g_s"]').value`),
+      '9.1'
+    );
+    assert.equal(
+      await evaluate(
+        `document.querySelector('[data-model-param="drain_conductance_g_s_per_cm"]').value`
+      ),
+      ''
+    );
 
     await call('Page.navigate', { url: new URL(`/recipes?q=${slug}`, origin).href });
-    await until(() => evaluate(`!!document.querySelector('#recipe-${slug}')`), 'search found new recipe');
+    await until(
+      () => evaluate(`!!document.querySelector('#recipe-${slug}')`),
+      'search found new recipe'
+    );
     await snapshot('brew-library');
     if (process.env.BREW_TEST_PHASE5 === '1') {
       const preset = `Bean ${Date.now()}`;
       const equipmentPreset = `Disposable grinder ${Date.now()}`;
       await call('Page.navigate', { url: new URL('/catalog', origin).href });
-      await until(() => evaluate(`!!document.querySelector('#catalog-bean-form') && !!document.querySelector('.phx-connected')`), 'catalog loaded');
+      await until(
+        () =>
+          evaluate(
+            `!!document.querySelector('#catalog-bean-form') && !!document.querySelector('.phx-connected')`
+          ),
+        'catalog loaded'
+      );
       await sleep(350);
       await fill('#bean_name', preset);
       await sleep(100);
       await click('#catalog-bean-form button[type=submit]');
-      await until(() => evaluate(`document.querySelector('#catalog-beans').textContent.includes(${JSON.stringify(preset)})`), 'bean preset saved');
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('#catalog-beans').textContent.includes(${JSON.stringify(preset)})`
+          ),
+        'bean preset saved'
+      );
       await fill('#equipment_model', equipmentPreset);
       await fill('#equipment_setting_unit', 'clicks');
       await click('#catalog-equipment-form button[type=submit]');
-      await until(() => evaluate(`document.querySelector('#catalog-equipment').textContent.includes(${JSON.stringify(equipmentPreset)})`), 'equipment preset saved');
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('#catalog-equipment').textContent.includes(${JSON.stringify(equipmentPreset)})`
+          ),
+        'equipment preset saved'
+      );
       await call('Page.navigate', { url: new URL(`/brew/${slug}/2`, origin).href });
       await until(ready, 'studio with catalog presets');
-      await evaluate(`(() => { const select = document.querySelector('[data-catalog-field="bean"]'); select.value = ${JSON.stringify(preset)}; select.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+      await evaluate(
+        `(() => { const select = document.querySelector('[data-catalog-field="bean"]'); select.value = ${JSON.stringify(preset)}; select.dispatchEvent(new Event('change', {bubbles:true})); })()`
+      );
       assert.equal(await evaluate(`document.querySelector('#brew_bean').value`), preset);
       await call('Page.navigate', { url: new URL(`/timer/${slug}/2`, origin).href });
-      await until(() => evaluate(`!!document.querySelector('#timer-toggle') && !!document.querySelector('.phx-connected')`), 'real timer mounted');
+      await until(
+        () =>
+          evaluate(
+            `!!document.querySelector('#timer-toggle') && !!document.querySelector('.phx-connected')`
+          ),
+        'real timer mounted'
+      );
       await sleep(350);
       await click('#timer-toggle');
-      await until(() => evaluate(`document.querySelector('#timer-toggle').textContent === 'Pause'`), 'timer started');
+      await until(
+        () => evaluate(`document.querySelector('#timer-toggle').textContent === 'Pause'`),
+        'timer started'
+      );
       await sleep(1250);
       await click('#timer-toggle');
       const paused = await evaluate(`document.querySelector('#timer-clock').textContent`);
@@ -256,11 +425,26 @@ try {
       await fill('#log_tasting_notes', 'Disposable browser test');
       await fill('#log_actual_dose_g', '0.1');
       await click('#timer-save');
-      await until(() => evaluate(`!document.querySelector('#timer-save').disabled && document.querySelector('#timer-log-status').textContent.includes('Check the log values')`), 'impossible yield rejected');
+      await until(
+        () =>
+          evaluate(
+            `!document.querySelector('#timer-save').disabled && document.querySelector('#timer-log-status').textContent.includes('Check the log values')`
+          ),
+        'impossible yield rejected'
+      );
       await fill('#log_actual_dose_g', '6');
       await click('#timer-save');
-      await until(() => evaluate(`document.querySelector('#timer-log-status').textContent.includes('Saved actual brew')`), 'actual brew saved');
-      assert.match(await evaluate(`document.querySelector('#timer-log-status').textContent`), /12.50|12.5/);
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('#timer-log-status').textContent.includes('Saved actual brew')`
+          ),
+        'actual brew saved'
+      );
+      assert.match(
+        await evaluate(`document.querySelector('#timer-log-status').textContent`),
+        /12.50|12.5/
+      );
       await click('#timer-reset');
       await click('#timer-toggle');
       await sleep(1100);
@@ -268,9 +452,21 @@ try {
       await fill('#log_beverage_g', '50');
       await fill('#log_tds_percent', '1.5');
       await click('#timer-save');
-      await until(() => evaluate(`document.querySelector('#timer-log-status').textContent.includes('Extraction yield unavailable')`), 'unknown actual dose leaves extraction yield unavailable');
-      await call('Page.navigate', {url:new URL(`/recipes/${slug}`, origin).href});
-      await until(() => evaluate(`document.querySelector('#recipe-brew-logs')?.textContent.includes('Disposable browser test')`), 'actual brew visible in exact-revision history');
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('#timer-log-status').textContent.includes('Extraction yield unavailable')`
+          ),
+        'unknown actual dose leaves extraction yield unavailable'
+      );
+      await call('Page.navigate', { url: new URL(`/recipes/${slug}`, origin).href });
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('#recipe-brew-logs')?.textContent.includes('Disposable browser test')`
+          ),
+        'actual brew visible in exact-revision history'
+      );
       await snapshot('brew-log-history');
     }
 
@@ -278,19 +474,34 @@ try {
     await until(ready, 'baseline reloaded');
   } else {
     assert.equal(await evaluate(`document.querySelector('#brew-save-new').disabled`), true);
-    assert.match(await evaluate(`document.querySelector('#brew-save-hint').textContent`), /saving is disabled/);
+    assert.match(
+      await evaluate(`document.querySelector('#brew-save-hint').textContent`),
+      /saving is disabled/
+    );
     if (process.env.BREW_TEST_PHASE5 === '1') {
-      await call('Page.navigate', { url:new URL('/catalog', origin).href });
-      await until(() => evaluate(`!!document.querySelector('#coffee-catalog')`), 'read-only catalog');
+      await call('Page.navigate', { url: new URL('/catalog', origin).href });
+      await until(
+        () => evaluate(`!!document.querySelector('#coffee-catalog')`),
+        'read-only catalog'
+      );
       assert.equal(await evaluate(`!!document.querySelector('#catalog-bean-form')`), false);
-      await call('Page.navigate', {url:new URL('/timer/sweet-and-silky-ud71/1',origin).href});
-      await until(() => evaluate(`!!document.querySelector('#timer-toggle') && !!document.querySelector('.phx-connected')`), 'reference timer connected');
+      await call('Page.navigate', { url: new URL('/timer/sweet-and-silky-ud71/1', origin).href });
+      await until(
+        () =>
+          evaluate(
+            `!!document.querySelector('#timer-toggle') && !!document.querySelector('.phx-connected')`
+          ),
+        'reference timer connected'
+      );
       await click('#timer-toggle');
-      await until(() => evaluate(`document.querySelector('#timer-toggle').textContent === 'Pause'`), 'reference timer runs');
+      await until(
+        () => evaluate(`document.querySelector('#timer-toggle').textContent === 'Pause'`),
+        'reference timer runs'
+      );
       await click('#timer-finish');
       await until(() => shot('#timer-log'), 'reference timer log visible');
       assert.equal(await evaluate(`document.querySelector('#timer-save').disabled`), true);
-      await call('Page.navigate', {url:endpoint.href});
+      await call('Page.navigate', { url: endpoint.href });
       await until(ready, 'reference studio reloaded');
       await evaluate(`document.querySelector('#brew-model-settings').open=true`);
       await fill('[data-model-param="drain_conductance_g_s_per_cm"]', '0');
@@ -298,26 +509,54 @@ try {
       await until(() => shot('#brew-playback'), 'override applied');
       await click('#brew-play');
       await fill('#brew-timeline', await evaluate(`document.querySelector('#brew-timeline').max`));
-      await until(() => evaluate(`document.querySelector('#brew-phase').textContent === 'Model time limit'`), 'blocked-bed endpoint visible');
+      await until(
+        () => evaluate(`document.querySelector('#brew-phase').textContent === 'Model time limit'`),
+        'blocked-bed endpoint visible'
+      );
       await click('#brew-reset');
       await click('#brew-model-reset');
-      assert.equal(await evaluate(`document.querySelector('[data-model-param="drain_conductance_g_s_per_cm"]').value`), '');
+      assert.equal(
+        await evaluate(
+          `document.querySelector('[data-model-param="drain_conductance_g_s_per_cm"]').value`
+        ),
+        ''
+      );
     }
   }
 
   await fill('#brew_water_g', '120');
   await until(() => shot('#brew-error'), 'water mismatch explained before Start');
   assert.match(await evaluate(`document.querySelector('#brew-error').textContent`), /90 g.*120 g/);
-  assert.equal(await evaluate(`document.querySelector('#brew-draft-details').open`), false, 'avoids burying the warning under a drawer');
+  assert.equal(
+    await evaluate(`document.querySelector('#brew-draft-details').open`),
+    false,
+    'avoids burying the warning under a drawer'
+  );
   await click('#brew-start');
   assert.equal(await shot('#brew-error'), true);
-  assert.equal(await evaluate(`(() => { const r=document.querySelector('#brew-error').getBoundingClientRect();return document.querySelector('#brew-error').contains(document.elementFromPoint(r.x+10,r.y+r.height/2)); })()`), true, 'warning visibly reachable');
+  assert.equal(
+    await evaluate(
+      `(() => { const r=document.querySelector('#brew-error').getBoundingClientRect();return document.querySelector('#brew-error').contains(document.elementFromPoint(r.x+10,r.y+r.height/2)); })()`
+    ),
+    true,
+    'warning visibly reachable'
+  );
   await click('#brew-rescale-pours');
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-pour="grams"]'), e=>e.valueAsNumber)`), [24,48,48]);
+  assert.deepEqual(
+    await evaluate(
+      `Array.from(document.querySelectorAll('[data-pour="grams"]'), e=>e.valueAsNumber)`
+    ),
+    [24, 48, 48]
+  );
   assert.equal(await shot('#brew-error'), false);
   await fill('#brew_water_g', '90');
   await click('#brew-rescale-pours');
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-pour="grams"]'), e=>e.valueAsNumber)`), [18,36,36]);
+  assert.deepEqual(
+    await evaluate(
+      `Array.from(document.querySelectorAll('[data-pour="grams"]'), e=>e.valueAsNumber)`
+    ),
+    [18, 36, 36]
+  );
   assert.equal(await shot('#brew-error'), false);
 
   await click('#brew-add-pour');
@@ -330,45 +569,76 @@ try {
   await fill('#brew-pour-list fieldset:first-child [data-pour="value"]', '4.5');
   await click('#brew-start');
   await until(() => shot('#brew-playback'), 'model replay shown');
-  assert.ok(await evaluate(`document.querySelector('.brew-dock').getBoundingClientRect().height <= 270`), 'unexpanded replay dock preserves the brewing scene');
+  assert.ok(
+    await evaluate(`document.querySelector('.brew-dock').getBoundingClientRect().height <= 270`),
+    'unexpanded replay dock preserves the brewing scene'
+  );
   await click('#brew-play');
   await click('#brew-steps button:nth-child(2)');
-  await until(() => evaluate(`document.querySelector('#brew-poured').textContent === '18.0 g'`), 'seek to second pour');
-  assert.match(await evaluate(`document.querySelector('#brew-assumptions').textContent`), /2 pours use an assumed 3 g\/s/);
+  await until(
+    () => evaluate(`document.querySelector('#brew-poured').textContent === '18.0 g'`),
+    'seek to second pour'
+  );
+  assert.match(
+    await evaluate(`document.querySelector('#brew-assumptions').textContent`),
+    /2 pours use an assumed 3 g\/s/
+  );
 
   await click('[data-brew-camera="overhead"]');
-  assert.equal(await evaluate(`document.querySelector('[data-brew-camera="overhead"]').getAttribute('aria-pressed')`), 'true');
+  assert.equal(
+    await evaluate(
+      `document.querySelector('[data-brew-camera="overhead"]').getAttribute('aria-pressed')`
+    ),
+    'true'
+  );
   await sleep(1000);
   await snapshot('brew-desktop-overhead');
   await click('#brew-reset');
-  assert.equal(await evaluate(`document.querySelector('#brew_grinder_model').value`), 'My test grinder');
+  assert.equal(
+    await evaluate(`document.querySelector('#brew_grinder_model').value`),
+    'My test grinder'
+  );
 
   await size(390, 844, true);
   await call('Page.navigate', { url: endpoint.href });
   await until(ready, 'mobile baseline loaded');
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(
+    await evaluate(`(() => {
     const canvas = document.querySelector('#brew-scene').getBoundingClientRect();
     const dock = document.querySelector('.brew-dock').getBoundingClientRect();
     return [canvas.width, canvas.height, dock.left >= 0, dock.right <= innerWidth];
-  })()`), [390, 844, true, true]);
-  assert.ok(await evaluate(`document.querySelector('.brew-dock').getBoundingClientRect().height <= 290`), 'portrait instrument dock remains compact');
+  })()`),
+    [390, 844, true, true]
+  );
+  assert.ok(
+    await evaluate(`document.querySelector('.brew-dock').getBoundingClientRect().height <= 290`),
+    'portrait instrument dock remains compact'
+  );
   await snapshot('brew-mobile-idle');
 
-  await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await call('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
+  });
   await until(() => shot('#brew-fallback'), 'fallback after reduced motion enabled');
   assert.equal(await shot('#brew-scene'), false);
   await click('#brew-start');
   await until(() => shot('#brew-playback'), 'accessible playback without WebGL');
   await click('#brew-play');
-  await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await call('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }]
+  });
   await until(() => shot('#brew-scene'), 'WebGL resumed');
-  await evaluate(`document.querySelector('#brew-scene').dispatchEvent(new Event('webglcontextlost', {cancelable: true}))`);
+  await evaluate(
+    `document.querySelector('#brew-scene').dispatchEvent(new Event('webglcontextlost', {cancelable: true}))`
+  );
   await until(() => shot('#brew-fallback'), 'fallback after synthetic context loss');
   assert.deepEqual(errors, [], 'no application console errors');
-  console.log('Passed desktop and portrait WebGL, baseline, draft validation, model playback, camera, and both fallbacks.');
+  console.log(
+    'Passed desktop and portrait WebGL, baseline, draft validation, model playback, camera, and both fallbacks.'
+  );
 } finally {
   socket?.close();
-  const exited = new Promise(resolve => chrome.once('close', resolve));
+  const exited = new Promise((resolve) => chrome.once('close', resolve));
   chrome.kill('SIGTERM');
   await Promise.race([exited, sleep(2500)]);
   await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});

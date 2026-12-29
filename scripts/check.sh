@@ -6,6 +6,14 @@ export MIX_ENV=test
 unset COFFEE_LAB_LAN_IP COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_TOKEN DATABASE_URL SECRET_KEY_BASE PHX_SERVER
 export PYTHONDONTWRITEBYTECODE=1
 case "${1:-}" in
+  --style)
+    mix format --check-formatted
+    uvx --from ruff==0.11.13 ruff check setup.py deploy/build deploy/pi scripts
+    uvx --from ruff==0.11.13 ruff format --check setup.py deploy/build deploy/pi scripts
+    prettier --check assets/js/app.js 'assets/js/brew/*.mjs' assets/css/brew.css 'test/browser/*.mjs'
+    shfmt -i 2 -ci -d scripts/check.sh scripts/start_preview.sh deploy/pi/mcp-ready.sh
+    exit 0
+    ;;
   --fixtures)
     export COFFEE_LAB_NO_DB=1
     echo "Fixture-only mode: database-tagged ExUnit tests are excluded."
@@ -17,11 +25,12 @@ case "${1:-}" in
     [[ "$COFFEE_LAB_TEST_DB_PORT" =~ ^[0-9]+$ ]] || exit 2
     # Never silently use the existing developer database's host port.
     [[ "$COFFEE_LAB_TEST_DB_PORT" != 55432 ]] || {
-      echo "Use a different port for the dedicated test server." >&2; exit 2;
+      echo "Use a different port for the dedicated test server." >&2
+      exit 2
     }
     ;;
   *)
-    echo "Usage: scripts/check.sh --fixtures | --full" >&2
+    echo "Usage: scripts/check.sh --style | --fixtures | --full" >&2
     exit 2
     ;;
 esac

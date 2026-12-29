@@ -13,36 +13,39 @@ test('elapsed timer never goes backwards before start', () => {
 
 import { BrewTimer, attemptKey } from './timer.mjs';
 
-test('timer retries same immutable attempt after disconnect, timeout, and reload', t => {
+test('timer retries same immutable attempt after disconnect, timeout, and reload', (t) => {
   const previousStorage = globalThis.sessionStorage;
   const previousDocument = globalThis.document;
   const values = new Map();
   globalThis.sessionStorage = {
     setItem: (key, value) => values.set(key, value),
-    getItem: key => values.get(key) ?? null,
-    removeItem: key => values.delete(key)
+    getItem: (key) => values.get(key) ?? null,
+    removeItem: (key) => values.delete(key)
   };
   globalThis.document = { querySelectorAll: () => [] };
-  t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
-  const recipe = {recipe_slug:'test-recipe', revision:3, pours:[{start_s:0, grams:18}]};
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const recipe = { recipe_slug: 'test-recipe', revision: 3, pours: [{ start_s: 0, grams: 18 }] };
 
   function timer() {
     const controls = new Map();
-    const element = selector => {
+    const element = (selector) => {
       if (!controls.has(selector)) {
         const handlers = new Map();
         controls.set(selector, {
-          value: '', textContent: '', disabled:false, hidden:false,
+          value: '',
+          textContent: '',
+          disabled: false,
+          hidden: false,
           addEventListener: (event, handler) => handlers.set(event, handler),
-          fire: event => handlers.get(event)({preventDefault(){}}),
-          reset(){}
+          fire: (event) => handlers.get(event)({ preventDefault() {} }),
+          reset() {}
         });
       }
       return controls.get(selector);
     };
     const requests = [];
     const hook = {
-      el: {querySelector:element, dataset:{recipe:JSON.stringify(recipe), canSave:'true'}},
+      el: { querySelector: element, dataset: { recipe: JSON.stringify(recipe), canSave: 'true' } },
       pushEvent: (event, payload, reply) => requests.push({ event, payload, reply })
     };
     BrewTimer.mounted.call(hook);
@@ -77,7 +80,7 @@ test('timer retries same immutable attempt after disconnect, timeout, and reload
     assert.equal(active.element('#log_rating').value, '4');
     active.element('#timer-form').fire('submit');
     assert.deepEqual(active.requests[0].payload, sent);
-    active.requests[0].reply({ok:true, extraction_yield:null});
+    active.requests[0].reply({ ok: true, extraction_yield: null });
     assert.equal(active.element('#timer-save').disabled, true);
     assert.equal(active.element('#timer-reset').disabled, false);
     assert.equal(JSON.parse(values.get(attemptKey(recipe))).confirmed.ok, true);

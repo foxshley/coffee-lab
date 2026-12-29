@@ -6,12 +6,12 @@ from __future__ import annotations
 import argparse
 import base64
 import os
-from pathlib import Path
 import re
 import secrets
 import stat
 import subprocess
 import tempfile
+from pathlib import Path
 from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
@@ -30,8 +30,12 @@ def identifier(value: str) -> str:
 def render_config(template: str, role: str, database: str) -> str:
     role, database = identifier(role), identifier(database)
     values = {
-        "DATABASE_URL": "ecto://" + role + ":" + secrets.token_hex(32)
-        + "@127.0.0.1:5432/" + database,
+        "DATABASE_URL": "ecto://"
+        + role
+        + ":"
+        + secrets.token_hex(32)
+        + "@127.0.0.1:5432/"
+        + database,
         "SECRET_KEY_BASE": base64.b64encode(secrets.token_bytes(64)).decode("ascii"),
         "RELEASE_COOKIE": secrets.token_hex(32),
     }
@@ -52,22 +56,28 @@ def private_parent(path: Path) -> Path:
     parent = path.parent.resolve(strict=True)
     info = parent.stat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
-        raise ValueError("Destination directory must be owned by the current user and not writable by others")
+        raise ValueError(
+            "Destination directory must be owned by the current user and not writable by others"
+        )
     return parent / path.name
 
 
 def write_config(destination: Path, content: str) -> None:
+    """Publish a complete private file without replacing an existing destination."""
     destination = private_parent(destination.expanduser())
     if destination.is_relative_to(PROJECT):
         raise ValueError("Generated configuration must be outside the repository")
     temp = None
     try:
-        with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".coffee-lab-config-", delete=False) as out:
+        with tempfile.NamedTemporaryFile(
+            dir=destination.parent, prefix=".coffee-lab-config-", delete=False
+        ) as out:
             temp = Path(out.name)
             os.fchmod(out.fileno(), 0o600)
             out.write(content.encode())
             out.flush()
             os.fsync(out.fileno())
+        # A hard link publishes the completed file atomically and fails if it exists.
         os.link(temp, destination)
         fd = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
@@ -88,12 +98,22 @@ def read_private(path: Path) -> str:
 
 
 def database_credentials(config: str) -> tuple[str, str]:
-    lines = [line.removeprefix("DATABASE_URL=") for line in config.splitlines() if line.startswith("DATABASE_URL=")]
+    lines = [
+        line.removeprefix("DATABASE_URL=")
+        for line in config.splitlines()
+        if line.startswith("DATABASE_URL=")
+    ]
     if len(lines) != 1:
         raise ValueError("Configuration must contain one database URL")
     url = urlsplit(lines[0])
-    if (url.scheme != "ecto" or url.hostname != "127.0.0.1" or url.port != 5432
-            or url.query or url.fragment or not re.fullmatch(r"[0-9a-f]{64}", url.password or "")):
+    if (
+        url.scheme != "ecto"
+        or url.hostname != "127.0.0.1"
+        or url.port != 5432
+        or url.query
+        or url.fragment
+        or not re.fullmatch(r"[0-9a-f]{64}", url.password or "")
+    ):
         raise ValueError("Expected the generated local PostgreSQL URL")
     identifier(url.path.removeprefix("/"))
     return identifier(url.username or ""), url.password
@@ -104,16 +124,36 @@ def create_role(config: str) -> None:
     if os.geteuid() != 0:
         raise ValueError("Run role creation as root")
     command = [
-        "runuser", "-u", "postgres", "--", "env", "-i", "PATH=/usr/bin:/bin",
-        "HOME=/var/lib/postgresql", "PGHOST=/var/run/postgresql", "PGPORT=5432",
-        "PGUSER=postgres", "createuser", "--pwprompt",
-        "--login", "--no-superuser", "--no-createdb", "--no-createrole",
-        "--no-replication", "--no-bypassrls", "--", role,
+        "runuser",
+        "-u",
+        "postgres",
+        "--",
+        "env",
+        "-i",
+        "PATH=/usr/bin:/bin",
+        "HOME=/var/lib/postgresql",
+        "PGHOST=/var/run/postgresql",
+        "PGPORT=5432",
+        "PGUSER=postgres",
+        "createuser",
+        "--pwprompt",
+        "--login",
+        "--no-superuser",
+        "--no-createdb",
+        "--no-createrole",
+        "--no-replication",
+        "--no-bypassrls",
+        "--",
+        role,
     ]
-    result = subprocess.run(command, input=password + "\n" + password + "\n",
-                            text=True, capture_output=True)
+    # Pass the generated password through stdin, never command-line arguments.
+    result = subprocess.run(
+        command, input=password + "\n" + password + "\n", text=True, capture_output=True
+    )
     if result.returncode != 0:
-        raise ValueError("Database role creation failed. Check PostgreSQL and whether the role already exists.")
+        raise ValueError(
+            "Database role creation failed. Check PostgreSQL and whether the role already exists."
+        )
 
 
 def main() -> None:
@@ -123,8 +163,14 @@ def main() -> None:
     generate.add_argument("--output", required=True, type=Path)
     generate.add_argument("--db-role", required=True)
     generate.add_argument("--database", required=True)
-    generate.add_argument("--template", type=Path, help="optional private configuration with existing provider settings")
-    provision = commands.add_parser("create-role", help="create a fresh database role from generated app.env")
+    generate.add_argument(
+        "--template",
+        type=Path,
+        help="optional private configuration with existing provider settings",
+    )
+    provision = commands.add_parser(
+        "create-role", help="create a fresh database role from generated app.env"
+    )
     provision.add_argument("--config", required=True, type=Path)
     args = parser.parse_args()
     try:
@@ -136,7 +182,10 @@ def main() -> None:
             create_role(read_private(args.config))
             print("Database role created. No database was created or migrated.")
     except (OSError, ValueError):
-        parser.exit(1, "Configuration generation or role creation failed. Check the path, permissions, input names and existing role.\n")
+        parser.exit(
+            1,
+            "Configuration generation or role creation failed. Check the path, permissions, input names and existing role.\n",
+        )
 
 
 if __name__ == "__main__":

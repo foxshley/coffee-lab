@@ -1,5 +1,6 @@
 defmodule CoffeeLab.Brews do
-  @moduledoc "Measured brew history; never synthesizes an observation from the simulator."
+  @moduledoc "Measured brew history, separate from simulated results."
+
   import Ecto.Query
   alias CoffeeLab.{Repo, Recipes}
   alias CoffeeLab.Brews.Brew
@@ -10,6 +11,12 @@ defmodule CoffeeLab.Brews do
   def log_brew(slug, revision_number, attrs),
     do: log_brew(Ecto.UUID.generate(), slug, revision_number, attrs)
 
+  @doc """
+  Record an observation against the exact recipe revision.
+
+  Retrying the same request returns the original observation. Changing data
+  under an existing request ID produces a conflict.
+  """
   def log_brew(request_id, slug, revision_number, attrs)
       when is_binary(request_id) and byte_size(request_id) in 1..128 and
              is_binary(slug) and is_integer(revision_number) and revision_number > 0 and
@@ -50,7 +57,7 @@ defmodule CoffeeLab.Brews do
   def log_brew(_, _, _, _), do: {:error, :invalid_request}
 
   # The observation itself is the receipt. PostgreSQL serializes competing
-  # inserts on its unique key; the next statement observes the winning row.
+  # inserts on its unique key. The next statement observes the winning row.
   defp persist_observation(changeset, request_id) do
     with {:ok, observation} <- Ecto.Changeset.apply_action(changeset, :insert) do
       digest = Brew.digest(observation)
@@ -74,6 +81,7 @@ defmodule CoffeeLab.Brews do
     end
   end
 
+  @doc "Return a recipe’s observations, newest first, across all revisions."
   def list_brews(slug) when is_binary(slug) do
     if Recipes.persistence_available?() do
       case Repo.get_by(Recipe, slug: slug) do

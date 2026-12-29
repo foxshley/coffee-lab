@@ -1,7 +1,7 @@
 /* Self-hosted Geist Sans v1.9.2 (SIL OFL 1.1): github.com/vercel/geist-font. */
 @font-face {
   font-family: Geist;
-  src: url("/fonts/geist-sans-v1.9.2.woff2") format("woff2");
+  src: url('/fonts/geist-sans-v1.9.2.woff2') format('woff2');
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
@@ -40,7 +40,9 @@
   background: radial-gradient(ellipse at 50% 38%, #303030, #151515 52%, #0a0a0a 86%);
 }
 
-#brew-studio [hidden] { display: none !important; }
+#brew-studio [hidden] {
+  display: none !important;
+}
 
 #brew-scene {
   position: absolute;
@@ -62,11 +64,11 @@
 }
 
 #brew-fallback p {
-  margin-block: .75rem .25rem;
+  margin-block: 0.75rem 0.25rem;
   color: var(--brew-ink);
   font-size: 1.65rem;
   font-weight: 550;
-  letter-spacing: -.045em;
+  letter-spacing: -0.045em;
 }
 
 :is(#brew-studio, .brew-library) :is(a, button, input, select, textarea, summary):focus-visible {
@@ -88,13 +90,18 @@
 }
 
 #brew-studio button:hover,
-.library-button:hover { background: var(--brew-hover); }
+.library-button:hover {
+  background: var(--brew-hover);
+}
 
 #brew-studio button:disabled,
-.library-button:disabled { cursor: not-allowed; opacity: .55; }
+.library-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
 
-#brew-studio button[aria-pressed="true"],
-#brew-studio button[aria-current="step"] {
+#brew-studio button[aria-pressed='true'],
+#brew-studio button[aria-current='step'] {
   border-color: var(--brew-active-line);
   background: var(--brew-active);
   color: var(--brew-ink);
@@ -115,9 +122,9 @@
 }
 
 .brew-brand {
-  font-size: .71rem;
+  font-size: 0.71rem;
   font-weight: 690;
-  letter-spacing: .14em;
+  letter-spacing: 0.14em;
 }
 
 .brew-brand i {
@@ -130,7 +137,9 @@
   box-shadow: 0 0 9px #ffffff46;
 }
 
-.brew-header .brew-brand { font-size: .82rem; }
+.brew-header .brew-brand {
+  font-size: 0.82rem;
+}
 
 .brew-header-actions {
   display: flex;
@@ -145,11 +154,13 @@
   padding-inline: 3px;
   pointer-events: auto;
   color: var(--brew-ink);
-  font-size: .84rem;
+  font-size: 0.84rem;
 }
 
 .brew-library-link:hover,
-#brew-save-status a:hover { text-decoration: underline; }
+#brew-save-status a:hover {
+  text-decoration: underline;
+}
 
 .brew-cameras {
   position: absolute;
@@ -169,10 +180,10 @@
   min-height: 36px;
   padding: 5px 13px;
   border-radius: 20px;
-  font-size: .78rem;
+  font-size: 0.78rem;
 }
 
-#brew-studio .brew-cameras button[aria-pressed="false"]:not(:hover) {
+#brew-studio .brew-cameras button[aria-pressed='false']:not(:hover) {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
@@ -185,7 +196,9 @@
   left: 50%;
   transform: translateX(-50%);
   width: min(1100px, calc(100% - (2 * var(--brew-edge))));
-  max-height: calc(100% - max(24px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)) - 62px);
+  max-height: calc(
+    100% - max(24px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)) - 62px
+  );
   overflow: auto;
   overscroll-behavior: contain;
   padding: 16px 18px 11px;
@@ -205,14 +218,19 @@
   gap: 9px;
 }
 
-.brew-dock-heading { margin-bottom: 11px; }
-.brew-dock-heading { min-width: 0; overflow-wrap: anywhere; }
+.brew-dock-heading {
+  margin-bottom: 11px;
+}
+.brew-dock-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 .brew-eyebrow {
   color: var(--brew-soft);
-  font-size: .65rem;
+  font-size: 0.65rem;
   font-weight: 660;
-  letter-spacing: .13em;
+  letter-spacing: 0.13em;
   margin-bottom: 4px;
 }
 
@@ -220,7 +238,7 @@
   font-size: clamp(1.6rem, 4vw, 2.6rem);
   font-weight: 565;
   line-height: 1.05;
-  letter-spacing: -.055em;
+  letter-spacing: -0.055em;
 }
 
 .brew-dock-context {
@@ -230,11 +248,17 @@
   gap: 2px 9px;
   margin-top: 4px;
   color: var(--brew-soft);
-  font-size: .78rem;
+  font-size: 0.78rem;
 }
 
-#brew-ratio-panel { font-variant-numeric: tabular-nums; white-space: nowrap; }
-#brew-ratio-panel::before { content: "·"; margin-inline-end: 9px; }
+#brew-ratio-panel {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#brew-ratio-panel::before {
+  content: '·';
+  margin-inline-end: 9px;
+}
 
 .brew-grid {
   display: grid;
@@ -247,11 +271,13 @@
   display: block;
   min-width: 0;
   color: var(--brew-soft);
-  font-size: .71rem;
+  font-size: 0.71rem;
   font-weight: 510;
 }
 
-#brew-studio .fieldset { margin: 0; }
+#brew-studio .fieldset {
+  margin: 0;
+}
 
 .brew-input {
   width: 100%;
@@ -264,41 +290,69 @@
   color: var(--brew-ink);
   box-shadow: inset 0 1px 3px #0005;
   font: inherit;
-  font-size: .91rem;
+  font-size: 0.91rem;
   font-weight: 510;
   font-variant-numeric: tabular-nums;
 }
 
-.brew-input::placeholder { color: var(--brew-soft); opacity: .85; }
-.brew-input:disabled { opacity: .54; }
+.brew-input::placeholder {
+  color: var(--brew-soft);
+  opacity: 0.85;
+}
+.brew-input:disabled {
+  opacity: 0.54;
+}
 
-#brew-studio input[type="number"] { appearance: textfield; }
-#brew-studio input::-webkit-inner-spin-button { appearance: none; }
+#brew-studio input[type='number'] {
+  appearance: textfield;
+}
+#brew-studio input::-webkit-inner-spin-button {
+  appearance: none;
+}
 
-.brew-actions { margin-top: 9px; }
-.brew-actions small, .brew-fineprint, .brew-help { color: var(--brew-soft); font-size: .73rem; }
+.brew-actions {
+  margin-top: 9px;
+}
+.brew-actions small,
+.brew-fineprint,
+.brew-help {
+  color: var(--brew-soft);
+  font-size: 0.73rem;
+}
 
 #brew-studio .brew-primary,
 .library-primary {
   background: var(--brew-primary-bg);
   color: var(--brew-ink);
   border-color: var(--brew-active-line);
-  box-shadow: 0 3px 9px #0009, inset 0 1px #ffffff20;
+  box-shadow:
+    0 3px 9px #0009,
+    inset 0 1px #ffffff20;
   font-weight: 700;
 }
 
-#brew-studio .brew-primary { min-width: 137px; white-space: nowrap; }
+#brew-studio .brew-primary {
+  min-width: 137px;
+  white-space: nowrap;
+}
 #brew-studio .brew-primary:hover,
-.library-primary:hover { background: var(--brew-hover); }
-.brew-primary span { margin-left: 10px; }
-.brew-fineprint { margin-top: 9px; font-size: .65rem; }
+.library-primary:hover {
+  background: var(--brew-hover);
+}
+.brew-primary span {
+  margin-left: 10px;
+}
+.brew-fineprint {
+  margin-top: 9px;
+  font-size: 0.65rem;
+}
 
 .brew-error {
   margin-top: 8px;
   padding-left: 8px;
   border-left: 2px solid var(--brew-accent);
   color: var(--brew-ink);
-  font-size: .83rem;
+  font-size: 0.83rem;
   font-weight: 560;
 }
 
@@ -313,20 +367,28 @@
   min-height: 38px;
   padding: 8px;
   cursor: pointer;
-  font-size: .8rem;
+  font-size: 0.8rem;
   font-weight: 540;
 }
 
 .brew-details summary span {
   margin-left: 5px;
   color: var(--brew-soft);
-  font-size: .7rem;
+  font-size: 0.7rem;
   font-weight: 430;
 }
 
-.brew-detail-body { padding: 0 9px 9px; }
-.brew-detail-body > .brew-grid + .brew-grid { margin-top: 6px; }
-.brew-detail-body p { margin-block: 4px 7px; color: var(--brew-soft); font-size: .77rem; }
+.brew-detail-body {
+  padding: 0 9px 9px;
+}
+.brew-detail-body > .brew-grid + .brew-grid {
+  margin-top: 6px;
+}
+.brew-detail-body p {
+  margin-block: 4px 7px;
+  color: var(--brew-soft);
+  font-size: 0.77rem;
+}
 
 .brew-pour-row {
   min-width: 0;
@@ -336,7 +398,11 @@
   border-radius: 9px;
 }
 
-.brew-pour-row legend { color: var(--brew-soft); font-size: .73rem; padding-inline: 4px; }
+.brew-pour-row legend {
+  color: var(--brew-soft);
+  font-size: 0.73rem;
+  padding-inline: 4px;
+}
 
 .brew-pour-fields {
   display: grid;
@@ -345,7 +411,10 @@
   align-items: end;
 }
 
-.brew-field-label .brew-input { display: block; margin-top: 4px; }
+.brew-field-label .brew-input {
+  display: block;
+  margin-top: 4px;
+}
 
 #brew-studio .brew-remove {
   min-width: 38px;
@@ -358,7 +427,9 @@
   color: var(--brew-soft);
   padding-top: 5px;
 }
-#brew-save-status a { color: var(--brew-accent); }
+#brew-save-status a {
+  color: var(--brew-accent);
+}
 
 .brew-stats {
   display: grid;
@@ -379,14 +450,29 @@
   color: var(--brew-ink);
   font-size: 1.15rem;
   font-weight: 530;
-  letter-spacing: -.045em;
+  letter-spacing: -0.045em;
 }
-.brew-stats small { color: var(--brew-soft); font-size: .69rem; }
+.brew-stats small {
+  color: var(--brew-soft);
+  font-size: 0.69rem;
+}
 
-.brew-transport { margin-top: 8px; }
-.brew-transport :is(button, output) { flex-shrink: 0; font-size: .77rem; }
-.brew-transport output { color: var(--brew-ink); font-variant-numeric: tabular-nums; }
-.brew-transport input[type="range"] { flex: 1; min-width: 0; accent-color: var(--brew-accent); }
+.brew-transport {
+  margin-top: 8px;
+}
+.brew-transport :is(button, output) {
+  flex-shrink: 0;
+  font-size: 0.77rem;
+}
+.brew-transport output {
+  color: var(--brew-ink);
+  font-variant-numeric: tabular-nums;
+}
+.brew-transport input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--brew-accent);
+}
 
 .brew-steps {
   display: grid;
@@ -400,7 +486,7 @@
 #brew-studio .brew-steps button {
   min-height: 37px;
   padding: 5px 8px;
-  font-size: .72rem;
+  font-size: 0.72rem;
   text-align: left;
 }
 
@@ -412,20 +498,37 @@
     max(50px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 
-.brew-library > * { max-width: 960px; margin-inline: auto; }
-.library-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
-.library-nav .brew-brand { margin-inline-end: auto; }
-.library-heading { margin-top: 45px; margin-bottom: 24px; }
+.brew-library > * {
+  max-width: 960px;
+  margin-inline: auto;
+}
+.library-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.library-nav .brew-brand {
+  margin-inline-end: auto;
+}
+.library-heading {
+  margin-top: 45px;
+  margin-bottom: 24px;
+}
 .library-heading h1 {
   margin: 8px 0 11px;
   font-size: clamp(2.55rem, 6vw, 4.3rem);
   font-weight: 555;
   line-height: 1.04;
-  letter-spacing: -.07em;
+  letter-spacing: -0.07em;
   overflow-wrap: anywhere;
 }
 
-.library-heading p, .library-card p, .library-note { color: var(--brew-soft); }
+.library-heading p,
+.library-card p,
+.library-note {
+  color: var(--brew-soft);
+}
 
 .library-button {
   display: inline-flex;
@@ -433,12 +536,25 @@
   justify-content: center;
   min-height: 42px;
   padding: 8px 14px;
-  font-size: .84rem;
+  font-size: 0.84rem;
 }
 
-.library-search { display: flex; align-items: flex-end; gap: 9px; margin-bottom: 22px; }
-.library-search .fieldset { flex: 1; min-width: 0; margin: 0; }
-.library-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; }
+.library-search {
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+  margin-bottom: 22px;
+}
+.library-search .fieldset {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 14px;
+}
 
 .library-card {
   min-width: 0;
@@ -456,13 +572,29 @@
   font-size: 1.75rem;
   font-weight: 550;
   line-height: 1.12;
-  letter-spacing: -.05em;
+  letter-spacing: -0.05em;
 }
-.library-card p { font-size: .88rem; margin: 6px 0; }
-.library-card .library-stats { color: var(--brew-ink); font-variant-numeric: tabular-nums; }
-.library-card > :is(.library-button, .library-actions) + .library-button { margin-top: 9px; }
-.library-actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 15px; }
-.library-note { margin-top: 15px; font-size: .78rem; }
+.library-card p {
+  font-size: 0.88rem;
+  margin: 6px 0;
+}
+.library-card .library-stats {
+  color: var(--brew-ink);
+  font-variant-numeric: tabular-nums;
+}
+.library-card > :is(.library-button, .library-actions) + .library-button {
+  margin-top: 9px;
+}
+.library-actions {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 15px;
+}
+.library-note {
+  margin-top: 15px;
+  font-size: 0.78rem;
+}
 .library-notice {
   margin-block: 20px 14px;
   padding: 12px;
@@ -470,15 +602,33 @@
   border-radius: 10px;
   background: var(--brew-inset);
   color: var(--brew-soft);
-  font-size: .84rem;
+  font-size: 0.84rem;
 }
 
-.library-back { display: block; width: fit-content; margin-top: 22px; color: var(--brew-ink); }
-.library-back:hover { text-decoration: underline; }
-.library-history { display: grid; gap: 14px; margin-top: 22px; }
-.library-pours { margin: 12px 0 16px; font-size: .82rem; color: var(--brew-soft); list-style: decimal inside; }
+.library-back {
+  display: block;
+  width: fit-content;
+  margin-top: 22px;
+  color: var(--brew-ink);
+}
+.library-back:hover {
+  text-decoration: underline;
+}
+.library-history {
+  display: grid;
+  gap: 14px;
+  margin-top: 22px;
+}
+.library-pours {
+  margin: 12px 0 16px;
+  font-size: 0.82rem;
+  color: var(--brew-soft);
+  list-style: decimal inside;
+}
 
-.timer-card { text-align: center; }
+.timer-card {
+  text-align: center;
+}
 .timer-clock {
   display: block;
   color: var(--brew-ink);
@@ -486,9 +636,11 @@
   font-weight: 500;
   line-height: 1.05;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.065em;
+  letter-spacing: -0.065em;
 }
-.timer-card .library-actions { justify-content: center; }
+.timer-card .library-actions {
+  justify-content: center;
+}
 
 .timer-steps {
   margin: 18px auto 0;
@@ -497,48 +649,111 @@
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
-.timer-steps li { padding: 9px; border: 1px solid var(--brew-line); border-radius: 9px; margin: 6px 0; color: var(--brew-soft); }
-.timer-steps li[aria-current="step"] {
+.timer-steps li {
+  padding: 9px;
+  border: 1px solid var(--brew-line);
+  border-radius: 9px;
+  margin: 6px 0;
+  color: var(--brew-soft);
+}
+.timer-steps li[aria-current='step'] {
   border-color: var(--brew-active-line);
   background: var(--brew-active);
   color: var(--brew-ink);
 }
-.timer-log { margin-top: 18px; }
-.timer-form { display: grid; gap: 10px; margin: 12px 0; }
-#brew-timer [hidden] { display: none !important; }
+.timer-log {
+  margin-top: 18px;
+}
+.timer-form {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+#brew-timer [hidden] {
+  display: none !important;
+}
 
 @media (max-width: 600px) {
-  #brew-studio { --brew-edge: max(9px, env(safe-area-inset-right), env(safe-area-inset-left)); }
-  .brew-dock { padding: 12px 12px 9px; border-radius: 16px; }
-  .brew-dock-heading { margin-bottom: 7px; }
-  .brew-header { gap: 8px; }
-  .brew-header { inset-inline: max(15px, var(--brew-edge)); }
+  #brew-studio {
+    --brew-edge: max(9px, env(safe-area-inset-right), env(safe-area-inset-left));
+  }
+  .brew-dock {
+    padding: 12px 12px 9px;
+    border-radius: 16px;
+  }
+  .brew-dock-heading {
+    margin-bottom: 7px;
+  }
+  .brew-header {
+    gap: 8px;
+  }
+  .brew-header {
+    inset-inline: max(15px, var(--brew-edge));
+  }
   .brew-cameras {
     top: calc(max(16px, env(safe-area-inset-top)) + 49px);
     left: 50%;
     right: auto;
     transform: translateX(-50%);
   }
-  #brew-studio .brew-cameras button { min-height: 39px; }
-  .brew-grid { gap: 5px; }
-  :is(.brew-detail-body, .timer-form) > .brew-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .brew-pour-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .brew-input { padding: 5px; font-size: 1rem; }
-  .brew-fineprint { font-size: .61rem; }
-  .brew-stats { gap: 4px; }
-  .brew-stats div { padding: 5px; }
-  .brew-stats span { font-size: .96rem; }
-  .brew-stats small { font-size: .63rem; }
-  #brew-studio .brew-transport button { padding-inline: 7px; }
-  .brew-transport { gap: 4px; }
-  .brew-transport output { font-size: .69rem; }
-  .brew-details summary { min-height: 34px; padding: 6px 8px; }
-  .brew-details { margin-top: 6px; }
-  .library-heading { margin-top: 30px; }
+  #brew-studio .brew-cameras button {
+    min-height: 39px;
+  }
+  .brew-grid {
+    gap: 5px;
+  }
+  :is(.brew-detail-body, .timer-form) > .brew-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .brew-pour-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .brew-input {
+    padding: 5px;
+    font-size: 1rem;
+  }
+  .brew-fineprint {
+    font-size: 0.61rem;
+  }
+  .brew-stats {
+    gap: 4px;
+  }
+  .brew-stats div {
+    padding: 5px;
+  }
+  .brew-stats span {
+    font-size: 0.96rem;
+  }
+  .brew-stats small {
+    font-size: 0.63rem;
+  }
+  #brew-studio .brew-transport button {
+    padding-inline: 7px;
+  }
+  .brew-transport {
+    gap: 4px;
+  }
+  .brew-transport output {
+    font-size: 0.69rem;
+  }
+  .brew-details summary {
+    min-height: 34px;
+    padding: 6px 8px;
+  }
+  .brew-details {
+    margin-top: 6px;
+  }
+  .library-heading {
+    margin-top: 30px;
+  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .brew-dock, .brew-cameras { background: #121212; backdrop-filter: none; }
+  .brew-dock,
+  .brew-cameras {
+    background: #121212;
+    backdrop-filter: none;
+  }
 }
 
 /* One instrument: unboxed measurements and a progressive disclosure rail. */
@@ -559,7 +774,9 @@
   white-space: nowrap;
 }
 
-.brew-dock:has(#brew-setup:not([hidden])) { overflow: visible; }
+.brew-dock:has(#brew-setup:not([hidden])) {
+  overflow: visible;
+}
 
 .brew-measures {
   display: grid;
@@ -585,7 +802,9 @@
   background: #ffffff0c;
 }
 
-.brew-measure:hover:not(:focus-within) { background: #ffffff08; }
+.brew-measure:hover:not(:focus-within) {
+  background: #ffffff08;
+}
 
 .brew-measure-value {
   display: flex;
@@ -598,7 +817,7 @@
   font-size: clamp(1.11rem, 2.45vw, 1.59rem);
   font-weight: 630;
   line-height: 1.12;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
 }
 
 .brew-measure-value input {
@@ -616,12 +835,21 @@
 }
 
 @supports not (field-sizing: content) {
-  .brew-measure-value input { width: clamp(2ch, 4ch, 100%); }
+  .brew-measure-value input {
+    width: clamp(2ch, 4ch, 100%);
+  }
 }
 
-#brew-studio .brew-measure-value input:focus-visible { outline: none; }
-.brew-measure-value > span { font-size: .82em; }
-.brew-measure-label { color: var(--brew-soft); font-size: .72rem; }
+#brew-studio .brew-measure-value input:focus-visible {
+  outline: none;
+}
+.brew-measure-value > span {
+  font-size: 0.82em;
+}
+.brew-measure-label {
+  color: var(--brew-soft);
+  font-size: 0.72rem;
+}
 
 .brew-start-action {
   display: flex;
@@ -639,10 +867,12 @@
   border-radius: 13px;
   background: #181818;
   box-shadow: 0 2px 8px #0005;
-  font-size: .89rem;
+  font-size: 0.89rem;
 }
 
-#brew-studio #brew-start:hover:not(:disabled) { background: #292929; }
+#brew-studio #brew-start:hover:not(:disabled) {
+  background: #292929;
+}
 
 .brew-tool-rail {
   display: grid;
@@ -669,12 +899,14 @@
   min-height: 44px;
   padding: 4px;
   color: var(--brew-soft);
-  font-size: .77rem;
+  font-size: 0.77rem;
   text-align: center;
   list-style: none;
 }
 
-.brew-tool-rail > details > summary::-webkit-details-marker { display: none; }
+.brew-tool-rail > details > summary::-webkit-details-marker {
+  display: none;
+}
 
 .brew-tool-rail > details > summary:hover,
 .brew-tool-rail > details[open] > summary {
@@ -683,7 +915,9 @@
   text-underline-offset: 4px;
 }
 
-.brew-tool-rail > details > summary:focus-visible { outline-offset: -3px; }
+.brew-tool-rail > details > summary:focus-visible {
+  outline-offset: -3px;
+}
 
 .brew-tool-rail > details:not(:first-child):not([open]) > summary {
   background: linear-gradient(var(--brew-line), var(--brew-line)) left center / 1px 18px no-repeat;
@@ -707,73 +941,80 @@
 }
 
 @media (min-width: 760px) {
-@supports (grid-template-columns: subgrid) {
-  /* The form keeps semantic ownership and shares its first row with the
+  @supports (grid-template-columns: subgrid) {
+    /* The form keeps semantic ownership and shares its first row with the
      dock heading using subgrid. Expanded panels occupy a lower row. */
-  .brew-dock:has(#brew-setup:not([hidden])) {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 2.35fr) minmax(124px, .92fr);
-    grid-template-rows: minmax(79px, auto) auto auto;
-    align-items: stretch;
-    padding: 0;
-  }
+    .brew-dock:has(#brew-setup:not([hidden])) {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 2.35fr) minmax(124px, 0.92fr);
+      grid-template-rows: minmax(79px, auto) auto auto;
+      align-items: stretch;
+      padding: 0;
+    }
 
-  .brew-dock:has(#brew-setup:not([hidden])) .brew-dock-heading {
-    grid-area: 1 / 1 / 2 / 2;
-    align-self: center;
-    z-index: 1;
-    margin: 0;
-    padding: 14px 12px 14px clamp(14px, 2vw, 24px);
-  }
+    .brew-dock:has(#brew-setup:not([hidden])) .brew-dock-heading {
+      grid-area: 1 / 1 / 2 / 2;
+      align-self: center;
+      z-index: 1;
+      margin: 0;
+      padding: 14px 12px 14px clamp(14px, 2vw, 24px);
+    }
 
-  .brew-dock:has(#brew-setup:not([hidden])) h1 {
-    font-size: clamp(1.35rem, 2.55vw, 2.14rem);
-    line-height: 1.1;
-  }
+    .brew-dock:has(#brew-setup:not([hidden])) h1 {
+      font-size: clamp(1.35rem, 2.55vw, 2.14rem);
+      line-height: 1.1;
+    }
 
-  #brew-setup {
-    grid-area: 1 / 1 / 4 / -1;
-    grid-template-columns: subgrid;
-    grid-template-rows: subgrid;
-    align-items: center;
-    gap: 0;
-  }
+    #brew-setup {
+      grid-area: 1 / 1 / 4 / -1;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
+      align-items: center;
+      gap: 0;
+    }
 
-  .brew-measures {
-    grid-area: 1 / 2 / 2 / 3;
-    padding-inline: clamp(3px, 1vw, 14px);
-    border-inline: 1px solid var(--brew-line);
-  }
+    .brew-measures {
+      grid-area: 1 / 2 / 2 / 3;
+      padding-inline: clamp(3px, 1vw, 14px);
+      border-inline: 1px solid var(--brew-line);
+    }
 
-  .brew-start-action {
-    grid-area: 1 / 3 / 2 / 4;
-    padding-inline: clamp(8px, 1.5vw, 20px);
-  }
+    .brew-start-action {
+      grid-area: 1 / 3 / 2 / 4;
+      padding-inline: clamp(8px, 1.5vw, 20px);
+    }
 
-  #brew-setup > .brew-validation {
-    grid-area: 2 / 1 / 3 / -1;
-    margin: 0 24px 7px;
-  }
+    #brew-setup > .brew-validation {
+      grid-area: 2 / 1 / 3 / -1;
+      margin: 0 24px 7px;
+    }
 
-  .brew-tool-rail {
-    grid-area: 3 / 1 / 4 / -1;
-    padding-inline: clamp(0px, 16vw, 220px);
+    .brew-tool-rail {
+      grid-area: 3 / 1 / 4 / -1;
+      padding-inline: clamp(0px, 16vw, 220px);
+    }
   }
-
-}
 }
 
 @media (max-width: 759px) {
   .brew-measure:not(:first-child) {
     background: linear-gradient(var(--brew-line), var(--brew-line)) left center / 1px 26px no-repeat;
   }
-  .brew-measure:not(:first-child):focus-within { background: #ffffff0c; }
-  #brew-start { max-width: 36rem; }
+  .brew-measure:not(:first-child):focus-within {
+    background: #ffffff0c;
+  }
+  #brew-start {
+    max-width: 36rem;
+  }
 }
 
 @media (max-width: 360px) {
-  .brew-tool-rail > details > summary { font-size: .71rem; }
-  .brew-measure-value { font-size: 1.05rem; }
+  .brew-tool-rail > details > summary {
+    font-size: 0.71rem;
+  }
+  .brew-measure-value {
+    font-size: 1.05rem;
+  }
 }
 
 /* Replay is the same instrument, with water balance taking the place of the
@@ -805,21 +1046,27 @@
 }
 
 #brew-playback .brew-stats span {
-  font-size: clamp(.94rem, 2.1vw, 1.5rem);
+  font-size: clamp(0.94rem, 2.1vw, 1.5rem);
   font-weight: 630;
   line-height: 1.12;
   white-space: nowrap;
 }
 
-#brew-playback .brew-stats small { font-size: .72rem; }
+#brew-playback .brew-stats small {
+  font-size: 0.72rem;
+}
 
 #brew-playback .brew-transport {
   min-width: 0;
   margin-top: 6px;
 }
 
-#brew-studio #brew-playback .brew-transport button { min-height: 40px; }
-#brew-playback .brew-transport input[type="range"] { min-height: 30px; }
+#brew-studio #brew-playback .brew-transport button {
+  min-height: 40px;
+}
+#brew-playback .brew-transport input[type='range'] {
+  min-height: 30px;
+}
 
 #brew-playback .brew-steps {
   display: flex;
@@ -845,7 +1092,7 @@
 }
 
 #brew-studio #brew-playback .brew-steps button:hover,
-#brew-studio #brew-playback .brew-steps button[aria-current="step"] {
+#brew-studio #brew-playback .brew-steps button[aria-current='step'] {
   color: var(--brew-ink);
   background: var(--brew-active);
   border-color: var(--brew-line-strong);
@@ -859,10 +1106,17 @@
   background: transparent;
 }
 
-#brew-model > summary { min-height: 40px; color: var(--brew-soft); }
-#brew-model[open] > summary { color: var(--brew-ink); }
+#brew-model > summary {
+  min-height: 40px;
+  color: var(--brew-soft);
+}
+#brew-model[open] > summary {
+  color: var(--brew-ink);
+}
 
-.brew-dock:has(#brew-playback:not([hidden])) .brew-fineprint { margin-top: 5px; }
+.brew-dock:has(#brew-playback:not([hidden])) .brew-fineprint {
+  margin-top: 5px;
+}
 
 @media (min-width: 760px) {
   .brew-dock:has(#brew-playback:not([hidden])) {
@@ -880,39 +1134,115 @@
 
   /* The playback container has no semantic role; its children can share the
      dock grid without introducing a wrapper box around the whole instrument. */
-  #brew-playback:not([hidden]) { display: contents; }
-  #brew-playback .brew-stats { grid-area: 1 / 2; border-left: 1px solid var(--brew-line); }
-  #brew-playback .brew-transport { grid-area: 2 / 1 / 3 / -1; }
-  #brew-playback .brew-steps { grid-area: 3 / 2; margin: 0; }
-  #brew-model { grid-area: 3 / 1; margin: 0; border: 0; }
-  #brew-model[open] { grid-area: 4 / 1 / 5 / -1; border-top: 1px solid var(--brew-line); }
-  .brew-dock:has(#brew-model[open]) #brew-playback .brew-steps { grid-area: 3 / 1 / 4 / -1; }
-  .brew-dock:has(#brew-playback:not([hidden])) .brew-fineprint { grid-area: 5 / 1 / 6 / -1; }
+  #brew-playback:not([hidden]) {
+    display: contents;
+  }
+  #brew-playback .brew-stats {
+    grid-area: 1 / 2;
+    border-left: 1px solid var(--brew-line);
+  }
+  #brew-playback .brew-transport {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  #brew-playback .brew-steps {
+    grid-area: 3 / 2;
+    margin: 0;
+  }
+  #brew-model {
+    grid-area: 3 / 1;
+    margin: 0;
+    border: 0;
+  }
+  #brew-model[open] {
+    grid-area: 4 / 1 / 5 / -1;
+    border-top: 1px solid var(--brew-line);
+  }
+  .brew-dock:has(#brew-model[open]) #brew-playback .brew-steps {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+  .brew-dock:has(#brew-playback:not([hidden])) .brew-fineprint {
+    grid-area: 5 / 1 / 6 / -1;
+  }
 }
 
 @media (max-width: 759px) {
-  #brew-playback .brew-stats small { font-size: .65rem; }
+  #brew-playback .brew-stats small {
+    font-size: 0.65rem;
+  }
   #brew-studio #brew-playback .brew-transport button,
   #brew-studio #brew-playback .brew-steps button,
-  #brew-model > summary { min-height: 44px; }
-  #brew-model > summary { padding-block: 7px; }
+  #brew-model > summary {
+    min-height: 44px;
+  }
+  #brew-model > summary {
+    padding-block: 7px;
+  }
 }
 
 /* Blocking feedback belongs to the primary dock, not a scrollable drawer. */
 .brew-validation {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 8px 10px; border: 1px solid #a0a0a0; border-radius: 10px;
-  background: #292929; color: #f3f3f3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #a0a0a0;
+  border-radius: 10px;
+  background: #292929;
+  color: #f3f3f3;
 }
-.brew-validation-copy { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.brew-validation-icon { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border: 1px solid #ddd; border-radius: 50%; font-weight: 700; }
-.brew-validation .brew-error { margin: 0; padding: 0; border: 0; font-size: .85rem; line-height: 1.4; }
-.brew-validation .brew-error:focus { outline: 2px solid #eee; outline-offset: 3px; border-radius: 2px; }
-.brew-validation-actions { display: flex; gap: 6px; flex-shrink: 0; }
-#brew-studio .brew-validation-actions button { min-height: 44px; white-space: nowrap; font-size: .8rem; }
-#brew-studio #brew-rescale-pours { border-color: #aaa; background: #424242; }
-.brew-measure:has([aria-invalid="true"]) { outline: 1px solid #aaa; outline-offset: -2px; background: #ffffff0d; }
+.brew-validation-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.brew-validation-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  height: 24px;
+  border: 1px solid #ddd;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.brew-validation .brew-error {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.brew-validation .brew-error:focus {
+  outline: 2px solid #eee;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.brew-validation-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#brew-studio .brew-validation-actions button {
+  min-height: 44px;
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+#brew-studio #brew-rescale-pours {
+  border-color: #aaa;
+  background: #424242;
+}
+.brew-measure:has([aria-invalid='true']) {
+  outline: 1px solid #aaa;
+  outline-offset: -2px;
+  background: #ffffff0d;
+}
 @media (max-width: 759px) {
-  .brew-validation { flex-direction: column; align-items: stretch; }
-  .brew-validation-actions button { flex: 1; }
+  .brew-validation {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .brew-validation-actions button {
+    flex: 1;
+  }
 }

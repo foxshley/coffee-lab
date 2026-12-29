@@ -3,13 +3,16 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createWaterSimulation } from './physics.mjs';
 
-const ud71 = JSON.parse(readFileSync(new URL('../../../priv/recipes/ud71_v1.json', import.meta.url)));
+const ud71 = JSON.parse(
+  readFileSync(new URL('../../../priv/recipes/ud71_v1.json', import.meta.url))
+);
 const model = createWaterSimulation(ud71);
 const near = (a, b, epsilon = 1e-8) => assert.ok(Math.abs(a - b) < epsilon, `${a} != ${b}`);
 
 function onePour(attrs = {}) {
   return {
-    coffee_g: 6, water_g: 10,
+    coffee_g: 6,
+    water_g: 10,
     pours: [{ start_s: 0, grams: 10, duration_s: 5, ...attrs }]
   };
 }
@@ -18,10 +21,23 @@ test('UD71 fixture preserves the recipe and preserves known timing', () => {
   const source = structuredClone(ud71);
   createWaterSimulation(ud71);
   assert.deepEqual(ud71, source);
-  assert.deepEqual(model.pours.map(p => [p.start_s, p.grams]), [[0, 18], [30, 36], [60, 36]]);
-  assert.ok(model.pours.every(p => p.assumed_rate && p.rate_g_s === 3));
-  assert.deepEqual(ud71.pours.map(p => p.duration_s), [null, null, null]);
-  assert.deepEqual(ud71.pours.map(p => p.rate_g_s), [null, null, null]);
+  assert.deepEqual(
+    model.pours.map((p) => [p.start_s, p.grams]),
+    [
+      [0, 18],
+      [30, 36],
+      [60, 36]
+    ]
+  );
+  assert.ok(model.pours.every((p) => p.assumed_rate && p.rate_g_s === 3));
+  assert.deepEqual(
+    ud71.pours.map((p) => p.duration_s),
+    [null, null, null]
+  );
+  assert.deepEqual(
+    ud71.pours.map((p) => p.rate_g_s),
+    [null, null, null]
+  );
   near(model.sample(1).poured_g, 3);
   near(model.sample(30).poured_g, 18);
   near(model.sample(60).poured_g, 54);
@@ -35,8 +51,9 @@ test('nonnegative pools conserve water at arbitrary seeks and step boundaries', 
   let lastMass = 0;
   let lastDrained = 0;
   for (let i = 0; i <= 811; i++) {
-    const time = model.duration_s * i / 811;
-    const { pooled_g, poured_g, retained_g, drained_g, head_cm, drain_rate_g_s } = model.sample(time);
+    const time = (model.duration_s * i) / 811;
+    const { pooled_g, poured_g, retained_g, drained_g, head_cm, drain_rate_g_s } =
+      model.sample(time);
     for (const value of [pooled_g, poured_g, retained_g, drained_g, head_cm, drain_rate_g_s]) {
       assert.ok(Number.isFinite(value) && value >= 0);
     }
@@ -71,12 +88,16 @@ test('uses explicit rate or duration without replacing the record with an assump
   near(rounded.pours[0].duration_s, 3);
   near(rounded.pours[0].rate_g_s, 10 / 3);
   near(rounded.sample(3).poured_g, 10);
-  assert.throws(() => createWaterSimulation(onePour({ duration_s: 3, rate_g_s: 2 })), /do not match/);
+  assert.throws(
+    () => createWaterSimulation(onePour({ duration_s: 3, rate_g_s: 2 })),
+    /do not match/
+  );
 });
 
 test('concurrent modeled pours are flagged and add exact inflow on each segment', () => {
   const sim = createWaterSimulation({
-    coffee_g: 6, water_g: 18,
+    coffee_g: 6,
+    water_g: 18,
     pours: [
       { start_s: 0, grams: 10, duration_s: 5 },
       { start_s: 2, grams: 8, rate_g_s: 2 }
@@ -91,8 +112,14 @@ test('concurrent modeled pours are flagged and add exact inflow on each segment'
 });
 
 test('head-dependent flow follows the coefficient and drains more with less resistance', () => {
-  const slow = createWaterSimulation(onePour(), { retention_g_per_g: 0, drain_conductance_g_s_per_cm: 1 });
-  const fast = createWaterSimulation(onePour(), { retention_g_per_g: 0, drain_conductance_g_s_per_cm: 2 });
+  const slow = createWaterSimulation(onePour(), {
+    retention_g_per_g: 0,
+    drain_conductance_g_s_per_cm: 1
+  });
+  const fast = createWaterSimulation(onePour(), {
+    retention_g_per_g: 0,
+    drain_conductance_g_s_per_cm: 2
+  });
   const s5 = slow.sample(5);
   const f5 = fast.sample(5);
   near(s5.poured_g, f5.poured_g);
@@ -115,7 +142,9 @@ test('seeking is repeatable and endpoints clamp without claiming the last drip',
   near(model.sample(model.duration_s).pooled_g, model.parameters.surface_clear_g);
   assert.ok(model.sample(model.duration_s).drain_rate_g_s > 0);
   const blocked = createWaterSimulation(onePour(), {
-    max_tail_s: 12, retention_g_per_g: 0, drain_conductance_g_s_per_cm: 0
+    max_tail_s: 12,
+    retention_g_per_g: 0,
+    drain_conductance_g_s_per_cm: 0
   });
   assert.equal(blocked.end_reason, 'tail_cap');
   assert.equal(blocked.duration_s, 17);
@@ -128,31 +157,52 @@ test('rejects invalid schedules and parameters explicitly', () => {
   assert.throws(() => createWaterSimulation(onePour({ start_s: -1 })), /start_s/);
   assert.throws(() => createWaterSimulation(onePour({ duration_s: 0 })), /duration_s/);
   assert.throws(() => createWaterSimulation(onePour({ start_s: 7200 })), /schedule limit/);
-  assert.throws(() => createWaterSimulation(onePour(), { water_density_g_cm3: 0 }), /water_density/);
+  assert.throws(
+    () => createWaterSimulation(onePour(), { water_density_g_cm3: 0 }),
+    /water_density/
+  );
   assert.throws(() => createWaterSimulation(onePour(), { max_tail_s: 1801 }), /max_tail/);
   assert.throws(() => createWaterSimulation(onePour(), { TDS: 1 }), /Unrecognized/);
   assert.throws(() => model.sample(NaN), /time must be finite/);
 });
 
 test('rejects unrepresentable rates and records representable interval width', () => {
-  assert.throws(() => createWaterSimulation({
-    coffee_g: 6, water_g: 90, pours: [{ start_s: 0, grams: 90, duration_s: 1e-307 }]
-  }), /resolved rate/);
-  assert.throws(() => createWaterSimulation({
-    coffee_g: 6, water_g: 20,
-    pours: [
-      { start_s: 0, grams: 10, duration_s: 1e-307 },
-      { start_s: 0, grams: 10, duration_s: 1e-307 }
-    ]
-  }), /combined interval inflow/);
-  assert.throws(() => createWaterSimulation(onePour({ start_s: 1, duration_s: Number.MIN_VALUE })),
-    /time axis/);
+  assert.throws(
+    () =>
+      createWaterSimulation({
+        coffee_g: 6,
+        water_g: 90,
+        pours: [{ start_s: 0, grams: 90, duration_s: 1e-307 }]
+      }),
+    /resolved rate/
+  );
+  assert.throws(
+    () =>
+      createWaterSimulation({
+        coffee_g: 6,
+        water_g: 20,
+        pours: [
+          { start_s: 0, grams: 10, duration_s: 1e-307 },
+          { start_s: 0, grams: 10, duration_s: 1e-307 }
+        ]
+      }),
+    /combined interval inflow/
+  );
+  assert.throws(
+    () => createWaterSimulation(onePour({ start_s: 1, duration_s: Number.MIN_VALUE })),
+    /time axis/
+  );
   const sim = createWaterSimulation(onePour({ start_s: 1, duration_s: 3e-16 }));
   near(sim.sample(sim.pours[0].end_s).poured_g, 10);
   assert.equal(sim.pours[0].duration_s, sim.pours[0].end_s - 1);
-  assert.throws(() => createWaterSimulation(onePour(), {
-    effective_area_cm2: 1e308, drain_conductance_g_s_per_cm: Number.MIN_VALUE
-  }), /range|underflows/);
+  assert.throws(
+    () =>
+      createWaterSimulation(onePour(), {
+        effective_area_cm2: 1e308,
+        drain_conductance_g_s_per_cm: Number.MIN_VALUE
+      }),
+    /range|underflows/
+  );
 });
 
 test('bounded assumptions affect only water-model quantities and preserve total mass', () => {
@@ -165,7 +215,7 @@ test('bounded assumptions affect only water-model quantities and preserve total 
   assert.ok(higherRetention.sample(72).retained_g > base.sample(72).retained_g);
   assert.ok(fasterPour.pours[0].duration_s < base.pours[0].duration_s);
   for (const sim of [biggerArea, higherRetention, fasterPour]) {
-    for (const fraction of [0, .3, .6, .9, 1]) {
+    for (const fraction of [0, 0.3, 0.6, 0.9, 1]) {
       const frame = sim.sample(fraction * sim.duration_s);
       near(frame.retained_g + frame.pooled_g + frame.drained_g, frame.poured_g);
     }
@@ -191,41 +241,51 @@ test('observation time extends hydraulic evaluation without changing replay clam
 });
 
 test('each hydraulic input changes modeled flow, not the fact snapshot', () => {
-  const sample = recipe => createWaterSimulation(recipe).sample(72);
+  const sample = (recipe) => createWaterSimulation(recipe).sample(72);
   const base = sample(ud71);
-  const cooler = sample({...ud71, temp_c: 75});
-  const deeper = sample({...ud71, coffee_g: 10});
+  const cooler = sample({ ...ud71, temp_c: 75 });
+  const deeper = sample({ ...ud71, coffee_g: 10 });
   const v60 = sample({
-    ...ud71, equipment: {...ud71.equipment, dripper: {model: 'Hario V60'}}
+    ...ud71,
+    equipment: { ...ud71.equipment, dripper: { model: 'Hario V60' } }
   });
   const denserPaper = sample({
-    ...ud71, equipment: {...ud71.equipment, filter: {model: 'CAFEC T-92'}}
+    ...ud71,
+    equipment: { ...ud71.equipment, filter: { model: 'CAFEC T-92' } }
   });
   assert.ok(cooler.drain_rate_g_s !== base.drain_rate_g_s && cooler.drained_g < base.drained_g);
   assert.ok(deeper.pooled_g > base.pooled_g);
   assert.notDeepEqual(v60, base);
-  assert.deepEqual(sample({...ud71, equipment: {...ud71.equipment, dripper: {model: 'Hario V60 02'}}}), v60);
+  assert.deepEqual(
+    sample({ ...ud71, equipment: { ...ud71.equipment, dripper: { model: 'Hario V60 02' } } }),
+    v60
+  );
   assert.ok(denserPaper.drained_g < base.drained_g);
   for (const overrides of [
-    {particle_diameter_um: 300}, {bed_resistance_scale: 2},
-    {filter_resistance_scale: 2}, {dripper_resistance_scale: 2}
-  ]) assert.ok(createWaterSimulation(ud71, overrides).sample(72).drained_g < base.drained_g);
-  assert.throws(() => sample({...ud71, temp_c: 101}), /temperature/);
-  assert.throws(() => createWaterSimulation(ud71, {particle_diameter_um: Infinity}), /range/);
+    { particle_diameter_um: 300 },
+    { bed_resistance_scale: 2 },
+    { filter_resistance_scale: 2 },
+    { dripper_resistance_scale: 2 }
+  ])
+    assert.ok(createWaterSimulation(ud71, overrides).sample(72).drained_g < base.drained_g);
+  assert.throws(() => sample({ ...ud71, temp_c: 101 }), /temperature/);
+  assert.throws(() => createWaterSimulation(ud71, { particle_diameter_um: Infinity }), /range/);
 });
 
 test('server and grinder dial do not change flow; only supported visual hardware is assumed', () => {
   const recreated = createWaterSimulation({
     ...ud71,
     equipment: {
-      ...ud71.equipment, server: {model: 'Ceramic server'},
-      grinder: {...ud71.equipment.grinder, setting: 5}
+      ...ud71.equipment,
+      server: { model: 'Ceramic server' },
+      grinder: { ...ud71.equipment.grinder, setting: 5 }
     }
   });
   assert.deepEqual(recreated.sample(72), model.sample(72));
   assert.equal(recreated.duration_s, model.duration_s);
   const custom = createWaterSimulation({
-    ...ud71, equipment: {dripper: {model: 'Experimental prototype'}, filter: {model: 'Unknown'}}
+    ...ud71,
+    equipment: { dripper: { model: 'Experimental prototype' }, filter: { model: 'Unknown' } }
   });
   assert.deepEqual(custom.sample(72), model.sample(72));
   assert.equal(custom.hydraulics.profile.dripper, null);
@@ -236,7 +296,7 @@ test('bounded agitation affects an active interval only when explicitly enabled'
   const stirred = structuredClone(ud71);
   stirred.pours[1].agitation = 'stir';
   const calm = createWaterSimulation(stirred);
-  const agitated = createWaterSimulation(stirred, {agitation_resistance_delta: .3});
+  const agitated = createWaterSimulation(stirred, { agitation_resistance_delta: 0.3 });
   assert.deepEqual(agitated.sample(29), calm.sample(29));
   assert.ok(agitated.sample(40).drained_g < calm.sample(40).drained_g);
   for (const time of [0, 30, 31, 42, 67.2, 120]) {
@@ -244,23 +304,39 @@ test('bounded agitation affects an active interval only when explicitly enabled'
     near(state.poured_g, state.pooled_g + state.retained_g + state.drained_g);
     near(agitated.sample(time).pooled_g, state.pooled_g);
   }
-  assert.throws(() => createWaterSimulation(stirred, {agitation_resistance_delta: .51}), /range/);
-  const manual = {drain_conductance_g_s_per_cm: 2};
-  const manuallyAgitated = createWaterSimulation(stirred, {...manual, agitation_resistance_delta: .3});
+  assert.throws(
+    () => createWaterSimulation(stirred, { agitation_resistance_delta: 0.51 }),
+    /range/
+  );
+  const manual = { drain_conductance_g_s_per_cm: 2 };
+  const manuallyAgitated = createWaterSimulation(stirred, {
+    ...manual,
+    agitation_resistance_delta: 0.3
+  });
   assert.deepEqual(manuallyAgitated.sample(40), createWaterSimulation(stirred, manual).sample(40));
 });
 
 test('optional replay snapshot preserves explicit settings and rejects unknown model versions', async () => {
   const { simulationSnapshot, restoreSimulationSnapshot } = await import('./physics.mjs');
-  const overrides = {particle_diameter_um: 450, agitation_resistance_delta: -0.25, water_density_g_cm3: 0.98};
+  const overrides = {
+    particle_diameter_um: 450,
+    agitation_resistance_delta: -0.25,
+    water_density_g_cm3: 0.98
+  };
   const record = simulationSnapshot(overrides);
   const restored = restoreSimulationSnapshot(JSON.parse(JSON.stringify(record)));
   assert.deepEqual(restored, overrides);
-  assert.deepEqual(createWaterSimulation(ud71, restored).sample(72), createWaterSimulation(ud71, overrides).sample(72));
+  assert.deepEqual(
+    createWaterSimulation(ud71, restored).sample(72),
+    createWaterSimulation(ud71, overrides).sample(72)
+  );
   assert.equal(restoreSimulationSnapshot(null), null);
   assert.deepEqual(restoreSimulationSnapshot(simulationSnapshot({})), {});
-  assert.throws(() => restoreSimulationSnapshot({version: 'future', overrides: {}}), /Unsupported/);
-  assert.throws(() => simulationSnapshot({tds: 1.5}), /Unrecognized/);
-  assert.throws(() => simulationSnapshot({water_density_g_cm3: "1"}), /range/);
-  assert.throws(() => simulationSnapshot({max_tail_s: 1801}), /range/);
+  assert.throws(
+    () => restoreSimulationSnapshot({ version: 'future', overrides: {} }),
+    /Unsupported/
+  );
+  assert.throws(() => simulationSnapshot({ tds: 1.5 }), /Unrecognized/);
+  assert.throws(() => simulationSnapshot({ water_density_g_cm3: '1' }), /range/);
+  assert.throws(() => simulationSnapshot({ max_tail_s: 1801 }), /range/);
 });

@@ -8,7 +8,8 @@ import { scalePourAmounts } from './templates.mjs';
 import { createWaterSimulation } from './physics.mjs';
 import { replayState, validateResolvedSchedule } from './replay.mjs';
 
-const baseline = () => JSON.parse(readFileSync(new URL('../../../priv/recipes/ud71_v1.json', import.meta.url)));
+const baseline = () =>
+  JSON.parse(readFileSync(new URL('../../../priv/recipes/ud71_v1.json', import.meta.url)));
 
 test('idle has no jet, water, or drip before Start', () => {
   const state = replayState(null, 0, 5);
@@ -39,7 +40,7 @@ test('camera poses distinguish overhead and macro, preserving portrait framing',
   const macro = cameraPose({ cameraMode: 'macro' });
   assert.ok(overhead[1] > macro[1]);
   assert.ok(macro[2] < overhead[2]);
-  assert.ok(frameCamera(macro, .5).y > frameCamera(macro, 1.5).y);
+  assert.ok(frameCamera(macro, 0.5).y > frameCamera(macro, 1.5).y);
   assert.notDeepEqual(
     cameraPose({ cameraMode: 'auto', idle: true, idleSeconds: 0 }),
     cameraPose({ cameraMode: 'auto', idle: true, idleSeconds: 2 })
@@ -53,7 +54,10 @@ test('draft rejects both known and assumed schedule overlaps', () => {
   recipe.pours[0].duration_s = null;
   recipe.pours[1].start_s = 2;
   validatePourOrder(recipe.pours);
-  assert.throws(() => validateResolvedSchedule(createWaterSimulation(recipe).pours), /assumed rate/);
+  assert.throws(
+    () => validateResolvedSchedule(createWaterSimulation(recipe).pours),
+    /assumed rate/
+  );
 });
 
 test('explicit proportional water scaling preserves total decimal grams exactly', () => {
@@ -61,7 +65,13 @@ test('explicit proportional water scaling preserves total decimal grams exactly'
   assert.deepEqual(scalePourAmounts(pours, 120), [24, 48, 48]);
   const target = 90.400001;
   const scaled = scalePourAmounts(pours, target);
-  assert.equal(scaled.reduce((sum, grams) => sum + Math.round(grams * 1e6), 0), Math.round(target * 1e6));
-  assert.deepEqual(pours.map(p => p.grams), [18, 36, 36]);
-  assert.throws(() => scalePourAmounts([{grams: .01}, {grams: 1000}], 1), /too small/);
+  assert.equal(
+    scaled.reduce((sum, grams) => sum + Math.round(grams * 1e6), 0),
+    Math.round(target * 1e6)
+  );
+  assert.deepEqual(
+    pours.map((p) => p.grams),
+    [18, 36, 36]
+  );
+  assert.throws(() => scalePourAmounts([{ grams: 0.01 }, { grams: 1000 }], 1), /too small/);
 });

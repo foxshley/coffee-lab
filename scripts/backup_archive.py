@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Reusable atomic PostgreSQL archive publication."""
+
 import os
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 
 def fsync_directory(directory: Path) -> None:
@@ -14,8 +15,14 @@ def fsync_directory(directory: Path) -> None:
         os.close(descriptor)
 
 
-def write_archive(destination: Path, dump_command: list[str], verify_command: list[str],
-                  *, cwd: Path | None = None, max_bytes: int | None = None) -> None:
+def write_archive(
+    destination: Path,
+    dump_command: list[str],
+    verify_command: list[str],
+    *,
+    cwd: Path | None = None,
+    max_bytes: int | None = None,
+) -> None:
     """Create and verify a private archive, then publish it without replacement."""
     destination = destination.expanduser().absolute()
     if not destination.parent.is_dir():
@@ -24,8 +31,9 @@ def write_archive(destination: Path, dump_command: list[str], verify_command: li
         raise FileExistsError("backup already exists; choose a fresh destination")
     temporary = None
     try:
-        with tempfile.NamedTemporaryFile(prefix=".coffee-lab-backup-", dir=destination.parent,
-                                         delete=False) as output:
+        with tempfile.NamedTemporaryFile(
+            prefix=".coffee-lab-backup-", dir=destination.parent, delete=False
+        ) as output:
             temporary = Path(output.name)
             os.fchmod(output.fileno(), 0o600)
             if max_bytes is None:
@@ -54,7 +62,9 @@ def write_archive(destination: Path, dump_command: list[str], verify_command: li
         if temporary.stat().st_size == 0:
             raise ValueError("the archive is empty")
         with temporary.open("rb") as contents:
-            subprocess.run(verify_command, cwd=cwd, stdin=contents, stdout=subprocess.DEVNULL, check=True)
+            subprocess.run(
+                verify_command, cwd=cwd, stdin=contents, stdout=subprocess.DEVNULL, check=True
+            )
         # O_EXCL-like publication through a hardlink; never replace an existing archive.
         os.link(temporary, destination)
         fsync_directory(destination.parent)

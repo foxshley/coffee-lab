@@ -1,5 +1,5 @@
 defmodule CoffeeLab.Recipes do
-  @moduledoc "Recipe identity and append-only brew history."
+  @moduledoc "Recipe identity, immutable revisions and idempotent saves."
 
   import Ecto.Query
 
@@ -15,6 +15,7 @@ defmodule CoffeeLab.Recipes do
   def persistence_available?,
     do: not public_demo?() and Application.get_env(:coffee_lab, :start_repo, true)
 
+  @doc "Return the latest revision of each matching recipe, up to the requested limit."
   def list_recipes(opts \\ []) do
     query = Keyword.get(opts, :query, "")
     query = if valid_text?(query), do: query |> String.trim() |> String.slice(0, 120), else: ""
@@ -65,6 +66,7 @@ defmodule CoffeeLab.Recipes do
       |> String.replace("%", "\\%")
       |> String.replace("_", "\\_")
 
+  @doc "Fetch an exact immutable revision, or the most recent revision by default."
   def get_recipe(slug, revision \\ :latest)
 
   def get_recipe(slug, revision)
@@ -103,6 +105,7 @@ defmodule CoffeeLab.Recipes do
     end
   end
 
+  @doc "Return a recipe’s revisions in descending revision order."
   def history(slug) when is_binary(slug) do
     if valid_text?(slug), do: history_impl(slug), else: {:error, :not_found}
   end
@@ -128,6 +131,13 @@ defmodule CoffeeLab.Recipes do
     end
   end
 
+  @doc """
+  Create a recipe when the expected revision is zero, or append a new revision.
+
+  Reusing a request ID with identical content returns the original saved revision.
+  Reusing it with different content returns a request conflict. A stale expected
+  revision returns a revision conflict instead of overwriting another edit.
+  """
   def save_recipe(request_id, dto, expected_revision \\ 0)
 
   def save_recipe(request_id, %{"recipe_slug" => slug} = dto, expected_revision)
@@ -173,7 +183,8 @@ defmodule CoffeeLab.Recipes do
 
   defp save_transaction(request_id, slug, expected_revision, attrs, digest) do
     Repo.transact(fn ->
-      # A conflict waits for the concurrent transaction; the following statement sees its committed receipt.
+      # A conflicting insert waits for the concurrent transaction.
+      # The next query can then read the committed receipt.
       now = DateTime.utc_now() |> DateTime.truncate(:second)
 
       Repo.insert_all(SaveReceipt, [%{request_id: request_id, digest: digest, inserted_at: now}],
@@ -241,6 +252,7 @@ defmodule CoffeeLab.Recipes do
   def get_revision(recipe_id, number),
     do: Repo.get_by(RecipeRevision, recipe_id: recipe_id, number: number)
 
+  @doc "Append a revision only if the expected revision is still current."
   def append_revision(recipe_id, expected_revision, attrs) do
     Repo.transact(fn ->
       # A parent row lock serializes revision allocation, including concurrent writers.

@@ -1,5 +1,11 @@
 import { mountDraft } from './draft.mjs';
-import { createWaterSimulation, DEFAULT_WATER_PARAMETERS, WATER_PARAMETER_BOUNDS, simulationSnapshot, restoreSimulationSnapshot } from './physics.mjs';
+import {
+  createWaterSimulation,
+  DEFAULT_WATER_PARAMETERS,
+  WATER_PARAMETER_BOUNDS,
+  simulationSnapshot,
+  restoreSimulationSnapshot
+} from './physics.mjs';
 import { formatTime, replayState, REPLAY_SPEED, validateResolvedSchedule } from './replay.mjs';
 import { createScene } from './scene.mjs';
 
@@ -9,7 +15,9 @@ import { createScene } from './scene.mjs';
  */
 export const BrewStudio = {
   mounted() {
-    this.stopBrewStudio = mountStudio(this.el, (payload, onReply) => this.pushEvent('save_recipe', payload, onReply));
+    this.stopBrewStudio = mountStudio(this.el, (payload, onReply) =>
+      this.pushEvent('save_recipe', payload, onReply)
+    );
   },
 
   destroyed() {
@@ -18,18 +26,29 @@ export const BrewStudio = {
 };
 
 function mountStudio(root, saveRecipe) {
-  const $ = selector => root.querySelector(selector);
+  const $ = (selector) => root.querySelector(selector);
   const controls = {
-    canvas: $('#brew-scene'), fallback: $('#brew-fallback'), cameras: $('#brew-cameras'),
-    sourceStatus: $('#brew-load-status'), retry: $('#brew-retry'), start: $('#brew-start'),
-    error: $('#brew-error'), ratio: $('#brew-ratio-panel'), phase: $('#brew-phase'),
-    meta: $('#brew-phase-meta'), playback: $('#brew-playback'), play: $('#brew-play'),
-    seek: $('#brew-timeline'), clock: $('#brew-time'), steps: $('#brew-steps'),
-    assumptions: $('#brew-assumptions'), target: $('#brew-target-drawdown')
+    canvas: $('#brew-scene'),
+    fallback: $('#brew-fallback'),
+    cameras: $('#brew-cameras'),
+    sourceStatus: $('#brew-load-status'),
+    retry: $('#brew-retry'),
+    start: $('#brew-start'),
+    error: $('#brew-error'),
+    ratio: $('#brew-ratio-panel'),
+    phase: $('#brew-phase'),
+    meta: $('#brew-phase-meta'),
+    playback: $('#brew-playback'),
+    play: $('#brew-play'),
+    seek: $('#brew-timeline'),
+    clock: $('#brew-time'),
+    steps: $('#brew-steps'),
+    assumptions: $('#brew-assumptions'),
+    target: $('#brew-target-drawdown')
   };
   const cameraButtons = [...controls.cameras.querySelectorAll('[data-brew-camera]')];
   const statKeys = ['poured', 'pooled', 'retained', 'drained'];
-  const statOutputs = statKeys.map(key => $(`#brew-${key}`));
+  const statOutputs = statKeys.map((key) => $(`#brew-${key}`));
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const abort = new AbortController();
   const signal = abort.signal;
@@ -55,7 +74,10 @@ function mountStudio(root, saveRecipe) {
   let lastStep = -2;
   let settleUntil = 0;
   const mountedAt = performance.now();
-  const grams = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const grams = new Intl.NumberFormat(undefined, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1
+  });
 
   function on(element, event, callback) {
     element.addEventListener(event, callback, { signal });
@@ -91,12 +113,17 @@ function mountStudio(root, saveRecipe) {
   const automatedFields = new Set(['effective_area_cm2', 'drain_conductance_g_s_per_cm']);
   function resetModel(snapshot = null) {
     const stored = restoreSimulationSnapshot(snapshot);
-    modelFields.forEach(field => {
+    modelFields.forEach((field) => {
       const key = field.dataset.modelParam;
       const auto = automatedFields.has(key);
-      field.value = stored !== null
-        ? (Object.hasOwn(stored, key) ? stored[key] : '')
-        : auto ? '' : DEFAULT_WATER_PARAMETERS[key];
+      field.value =
+        stored !== null
+          ? Object.hasOwn(stored, key)
+            ? stored[key]
+            : ''
+          : auto
+            ? ''
+            : DEFAULT_WATER_PARAMETERS[key];
       field.placeholder = auto ? 'Auto' : String(DEFAULT_WATER_PARAMETERS[key]);
       const [min, max] = WATER_PARAMETER_BOUNDS[key];
       field.min = min;
@@ -110,11 +137,16 @@ function mountStudio(root, saveRecipe) {
         field.closest('details').open = true;
         field.reportValidity();
         const label = field.closest('label')?.textContent.trim() || field.dataset.modelParam;
-        throw new Error(`${label}: ${field.validationMessage || 'Enter a value within the displayed range.'}`);
+        throw new Error(
+          `${label}: ${field.validationMessage || 'Enter a value within the displayed range.'}`
+        );
       }
     }
-    return Object.fromEntries(modelFields.filter(field => field.value !== '')
-      .map(field => [field.dataset.modelParam, field.valueAsNumber]));
+    return Object.fromEntries(
+      modelFields
+        .filter((field) => field.value !== '')
+        .map((field) => [field.dataset.modelParam, field.valueAsNumber])
+    );
   }
   resetModel();
   on($('#brew-model-reset'), 'click', () => resetModel());
@@ -130,7 +162,9 @@ function mountStudio(root, saveRecipe) {
     controls.canvas.hidden = !renderer || reduced.matches;
     controls.fallback.hidden = !controls.canvas.hidden;
     controls.cameras.hidden = controls.canvas.hidden;
-    $('#brew-renderer-tag').textContent = controls.canvas.hidden ? 'STEP GUIDE' : '3D · WATER MODEL';
+    $('#brew-renderer-tag').textContent = controls.canvas.hidden
+      ? 'STEP GUIDE'
+      : '3D · WATER MODEL';
   }
 
   function loseRenderer() {
@@ -142,7 +176,7 @@ function mountStudio(root, saveRecipe) {
 
   function renderFrame(now = performance.now()) {
     if (running) {
-      t = Math.min(simulation.duration_s, startOffset + (now - startTime) * REPLAY_SPEED / 1000);
+      t = Math.min(simulation.duration_s, startOffset + ((now - startTime) * REPLAY_SPEED) / 1000);
       if (t >= simulation.duration_s) setRunning(false, now);
     }
     const state = replayState(simulation, t, (now - mountedAt) / 1000);
@@ -150,7 +184,9 @@ function mountStudio(root, saveRecipe) {
       try {
         const setup = simulation ? replaySetup : preview;
         renderer.draw({
-          ...state, cameraMode, equipment: setup?.equipment,
+          ...state,
+          cameraMode,
+          equipment: setup?.equipment,
           coffeeG: Number.isFinite(setup?.coffeeG) && setup.coffeeG > 0 ? setup.coffeeG : undefined
         });
       } catch {
@@ -186,7 +222,8 @@ function mountStudio(root, saveRecipe) {
   function renderLoop(now) {
     raf = 0;
     if (document.hidden || signal.aborted) return;
-    const shouldAnimate = running || (!controls.canvas.hidden && (!simulation || now < settleUntil));
+    const shouldAnimate =
+      running || (!controls.canvas.hidden && (!simulation || now < settleUntil));
     const frameGap = controls.canvas.hidden ? 100 : running ? 15 : 30;
     if (now - lastDraw >= frameGap) {
       lastDraw = now;
@@ -211,7 +248,10 @@ function mountStudio(root, saveRecipe) {
     }
     const done = simulation && t >= simulation.duration_s;
     controls.play.textContent = value ? 'Ⅱ' : done ? '↻' : '▶';
-    controls.play.setAttribute('aria-label', value ? 'Pause replay' : done ? 'Restart replay' : 'Resume replay');
+    controls.play.setAttribute(
+      'aria-label',
+      value ? 'Pause replay' : done ? 'Restart replay' : 'Resume replay'
+    );
     settleUntil = now + 1100;
   }
 
@@ -231,11 +271,15 @@ function mountStudio(root, saveRecipe) {
     controls.ratio.hidden = false;
     controls.meta.textContent = 'SET UP YOUR BREW';
     controls.phase.textContent = preview?.title ?? recipe.title;
-    $('#brew-real-timer').href = `/timer/${encodeURIComponent(recipe.recipe_slug)}/${recipe.revision}`;
+    $('#brew-real-timer').href =
+      `/timer/${encodeURIComponent(recipe.recipe_slug)}/${recipe.revision}`;
     $('#brew-current-revision').textContent = `Revision ${recipe.revision}`;
-    saveControls.forEach(button => { button.disabled = !canSave; });
+    saveControls.forEach((button) => {
+      button.disabled = !canSave;
+    });
     if (!canSave) {
-      $('#brew-save-hint').textContent = 'Reference mode: saving is disabled because the database is not running.';
+      $('#brew-save-hint').textContent =
+        'Reference mode: saving is disabled because the database is not running.';
       $('#brew-new-slug').disabled = true;
     }
     if (focus) controls.start.focus({ preventScroll: true });
@@ -244,7 +288,7 @@ function mountStudio(root, saveRecipe) {
 
   function showPlayback(sim, draftRecipe) {
     simulation = sim;
-    replaySetup = {equipment: draftRecipe.equipment, coffeeG: draftRecipe.coffee_g};
+    replaySetup = { equipment: draftRecipe.equipment, coffeeG: draftRecipe.coffee_g };
     t = 0;
     lastStep = -2;
     draft.form.hidden = true;
@@ -252,7 +296,7 @@ function mountStudio(root, saveRecipe) {
     controls.ratio.hidden = true;
     controls.meta.textContent = 'MODELED WATER BALANCE';
     controls.seek.max = String(sim.duration_s);
-    const assumed = sim.pours.filter(pour => pour.assumed_rate).length;
+    const assumed = sim.pours.filter((pour) => pour.assumed_rate).length;
     const params = sim.parameters;
     const assumedMessage = assumed
       ? `${assumed} ${assumed === 1 ? 'pour uses' : 'pours use'} an assumed ${params.assumed_pour_rate_g_s} g/s. `
@@ -270,13 +314,15 @@ function mountStudio(root, saveRecipe) {
       : 'No target drawdown is recorded.';
     $('#brew-model').open = false;
 
-    controls.steps.replaceChildren(...sim.pours.map((pour, index) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.brewSeek = String(pour.start_s);
-      button.textContent = `${formatTime(pour.start_s)}  Pour ${index + 1}`;
-      return button;
-    }));
+    controls.steps.replaceChildren(
+      ...sim.pours.map((pour, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.brewSeek = String(pour.start_s);
+        button.textContent = `${formatTime(pour.start_s)}  Pour ${index + 1}`;
+        return button;
+      })
+    );
 
     setRunning(true);
     wakeCamera();
@@ -291,7 +337,9 @@ function mountStudio(root, saveRecipe) {
       let data;
       if (root.dataset.baselineUrl) {
         const response = await fetch(root.dataset.baselineUrl, {
-          signal, credentials: 'same-origin', headers: { Accept: 'application/json' }
+          signal,
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' }
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         data = await response.json();
@@ -334,21 +382,22 @@ function mountStudio(root, saveRecipe) {
 
       // The exact save payload determines the retry identity. Changing any input
       // creates a new explicit request, never an accidental retry.
-      const signature = JSON.stringify({dto, expected});
+      const signature = JSON.stringify({ dto, expected });
       if (previousRequest?.signature !== signature) {
-        previousRequest = {signature, id: crypto.randomUUID()};
+        previousRequest = { signature, id: crypto.randomUUID() };
       }
-      const attempt = {request_id: previousRequest.id, recipe: dto, expected_revision: expected};
+      const attempt = { request_id: previousRequest.id, recipe: dto, expected_revision: expected };
       pendingSave = attempt;
       draft.form.inert = true;
       saveStatus.textContent = 'Saving…';
       saveTimeout = setTimeout(() => {
         if (pendingSave !== attempt) return;
         unlockSave();
-        saveStatus.textContent = 'No reply received. Retry without changing the draft to reuse the same request.';
+        saveStatus.textContent =
+          'No reply received. Retry without changing the draft to reuse the same request.';
       }, 15000);
 
-      const request = saveRecipe(attempt, reply => {
+      const request = saveRecipe(attempt, (reply) => {
         if (signal.aborted || pendingSave !== attempt) return;
         unlockSave();
         if (reply?.ok && reply.recipe) {
@@ -369,7 +418,8 @@ function mountStudio(root, saveRecipe) {
       request?.catch?.(() => {
         if (signal.aborted || pendingSave !== attempt) return;
         unlockSave();
-        saveStatus.textContent = 'Could not reach the server. Retry without editing to reuse the request.';
+        saveStatus.textContent =
+          'Could not reach the server. Retry without editing to reuse the request.';
       });
     } catch (error) {
       unlockSave();
@@ -380,7 +430,7 @@ function mountStudio(root, saveRecipe) {
   on(saveControls[0], 'click', () => handleSave(true));
   on(saveControls[1], 'click', () => handleSave(false));
   on(controls.retry, 'click', loadRecipe);
-  on(draft.form, 'submit', event => {
+  on(draft.form, 'submit', (event) => {
     event.preventDefault();
     if (!recipe) return;
     try {
@@ -390,7 +440,10 @@ function mountStudio(root, saveRecipe) {
       showError('');
       showPlayback(sim, draftRecipe);
     } catch (error) {
-      showError(error?.message ?? 'This pour schedule could not be simulated.', { waterMismatch: error?.name === 'WaterMismatchError', focus: true });
+      showError(error?.message ?? 'This pour schedule could not be simulated.', {
+        waterMismatch: error?.name === 'WaterMismatchError',
+        focus: true
+      });
     }
   });
 
@@ -407,21 +460,24 @@ function mountStudio(root, saveRecipe) {
   });
 
   on(controls.seek, 'input', () => seek(controls.seek.valueAsNumber));
-  on(controls.steps, 'click', event => {
+  on(controls.steps, 'click', (event) => {
     const button = event.target.closest('[data-brew-seek]');
     if (button && simulation) seek(Number(button.dataset.brewSeek));
   });
   on($('#brew-reset'), 'click', () => showSetup(true));
-  on(controls.cameras, 'click', event => {
+  on(controls.cameras, 'click', (event) => {
     const button = event.target.closest('[data-brew-camera]');
     if (!button) return;
     cameraMode = button.dataset.brewCamera;
-    cameraButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    cameraButtons.forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
     wakeCamera();
   });
 
-  on(reduced, 'change', () => { configureRenderer(); wakeCamera(); });
-  on(controls.canvas, 'webglcontextlost', event => {
+  on(reduced, 'change', () => {
+    configureRenderer();
+    wakeCamera();
+  });
+  on(controls.canvas, 'webglcontextlost', (event) => {
     event.preventDefault();
     loseRenderer();
     wakeCamera();

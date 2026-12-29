@@ -14,11 +14,19 @@ class BuildReleaseTest(unittest.TestCase):
             context = Path(tmp) / "context"
             context.mkdir()
             for name in build_release.FILES + (
-                "lib/example.ex", "assets/js/example.mjs", "priv/repo/migrations/example.exs",
-                ".env", ".env.tunnel-profiles/private.yaml", "_build/prod/secret.beam",
-                "assets/node_modules/example.js", "priv/static/assets/js/app.js.gz",
-                "priv/static/private.key", "priv/static/cache_manifest.json",
-                "lib/private.dump", "lib/.env.ex", "priv/recipes/private-brew.json",
+                "lib/example.ex",
+                "assets/js/example.mjs",
+                "priv/repo/migrations/example.exs",
+                ".env",
+                ".env.tunnel-profiles/private.yaml",
+                "_build/prod/secret.beam",
+                "assets/node_modules/example.js",
+                "priv/static/assets/js/app.js.gz",
+                "priv/static/private.key",
+                "priv/static/cache_manifest.json",
+                "lib/private.dump",
+                "lib/.env.ex",
+                "priv/recipes/private-brew.json",
             ):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -26,9 +34,15 @@ class BuildReleaseTest(unittest.TestCase):
             with patch.object(build_release, "ROOT", root):
                 build_release.stage(context)
             actual = {str(p.relative_to(context)) for p in context.rglob("*") if p.is_file()}
-            self.assertEqual(actual, set(build_release.FILES) | {
-                "lib/example.ex", "assets/js/example.mjs", "priv/repo/migrations/example.exs",
-            })
+            self.assertEqual(
+                actual,
+                set(build_release.FILES)
+                | {
+                    "lib/example.ex",
+                    "assets/js/example.mjs",
+                    "priv/repo/migrations/example.exs",
+                },
+            )
 
     def test_symlink_in_allowed_tree_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

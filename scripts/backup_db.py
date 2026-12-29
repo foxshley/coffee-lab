@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Write a private, non-overwriting PostgreSQL archive from the local Compose DB."""
+
 import argparse
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 from backup_archive import write_archive
 
@@ -17,8 +18,16 @@ def main() -> None:
     try:
         write_archive(
             args.destination,
-            [*COMPOSE_DB, "pg_dump", "-U", "coffee_lab", "--format=custom", "--no-owner",
-             "--no-acl", "coffee_lab_dev"],
+            [
+                *COMPOSE_DB,
+                "pg_dump",
+                "-U",
+                "coffee_lab",
+                "--format=custom",
+                "--no-owner",
+                "--no-acl",
+                "coffee_lab_dev",
+            ],
             [*COMPOSE_DB, "pg_restore", "--file=/dev/null"],
             cwd=PROJECT,
         )

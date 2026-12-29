@@ -11,7 +11,9 @@ export function validateResolvedSchedule(pours) {
     const previous = pours[index - 1];
     if (previous.end_s > pours[index].start_s + 1e-8) {
       const cause = previous.assumed_rate ? ' (using the assumed rate)' : '';
-      throw new Error(`Pour ${index + 1} starts before pour ${index} finishes${cause}. Adjust its start or set a faster rate.`);
+      throw new Error(
+        `Pour ${index + 1} starts before pour ${index} finishes${cause}. Adjust its start or set a faster rate.`
+      );
     }
   }
 }
@@ -23,13 +25,24 @@ export function validateResolvedSchedule(pours) {
 export function replayState(simulation, time, idleSeconds = 0) {
   if (!simulation) {
     return {
-      idle: true, idleSeconds, t: 0, cameraCue: 'establish', stream: 0, drain: 0,
-      headCm: 0, drainedG: 0, pooledG: 0, surfaceClearG: 0, retainedFraction: 0, swirl: 0, bloom: 0
+      idle: true,
+      idleSeconds,
+      t: 0,
+      cameraCue: 'establish',
+      stream: 0,
+      drain: 0,
+      headCm: 0,
+      drainedG: 0,
+      pooledG: 0,
+      surfaceClearG: 0,
+      retainedFraction: 0,
+      swirl: 0,
+      bloom: 0
     };
   }
   const sample = simulation.sample(time);
   const t = sample.time_s;
-  const step = simulation.pours.findLastIndex(pour => pour.start_s <= t);
+  const step = simulation.pours.findLastIndex((pour) => pour.start_s <= t);
   const active = sample.active_pour_indexes.at(-1);
   const current = simulation.pours[step];
   const elapsed = current ? t - current.start_s : 0;
@@ -55,7 +68,12 @@ export function replayState(simulation, time, idleSeconds = 0) {
   }
 
   return {
-    idle: false, t, step, phase, cameraCue: cue, sample,
+    idle: false,
+    t,
+    step,
+    phase,
+    cameraCue: cue,
+    sample,
     stream: Math.sqrt(clamp(sample.pour_rate_g_s / 10)),
     drain: done ? 0 : sample.drain_rate_g_s,
     headCm: sample.head_cm,
@@ -63,7 +81,9 @@ export function replayState(simulation, time, idleSeconds = 0) {
     pooledG: sample.pooled_g,
     surfaceClearG: simulation.parameters.surface_clear_g,
     drainedG: sample.drained_g,
-    retainedFraction: clamp(sample.retained_g / Math.max(.01, simulation.sample(simulation.duration_s).retained_g)),
+    retainedFraction: clamp(
+      sample.retained_g / Math.max(0.01, simulation.sample(simulation.duration_s).retained_g)
+    ),
     swirl: agitation,
     bloom: step === 0 && sample.pooled_g > 0 ? clamp(1 - t / 32) : 0
   };

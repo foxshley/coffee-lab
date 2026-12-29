@@ -15,7 +15,7 @@ const REFERENCE_RESISTANCE = Object.freeze({
 
 // Empirical viscosity approximation, see Eq. A12 reference in docs/physics.md.
 // The dimensional coefficient cancels since only the viscosity ratio is used.
-const viscosityShape = tempC => 10 ** (247.8 / (tempC + 133.15));
+const viscosityShape = (tempC) => 10 ** (247.8 / (tempC + 133.15));
 
 export function hydraulicInputs(recipe, parameters, manualConductance) {
   const tempC = recipe.temp_c ?? REFERENCE_TEMP_C;
@@ -23,24 +23,32 @@ export function hydraulicInputs(recipe, parameters, manualConductance) {
     throw new RangeError('Model water temperature must be in the range 0 to 100 °C');
   }
   const profile = equipmentAssumptions(recipe.equipment);
-  const depthRatio = (recipe.coffee_g / REFERENCE_DOSE_G) *
-    (REFERENCE_AREA_CM2 / parameters.effective_area_cm2);
+  const depthRatio =
+    (recipe.coffee_g / REFERENCE_DOSE_G) * (REFERENCE_AREA_CM2 / parameters.effective_area_cm2);
   const sizeRatio = REFERENCE_PARTICLE_UM / parameters.particle_diameter_um;
   const viscosityRatio = viscosityShape(tempC) / viscosityShape(REFERENCE_TEMP_C);
   const resistance = Object.freeze({
     bed: REFERENCE_RESISTANCE.bed * depthRatio * sizeRatio ** 2 * parameters.bed_resistance_scale,
     filter: REFERENCE_RESISTANCE.filter * profile.filterFactor * parameters.filter_resistance_scale,
-    dripper: REFERENCE_RESISTANCE.dripper * profile.outletFactor * parameters.dripper_resistance_scale
+    dripper:
+      REFERENCE_RESISTANCE.dripper * profile.outletFactor * parameters.dripper_resistance_scale
   });
 
   function conductance(isAgitated = false) {
     if (manualConductance != null) return manualConductance;
     const multiplier = isAgitated ? 1 + parameters.agitation_resistance_delta : 1;
-    return 1 / (viscosityRatio * (resistance.bed * multiplier + resistance.filter + resistance.dripper));
+    return (
+      1 / (viscosityRatio * (resistance.bed * multiplier + resistance.filter + resistance.dripper))
+    );
   }
 
   return Object.freeze({
-    profile: Object.freeze(profile), tempC, depthRatio, viscosityRatio, resistance,
-    manualConductance: manualConductance != null, conductance
+    profile: Object.freeze(profile),
+    tempC,
+    depthRatio,
+    viscosityRatio,
+    resistance,
+    manualConductance: manualConductance != null,
+    conductance
   });
 }

@@ -6,7 +6,8 @@ import { compareWaterObservation } from './calibration.mjs';
 const near = (a, b, epsilon = 1e-8) => assert.ok(Math.abs(a - b) < epsilon, `${a} != ${b}`);
 // Synthetic test inputs only — no user measurements have been recorded.
 const recipe = {
-  coffee_g: 6, water_g: 90,
+  coffee_g: 6,
+  water_g: 90,
   target_drawdown_s: { min: 120, max: 150 },
   pours: [
     { start_s: 0, grams: 18, duration_s: null },
@@ -68,22 +69,32 @@ test('unavailable observations are null; rejects incomplete or inconsistent inpu
   assert.throws(() => compareWaterObservation(recipe, {}), /complete measured/);
   assert.throws(() => compareWaterObservation(recipe, { pours: recipe.pours }), /duration/);
   assert.throws(() => compareWaterObservation(recipe, { pours: [...pours].reverse() }), /ordered/);
-  assert.throws(() => compareWaterObservation(recipe, { pours, beverage_g: 70 }), /measurement time/);
+  assert.throws(
+    () => compareWaterObservation(recipe, { pours, beverage_g: 70 }),
+    /measurement time/
+  );
   assert.throws(() => compareWaterObservation(recipe, { pours, surface_clear_s: 50 }), /precedes/);
-  assert.throws(() => compareWaterObservation(recipe, { pours, beverage_g: 70, beverage_at_s: 50 }), /precedes/);
-  assert.throws(() => compareWaterObservation(recipe, { pours, beverage_g: 70, beverage_at_s: 5000 }), /horizon/);
+  assert.throws(
+    () => compareWaterObservation(recipe, { pours, beverage_g: 70, beverage_at_s: 50 }),
+    /precedes/
+  );
+  assert.throws(
+    () => compareWaterObservation(recipe, { pours, beverage_g: 70, beverage_at_s: 5000 }),
+    /horizon/
+  );
 });
 
 test('comparison records reusable explicit overrides rather than flattening auto conductance', () => {
-  const measuredPours = [{start_s: 0, duration_s: 30, grams: 90, agitation: 'stir'}];
-  const observations = {pours: measuredPours, beverage_g: 32, beverage_at_s: 30};
-  const overrides = {agitation_resistance_delta: .5};
+  const measuredPours = [{ start_s: 0, duration_s: 30, grams: 90, agitation: 'stir' }];
+  const observations = { pours: measuredPours, beverage_g: 32, beverage_at_s: 30 };
+  const overrides = { agitation_resistance_delta: 0.5 };
   const report = compareWaterObservation(recipe, observations, overrides);
   assert.deepEqual(report.model_overrides, overrides);
   assert.deepEqual(compareWaterObservation(recipe, observations, report.model_overrides), report);
 
   const overridden = compareWaterObservation(recipe, observations, {
-    ...overrides, drain_conductance_g_s_per_cm: report.parameters.drain_conductance_g_s_per_cm
+    ...overrides,
+    drain_conductance_g_s_per_cm: report.parameters.drain_conductance_g_s_per_cm
   });
   assert.notEqual(overridden.beverage_g.modeled, report.beverage_g.modeled);
 });

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Linux/systemd adapter for the pure Coffee Lab safety policy."""
+
 from __future__ import annotations
 
 import argparse
 import json
 import os
-from dataclasses import asdict
-from datetime import datetime, timezone
-from pathlib import Path
 import re
 import subprocess
 import tempfile
+from dataclasses import asdict
+from datetime import datetime, timezone
+from pathlib import Path
 
 from policy import Counter, Observation, evaluate
 
@@ -19,7 +20,8 @@ LATCH = Path("/var/lib/coffee-lab-safety")
 SERVICES = ("coffee-lab-tunnel.service", "coffee-lab.service")
 STORAGE_PATTERN = re.compile(
     r"EXT4-fs error.*mmcblk|(?:I/O error|Buffer I/O error).*mmcblk|"
-    r"mmcblk.*(?:I/O error|error -[0-9]+|timed out)", re.IGNORECASE
+    r"mmcblk.*(?:I/O error|error -[0-9]+|timed out)",
+    re.IGNORECASE,
 )
 
 
@@ -51,7 +53,9 @@ def load_counters(directory: Path) -> Counter:
     try:
         values = json.loads((directory / "counters.json").read_text())
         keys = {"undervoltage", "database", "telemetry"}
-        if set(values) != keys or any(type(v) is not int or not 0 <= v <= 10_000 for v in values.values()):
+        if set(values) != keys or any(
+            type(v) is not int or not 0 <= v <= 10_000 for v in values.values()
+        ):
             raise ValueError("invalid counter values")
         return Counter(**values)
     except (OSError, ValueError, TypeError):
@@ -110,8 +114,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gate", action="store_true")
     parser.add_argument("--allow-degraded-power", action="store_true")
-    parser.add_argument("--stop-database-on-trip", action="store_true",
-                        help="only for a dedicated PostgreSQL host")
+    parser.add_argument(
+        "--stop-database-on-trip", action="store_true", help="only for a dedicated PostgreSQL host"
+    )
     args = parser.parse_args()
     if args.gate:
         return gate(args.allow_degraded_power)

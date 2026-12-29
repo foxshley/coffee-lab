@@ -66,6 +66,13 @@ For an existing development database, back it up and run `mix ecto.migrate` befo
 
 ## Tests
 
+For source style, use uv, Prettier 3.10.2 and shfmt 3.14.1. Run:
+
+```sh
+scripts/check.sh --style
+```
+
+
 ```sh
 scripts/check.sh --fixtures
 # Full tests: supply a disposable PostgreSQL instance and set COFFEE_LAB_TEST_DB_PASSWORD.

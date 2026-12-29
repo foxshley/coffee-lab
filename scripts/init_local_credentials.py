@@ -2,9 +2,9 @@
 """Create a private password file for the local development database."""
 
 import os
-from pathlib import Path
 import secrets
 import stat
+from pathlib import Path
 
 
 def initialize(path: Path) -> bool:
@@ -27,4 +27,8 @@ def initialize(path: Path) -> bool:
 
 if __name__ == "__main__":
     target = Path(__file__).resolve().parents[1] / ".env.db-password"
-    print("Created local database password" if initialize(target) else "Local database password already exists")
+    print(
+        "Created local database password"
+        if initialize(target)
+        else "Local database password already exists"
+    )
