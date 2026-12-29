@@ -6,7 +6,7 @@
       <.link navigate={~p"/catalog"} class="library-button">Catalog</.link>
     </nav>
     <p :if={@read_only} class="library-notice">
-      Reference mode · database is not running, saving is unavailable.
+      Read-only library. You can use the studio and timer, but changes are not saved.
     </p>
 
     <%= if @live_action == :index do %>
@@ -43,37 +43,80 @@
             {recipe["coffee_g"]} g coffee · {recipe["water_g"]} g water · 1:{ratio(recipe)}
           </p>
           <div class="library-actions">
-            <.link navigate={~p"/recipes/#{recipe["recipe_slug"]}"} class="library-button">Details &amp; history</.link>
+            <.link
+              navigate={~p"/recipes/#{recipe["recipe_slug"]}?revision=#{recipe["revision"]}"}
+              class="library-button"
+            >Recipe details</.link>
             <.link
               navigate={~p"/brew/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
+              class="library-button"
+            >Open in studio</.link>
+            <.link
+              navigate={~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
               class="library-button library-primary"
-            >Brew ↗</.link>
+            >Brew timer</.link>
           </div>
-          <.link
-            navigate={~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
-            class="library-button"
-          >Real brew timer</.link>
         </article>
       </div>
       <p class="library-note">Showing up to 50 latest recipe matches.</p>
     <% else %>
       <.link navigate={~p"/recipes"} class="library-back">← All recipes</.link>
       <header class="library-heading">
-        <p class="brew-eyebrow">{device(@latest)} · REVISION {@latest["revision"]}</p><h1>
-          {@latest["title"]}
-        </h1><p>
-          Each revision is a permanent snapshot. Select a version to replay or edit a draft.
+        <p class="brew-eyebrow">{device(@selected)} · Revision {@selected["revision"]}</p>
+        <h1>{@selected["title"]}</h1>
+        <p :if={@selected["revision"] != @latest["revision"]}>
+          Viewing a saved revision.
+          <.link patch={~p"/recipes/#{@latest["recipe_slug"]}"} class="underline">View latest</.link>
         </p>
       </header>
-      <div class="library-actions">
-        <.link
-          navigate={~p"/brew/#{@latest["recipe_slug"]}/#{@latest["revision"]}"}
-          class="library-button library-primary"
-        >Open latest ↗</.link>
-      </div>
-      <div id="recipe-history" phx-update="stream" class="library-history">
-        <article :for={{dom_id, recipe} <- @streams.history} id={dom_id} class="library-card">
-          <p class="brew-eyebrow">REVISION {recipe["revision"]}</p>
+      <.form
+        :if={length(@revision_options) > 1}
+        for={@revision_form}
+        id="revision-picker"
+        action={~p"/recipes/#{@selected["recipe_slug"]}"}
+        method="get"
+        phx-submit="select-revisions"
+        class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+      >
+        <.input
+          field={@revision_form[:revision]}
+          type="select"
+          label="View revision"
+          options={@revision_options}
+          class="brew-input"
+        />
+        <.input
+          field={@revision_form[:compare]}
+          type="select"
+          label="Compare with"
+          prompt="None"
+          options={@revision_options}
+          class="brew-input"
+        />
+        <button type="submit" class="library-button sm:mb-2">Apply</button>
+      </.form>
+      <p :if={@revision_notice} id="revision-notice" class="library-notice" role="status">
+        {@revision_notice}
+      </p>
+      <p
+        :if={length(@revisions) == 2}
+        id="revision-differences"
+        class="library-notice"
+        role="status"
+      >
+        <%= if @changed_fields == [] do %>
+          These revisions have the same recipe details and simulation settings.
+        <% else %>
+          Changed: {Enum.join(@changed_fields, ", ")}.
+        <% end %>
+      </p>
+      <div id="recipe-history" class="library-history library-grid">
+        <article
+          :for={recipe <- @revisions}
+          id={"revision-#{recipe["revision"]}"}
+          class="library-card"
+        >
+          <p class="brew-eyebrow">Revision {recipe["revision"]}</p>
           <h2>{recipe["title"]}</h2>
           <p class="library-stats">
             {recipe["coffee_g"]} g coffee · {recipe["water_g"]} g water · {recipe["temp_c"]} °C
@@ -100,6 +143,15 @@
           <p :if={recipe["simulation_snapshot"]}>
             Saved replay model: {recipe["simulation_snapshot"]["version"]} · illustrative assumptions
           </p>
+          <dl
+            :if={get_in(recipe, ["simulation_snapshot", "overrides"]) not in [nil, %{}]}
+            class="library-pours"
+          >
+            <div :for={{key, value} <- Enum.sort(recipe["simulation_snapshot"]["overrides"])}>
+              <dt class="inline">{Phoenix.Naming.humanize(key)}:</dt>
+              <dd class="inline">{value}</dd>
+            </div>
+          </dl>
           <ol class="library-pours">
             <li :for={pour <- recipe["pours"]}>
               {pour["start_s"]} s · {pour["grams"]} g · {duration(
@@ -108,35 +160,60 @@
               )} · {pour["agitation"] || "Unknown"} agitation
             </li>
           </ol>
-          <.link
-            navigate={~p"/brew/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
-            class="library-button"
-          >Open revision {recipe["revision"]} ↗</.link>
-          <.link
-            navigate={~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
-            class="library-button"
-          >Real brew timer</.link>
+          <div class="library-actions">
+            <.link
+              navigate={~p"/brew/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
+              class="library-button"
+              aria-label={"Open revision #{recipe["revision"]} in studio"}
+            >Open in studio</.link>
+            <.link
+              navigate={~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
+              class="library-button library-primary"
+              aria-label={"Brew timer for revision #{recipe["revision"]}"}
+            >Brew timer</.link>
+          </div>
         </article>
       </div>
-      <section class="library-card timer-log">
-        <h2>Actual brew history</h2>
-        <div id="recipe-brew-logs" phx-update="stream">
-          <p id="no-brew-logs" class="hidden only:block">No logged brews yet.</p>
-          <article :for={{id, brew} <- @streams.brews} id={id}>
+      <div :if={!@read_only} id="recipe-brew-logs" class="library-grid timer-log">
+        <section
+          :for={recipe <- @revisions}
+          id={"brew-logs-#{recipe["revision"]}"}
+          class="library-card"
+        >
+          <p class="brew-eyebrow">Revision {recipe["revision"]}</p>
+          <h2>Actual brews</h2>
+          <p :if={Map.get(@brew_logs, recipe["revision"], []) == []}>
+            No logged brews for this revision.
+          </p>
+          <article
+            :for={brew <- Map.get(@brew_logs, recipe["revision"], [])}
+            id={"brew-log-#{brew.id}"}
+            class="border-t border-white/10 py-2"
+          >
             <p>
-              Revision {brew.revision_number} · {brew.inserted_at} · {brew.elapsed_seconds || "?"} s
+              {if brew.started_at, do: "Started", else: "Logged"}
+              <time datetime={DateTime.to_iso8601(observation_time(brew))}>
+                {Calendar.strftime(observation_time(brew), "%Y-%m-%d %H:%M UTC")}
+              </time>
+              <span :if={brew.elapsed_seconds}>· {brew.elapsed_seconds} s</span>
             </p>
             <p>
-              Planned dose {brew.dose_g} g · Actual dose {brew.actual_dose_g || "Unmeasured"} g
-            </p><p>
-              Beverage {brew.beverage_g || "Unmeasured"} g · TDS {brew.tds_percent || "Unmeasured"} % · Yield {yield(
-                brew
-              ) || "Not available"}
+              Planned dose: {measurement(brew.dose_g, " g")} · Actual dose: {measurement(
+                brew.actual_dose_g,
+                " g"
+              )}
             </p>
-            <p>Rating: {brew.rating || "Unrated"}</p><p>{brew.tasting_notes}</p>
+            <p>
+              Beverage: {measurement(brew.beverage_g, " g")} · TDS: {measurement(
+                brew.tds_percent,
+                "%"
+              )} · Yield: {yield(brew) || "Not available"}
+            </p>
+            <p :if={brew.rating}>Rating: {brew.rating}/5</p>
+            <p :if={brew.tasting_notes} class="whitespace-pre-wrap">{brew.tasting_notes}</p>
           </article>
-        </div>
-      </section>
+        </section>
+      </div>
     <% end %>
   </main>
 </Layouts.app>

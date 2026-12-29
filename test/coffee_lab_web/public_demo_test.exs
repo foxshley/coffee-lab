@@ -142,4 +142,14 @@ defmodule CoffeeLabWeb.PublicDemoTest do
 
     assert Recipes.list_recipes() == [Recipes.baseline()]
   end
+
+  test "the demo library exposes only the public revision and no observation history" do
+    conn = gate(request("/recipes/public-pour-over?revision=2&compare=1"))
+    assert {:ok, view, _html} = live(conn)
+    assert has_element?(view, "#revision-1 h2", "Public Pour-over")
+    assert has_element?(view, "#revision-notice", "Showing the latest revision")
+    refute has_element?(view, "#revision-picker")
+    refute has_element?(view, "#revision-differences")
+    refute has_element?(view, "#recipe-brew-logs")
+  end
 end

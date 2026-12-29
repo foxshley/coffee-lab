@@ -8,12 +8,14 @@
     data-can-save={to_string(@can_save)}
   >
     <nav class="library-nav">
-      <.link navigate={~p"/recipes/#{@recipe["recipe_slug"]}"} class="brew-brand"><i></i>
-      COFFEE LAB / REAL TIMER</.link>
+      <.link
+        navigate={~p"/recipes/#{@recipe["recipe_slug"]}?revision=#{@recipe["revision"]}"}
+        class="brew-brand"
+      ><i></i> COFFEE LAB / BREW TIMER</.link>
       <.link
         navigate={~p"/brew/#{@recipe["recipe_slug"]}/#{@recipe["revision"]}"}
         class="library-button"
-      >Simulation ↗</.link>
+      >Open in studio</.link>
     </nav>
     <header class="library-heading">
       <p class="brew-eyebrow">ACTUAL BREW · REVISION {@recipe["revision"]}</p>
@@ -32,14 +34,20 @@
         <button id="timer-finish" type="button" class="library-button" disabled>Finish &amp; log</button>
       </div>
       <ol class="timer-steps">
-        <li :for={{pour, index} <- Enum.with_index(@recipe["pours"])} data-timer-step={index}>
-          <strong>{pour["start_s"]} s</strong>
-          · Pour {index + 1} · {pour["grams"]} g · {pour["agitation"] || "Agitation unspecified"}
+        <li
+          :for={{{pour, cumulative_water}, index} <- Enum.with_index(@pour_steps)}
+          data-timer-step={index}
+        >
+          <strong>{pour["start_s"]} s · Pour {index + 1}</strong>
+          <span class="block">
+            Add {pour["grams"]} g · {cumulative_water} g total
+          </span>
+          <span :if={pour["agitation"]} class="block">Agitation: {pour["agitation"]}</span>
         </li>
       </ol>
     </section>
     <p :if={!@can_save} class="library-notice">
-      Reference mode · use the timer freely; logs cannot be saved.
+      Read-only timer. Brew logs are not saved.
     </p>
     <section id="timer-log" class="library-card timer-log" hidden>
       <h2>Record your actual brew</h2>
@@ -100,7 +108,10 @@
         >Save brew log</button>
       </.form>
       <p id="timer-log-status" role="status"></p>
-      <.link navigate={~p"/recipes/#{@recipe["recipe_slug"]}"} class="library-button">Recipe &amp; log history</.link>
+      <.link
+        navigate={~p"/recipes/#{@recipe["recipe_slug"]}?revision=#{@recipe["revision"]}"}
+        class="library-button"
+      >Recipe &amp; log history</.link>
     </section>
   </main>
 </Layouts.app>

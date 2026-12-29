@@ -12,6 +12,7 @@ defmodule CoffeeLabWeb.TimerLive do
        assign(socket,
          page_title: "Real brew timer",
          recipe: recipe,
+         pour_steps: pour_steps(recipe["pours"]),
          can_save: Recipes.persistence_available?(),
          form: to_form(%{}, as: :log)
        )}
@@ -71,4 +72,18 @@ defmodule CoffeeLabWeb.TimerLive do
 
     {:reply, reply, socket}
   end
+
+  defp pour_steps(pours) do
+    # The scale shows cumulative water, but each recipe pour records an increment.
+    {steps, _total} =
+      Enum.map_reduce(pours, Decimal.new(0), fn pour, total ->
+        total = Decimal.add(total, decimal(pour["grams"]))
+        {{pour, Decimal.to_string(Decimal.normalize(total), :normal)}, total}
+      end)
+
+    steps
+  end
+
+  defp decimal(value) when is_integer(value), do: Decimal.new(value)
+  defp decimal(value) when is_float(value), do: Decimal.from_float(value)
 end

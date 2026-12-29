@@ -291,11 +291,26 @@ try {
     );
     await call('Page.navigate', { url: new URL(`/recipes/${slug}`, origin).href });
     await until(
+      () => evaluate(`!!document.querySelector('.phx-connected #revision-picker')`),
+      'revision picker connected'
+    );
+    await choose('#revision-picker [name="revision"]', '1');
+    await choose('#revision-picker [name="compare"]', '2');
+    await click('#revision-picker button[type="submit"]');
+    await until(
       () =>
         evaluate(
           `!!document.querySelector('#revision-1') && !!document.querySelector('#revision-2')`
         ),
       'both immutable revisions visible'
+    );
+    assert.deepEqual(
+      await evaluate(`(() => {
+        const query = new URLSearchParams(location.search);
+        return [query.get('revision'), query.get('compare')];
+      })()`),
+      ['1', '2'],
+      'revision comparison is bookmarkable'
     );
     assert.match(
       await evaluate(`document.querySelector('#revision-1').textContent`),
@@ -305,6 +320,17 @@ try {
       await evaluate(`document.querySelector('#revision-2').textContent`),
       /Edited browser test/
     );
+    await size(390, 844, true);
+    await until(
+      () =>
+        evaluate(`(() => {
+          const first = document.querySelector('#revision-1').getBoundingClientRect();
+          const second = document.querySelector('#revision-2').getBoundingClientRect();
+          return second.top >= first.bottom && document.documentElement.scrollWidth === innerWidth;
+        })()`),
+      'comparison stacks without horizontal overflow on a phone'
+    );
+    await size(1280, 850);
     await call('Page.navigate', { url: new URL(`/brew/${slug}/1`, origin).href });
     await until(ready, 'historic studio loaded');
     assert.equal(await evaluate(`document.querySelector('#brew_title').value`), 'Sweet & Silky');

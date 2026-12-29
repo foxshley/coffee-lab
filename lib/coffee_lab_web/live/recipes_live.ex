@@ -1,8 +1,23 @@
 defmodule CoffeeLabWeb.RecipesLive do
-  @moduledoc "Read-only recipe library and immutable history."
+  @moduledoc "Browse saved recipes and compare immutable revisions."
   use CoffeeLabWeb, :live_view
 
   alias CoffeeLab.{Brews, Recipes}
+
+  @comparison_fields [
+    {"Title", ["title"]},
+    {"Bean", ["bean"]},
+    {"Coffee dose", ["coffee_g"]},
+    {"Water mass", ["water_g"]},
+    {"Water temperature", ["temp_c"]},
+    {"Grinder", ["equipment", "grinder"]},
+    {"Dripper", ["equipment", "dripper"]},
+    {"Filter", ["equipment", "filter"]},
+    {"Server", ["equipment", "server"]},
+    {"Target drawdown", ["target_drawdown_s"]},
+    {"Pour schedule", ["pours"]},
+    {"Simulation settings", ["simulation_snapshot"]}
+  ]
 
   @impl true
   def mount(_params, _session, socket) do
@@ -10,35 +25,40 @@ defmodule CoffeeLabWeb.RecipesLive do
      socket
      |> assign(:page_title, "Recipe library")
      |> assign(:read_only, !Recipes.persistence_available?())
-     |> stream_configure(:recipes, dom_id: &"recipe-#{&1["recipe_slug"]}")
-     |> stream_configure(:history, dom_id: &"revision-#{&1["revision"]}")
-     |> stream_configure(:brews, dom_id: &"brew-log-#{&1.id}")}
+     |> stream_configure(:recipes, dom_id: &"recipe-#{&1["recipe_slug"]}")}
   end
 
   @impl true
   def handle_params(params, _url, %{assigns: %{live_action: :index}} = socket) do
-    query = params |> Map.get("q", "") |> to_string() |> String.slice(0, 120)
+    query = search_query(params["q"])
 
     {:noreply,
      socket
+     |> assign(:page_title, "Recipe library")
      |> assign(:query, to_form(%{"q" => query}, as: :search))
      |> stream(:recipes, Recipes.list_recipes(query: query, limit: 50), reset: true)}
   end
 
-  def handle_params(%{"slug" => slug}, _url, socket) do
+  def handle_params(%{"slug" => slug} = params, _url, socket) do
     case Recipes.history(slug) do
       {:ok, [latest | _] = history} ->
-        logs =
-          case Brews.list_brews(slug) do
-            {:ok, brews} -> brews
-            _ -> []
-          end
+        selected = find_revision(history, params["revision"]) || latest
+        comparison = find_revision(history, params["compare"])
+        compared = if comparison != selected, do: comparison
+        revisions = if compared, do: [selected, compared], else: [selected]
 
         {:noreply,
-         socket
-         |> assign(:latest, latest)
-         |> stream(:history, history, reset: true)
-         |> stream(:brews, logs, reset: true)}
+         assign(socket,
+           page_title: selected["title"],
+           latest: latest,
+           selected: selected,
+           revisions: revisions,
+           revision_options: revision_options(history, latest),
+           revision_form: revision_form(selected, compared),
+           revision_notice: revision_notice(params, selected, comparison),
+           changed_fields: changed_fields(selected, compared),
+           brew_logs: logs_by_revision(slug)
+         )}
 
       _ ->
         {:noreply,
@@ -48,8 +68,81 @@ defmodule CoffeeLabWeb.RecipesLive do
 
   @impl true
   def handle_event("search", %{"search" => %{"q" => query}}, socket) when is_binary(query) do
-    {:noreply, push_patch(socket, to: ~p"/recipes?q=#{String.slice(query, 0, 120)}")}
+    {:noreply, push_patch(socket, to: ~p"/recipes?q=#{search_query(query)}")}
   end
+
+  def handle_event("select-revisions", params, %{assigns: %{live_action: :show}} = socket) do
+    slug = socket.assigns.selected["recipe_slug"]
+
+    query =
+      params
+      |> Map.take(["revision", "compare"])
+      |> Map.filter(fn {_key, value} -> is_binary(value) and byte_size(value) in 1..10 end)
+
+    {:noreply, push_patch(socket, to: ~p"/recipes/#{slug}?#{query}")}
+  end
+
+  defp search_query(value) when is_binary(value), do: String.slice(value, 0, 120)
+  defp search_query(_), do: ""
+
+  defp find_revision(history, value) when is_binary(value) and byte_size(value) in 1..10 do
+    Enum.find(history, &(Integer.to_string(&1["revision"]) == value))
+  end
+
+  defp find_revision(_history, _value), do: nil
+
+  defp revision_options(history, latest) do
+    Enum.map(history, fn recipe ->
+      number = recipe["revision"]
+      suffix = if number == latest["revision"], do: " (latest)", else: ""
+      {"Revision #{number}#{suffix}", number}
+    end)
+  end
+
+  defp revision_form(selected, compared),
+    do:
+      to_form(%{
+        "revision" => selected["revision"],
+        "compare" => compared && compared["revision"]
+      })
+
+  defp revision_notice(params, selected, comparison) do
+    cond do
+      params["revision"] not in [nil, "", Integer.to_string(selected["revision"])] ->
+        "That revision does not exist. Showing the latest revision."
+
+      params["compare"] not in [nil, ""] and is_nil(comparison) ->
+        "The comparison revision does not exist."
+
+      comparison == selected ->
+        "Choose a different revision to compare."
+
+      true ->
+        nil
+    end
+  end
+
+  defp changed_fields(_selected, nil), do: []
+
+  defp changed_fields(selected, compared) do
+    for {label, path} <- @comparison_fields,
+        get_in(selected, path) != get_in(compared, path),
+        do: label
+  end
+
+  defp logs_by_revision(slug) do
+    case Brews.list_brews(slug) do
+      {:ok, logs} -> Enum.group_by(logs, & &1.revision_number)
+      _ -> %{}
+    end
+  end
+
+  defp observation_time(brew), do: brew.started_at || brew.inserted_at
+
+  defp measurement(nil, _unit), do: "Not measured"
+
+  defp measurement(%Decimal{} = value, unit),
+    do: Decimal.to_string(Decimal.normalize(value), :normal) <> unit
 
   defp yield(brew) do
     case Brews.extraction_yield(brew) do
