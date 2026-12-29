@@ -1,0 +1,162 @@
+# Contributing to Coffee Lab
+
+Code should be understandable without knowing the conversation that produced it.
+A reader should be able to see what a function does, why it does it and what
+can go wrong. Prefer ordinary language and established patterns over clever
+shortcuts.
+
+## Formatting
+
+Use the repository's formatters rather than personal indentation preferences.
+
+| Language | Convention |
+| --- | --- |
+| Python | Ruff, 4 spaces, 100-column target |
+| Elixir and HEEx | Mix formatter |
+| JavaScript | Prettier, 2 spaces, single quotes, 100-column target |
+| CSS | Prettier, 2 spaces |
+| Shell | shfmt, 2 spaces |
+
+The formatter settings are in `pyproject.toml`, `.prettierrc.json` and
+`.formatter.exs`. Run `scripts/check.sh --style` before committing.
+
+Formatting tools cannot determine which operations belong together. Use blank
+lines to separate validation, computation, side effects and distinct stages of
+a workflow. Keep closely related statements together. Do not insert blank lines
+after every statement or compress multiple operations onto one line.
+
+For example, the following function mixes validation and calculation:
+
+```python
+def ratio(c, w):
+    if c <= 0 or w <= 0: raise ValueError("Invalid input")
+    return w / c
+```
+
+Give the inputs meaningful names, identify their units and separate the steps:
+
+```python
+def brew_ratio(coffee_g: float, water_g: float) -> float:
+    """Return grams of water per gram of coffee."""
+    if coffee_g <= 0 or water_g <= 0:
+        raise ValueError("Coffee and water masses must be positive")
+
+    return water_g / coffee_g
+```
+
+## Naming and functions
+
+- Use names that describe the value's purpose. Prefer `expected_revision` over
+  `rev` and `drain_rate_g_s` over `x`.
+- Use snake_case for Python and Elixir, and camelCase for JavaScript internal
+  names. Keep existing wire-format keys such as `coffee_g` when crossing
+  the application boundary. In Elixir, predicates end in `?`.
+- Give Boolean values names that read naturally in a condition, such as
+  `database_ready`, `isAgitated` or `valid_recipe?`.
+- Use descriptive constants for limits, durations and masks whose meaning is
+  not obvious. State units in names or documentation.
+- Write functions around a single responsibility. Split a function when
+  validation, calculations or side effects can be understood independently.
+  Keep related work together instead of creating a helper for every line.
+- Return early for invalid input. Prefer a few clearly named conditions over
+  a long expression that mixes unrelated checks.
+- Annotate public Python function parameters and return values. Add Elixir
+  specs and JSDoc when the accepted data or result is not apparent from the
+  signature.
+
+A command entry point should read like the sequence of operations it performs.
+For example, deployment preparation, database migration and service activation
+are distinct steps. The entry point does not implement the details of all three.
+
+## Comments and documentation
+
+Explain decisions that the code alone cannot communicate. For instance,
+explain why a database update takes a row lock, why a service must start
+after a health check, or which part of a physics model is an approximation.
+
+Do not comment obvious syntax:
+
+```python
+# Increment the counter.
+counter += 1
+```
+
+A comment should explain the reason for the operation:
+
+```python
+# A transient fault does not stop the service. Count consecutive failures.
+consecutive_failures += 1
+```
+
+Document public interfaces, assumptions, invariants and failure conditions.
+Keep comments accurate as code changes. Use plain technical English, complete
+sentences and concrete terms. Avoid vague jargon, semicolons in prose, and
+references to past prompts or development conversations.
+
+The README explains usage. The [recipe contract](docs/recipe-contract.md),
+[water model](docs/physics.md) and [deployment guide](deploy/README.md) explain
+the relevant behavior in more detail. Keep progress reports, screenshots and
+temporary test evidence in the ignored `docs/_archive/` directory.
+
+## Architecture
+
+| Area | Responsibility |
+| --- | --- |
+| `lib/coffee_lab/` | Domain rules, persistence, revisions and brew measurements |
+| `lib/coffee_lab_web/` | HTTP, LiveView and presentation |
+| `lib/coffee_lab/mcp/` | MCP transport, tool definitions and authorization |
+| `assets/js/brew/` | Draft editing, water model, rendering and playback |
+| `deploy/` | Configuration, deployment targets and host operations |
+
+Keep Coffee Lab a modular monolith. HTTP, LiveView and MCP share the same
+domain logic. Do not duplicate the recipe validation rules in each interface
+or bypass the owning context to write its tables.
+
+Keep pure calculations separate from filesystem, network and database
+operations. A simulation should be repeatable from the same inputs. Use a
+component or existing context before adding new layers. Introduce an abstraction
+when it removes real duplication or makes a contract easier to test, not because
+another design pattern might be useful later.
+
+Make invalid states explicit. A saved revision is immutable. A stale revision
+number is a conflict, not permission to overwrite it. An unmeasured TDS value
+is unknown, not a prediction. A missing or unsafe deployment prerequisite is
+an error, not a reason to bypass a protection.
+
+## Security and deployment
+
+- Validate input at the boundary before using it. Keep authorization and data
+  ownership checks at interfaces and before writes.
+- Generate credentials outside the repository. Never hardcode, commit or print
+  secrets or bundle database contents in release artifacts. Use synthetic test data
+  and only explicitly approved reference fixtures.
+- Keep the private app on loopback or behind its configured authenticated
+  access layer. Do not expose a private service through a public demo route.
+- Use the versioned deployment tools. Preserve existing installations and
+  data. Do not patch running processes or disable Raspberry Pi protections.
+- Keep the terminal interface, host preparation and target-specific operations
+  separate. Reuse a deployment primitive when targets genuinely share it.
+
+## Tests and review
+
+Write tests around observable behavior. Name each test after the case it
+covers. For a longer test, separate preparation, the operation and assertions
+with blank lines. Include important failure cases, not only successful ones.
+
+Use the existing project checks:
+
+```sh
+scripts/check.sh --style
+scripts/check.sh --fixtures
+```
+
+Run `scripts/check.sh --full` with an isolated disposable PostgreSQL instance
+for persistence and concurrency changes. See the [development instructions](README.md#tests).
+Fixture-only runs do not validate database behavior. Never run destructive tests
+against real recipe data.
+
+Test the actual user-facing entry point when changing an interface, deployment
+flow or integration. Review the changed code as a reader would: can the names,
+layout and comments explain the intended behavior on their own? Keep fixes
+small enough to review and note any tests or deployment targets that remain
+unverified.

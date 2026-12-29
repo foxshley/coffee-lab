@@ -1,5 +1,8 @@
 # Coffee Lab contributor guide
 
+The [contribution guide](CONTRIBUTING.md) defines the coding style, examples,
+architecture boundaries and review expectations for all contributors.
+
 ## Code
 
 - Keep the Phoenix app a modular monolith. Put recipe validation and database
@@ -19,18 +22,6 @@
 - Keep local services on loopback by default. Production access requires authenticated, explicitly configured routes.
   Never log or commit credentials.
 
-### Readability
-
-- Format Python with Ruff (100 columns), JavaScript and CSS with Prettier,
-  Elixir and HEEx with Mix, and shell scripts with shfmt (two-space indentation).
-  Check formatting with `scripts/check.sh --style`. Leave third-party assets unchanged.
-- Keep one responsibility per function. Use names that describe the domain,
-  include units where they matter, and give complex conditions a descriptive name.
-- Separate validation, computation, and side effects. Leave blank lines between
-  distinct steps. Document public interfaces, invariants, and non-obvious
-  tradeoffs rather than restating individual lines of code.
-- Keep command entry points small. Place reusable implementation behind them.
-
 ## Deployment and testing
 
 - Use the versioned builder, installer, systemd units and deployment runbook.
@@ -41,8 +32,5 @@
 
 ## Documentation
 
-- Use plain technical English and concrete terms. Avoid semicolons, vague
-  jargon, redundant checklists and project-history narration.
-- Document architecture, interfaces, configuration, and operating procedures.
-  Keep milestone reports, screenshots and test results in `docs/_archive/`,
-  outside version control.
+Keep the relevant usage and architecture guides current. Historical reports and
+test evidence belong in the ignored `docs/_archive/` directory.

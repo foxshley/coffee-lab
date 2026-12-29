@@ -22,6 +22,8 @@ private web access, preflight checks and non-interactive commands.
 
 ## Development
 
+See [Contributing](CONTRIBUTING.md) for the coding conventions, architecture and tests.
+
 Requires Elixir/OTP, Hex and Node.js.
 
 ```sh
@@ -83,7 +85,6 @@ For source style, use uv, Prettier 3.10.2 and shfmt 3.14.1. Run:
 ```sh
 scripts/check.sh --style
 ```
-
 
 ```sh
 scripts/check.sh --fixtures
