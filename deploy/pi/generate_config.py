@@ -28,7 +28,9 @@ def identifier(value: str) -> str:
 
 
 def render_config(template: str, role: str, database: str) -> str:
+    """Generate credentials in memory and replace exactly the generated fields."""
     role, database = identifier(role), identifier(database)
+
     values = {
         "DATABASE_URL": "ecto://"
         + role
@@ -39,14 +41,17 @@ def render_config(template: str, role: str, database: str) -> str:
         "SECRET_KEY_BASE": base64.b64encode(secrets.token_bytes(64)).decode("ascii"),
         "RELEASE_COOKIE": secrets.token_hex(32),
     }
+
     counts = {key: 0 for key in GENERATED_FIELDS}
     lines = []
+
     for line in template.splitlines():
         key, _, _ = line.partition("=")
         if key in values:
             counts[key] += 1
             line = f"{key}={values[key]}"
         lines.append(line)
+
     if any(count != 1 for count in counts.values()):
         raise ValueError("Template must contain exactly one of every generated field")
     return "\n".join(lines) + "\n"
@@ -55,6 +60,7 @@ def render_config(template: str, role: str, database: str) -> str:
 def private_parent(path: Path) -> Path:
     parent = path.parent.resolve(strict=True)
     info = parent.stat()
+
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
         raise ValueError(
             "Destination directory must be owned by the current user and not writable by others"
@@ -67,6 +73,7 @@ def write_config(destination: Path, content: str) -> None:
     destination = private_parent(destination.expanduser())
     if destination.is_relative_to(PROJECT):
         raise ValueError("Generated configuration must be outside the repository")
+
     temp = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -77,6 +84,7 @@ def write_config(destination: Path, content: str) -> None:
             out.write(content.encode())
             out.flush()
             os.fsync(out.fileno())
+
         # A hard link publishes the completed file atomically and fails if it exists.
         os.link(temp, destination)
         fd = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
@@ -92,6 +100,7 @@ def write_config(destination: Path, content: str) -> None:
 def read_private(path: Path) -> str:
     path = private_parent(path.expanduser())
     info = path.lstat()
+
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
         raise ValueError("Configuration must be a private regular file owned by the current user")
     return path.read_text()
@@ -103,8 +112,10 @@ def database_credentials(config: str) -> tuple[str, str]:
         for line in config.splitlines()
         if line.startswith("DATABASE_URL=")
     ]
+
     if len(lines) != 1:
         raise ValueError("Configuration must contain one database URL")
+
     url = urlsplit(lines[0])
     if (
         url.scheme != "ecto"
@@ -120,9 +131,12 @@ def database_credentials(config: str) -> tuple[str, str]:
 
 
 def create_role(config: str) -> None:
+    """Provision a new login with no administrative database privileges."""
     role, password = database_credentials(config)
+
     if os.geteuid() != 0:
         raise ValueError("Run role creation as root")
+
     command = [
         "runuser",
         "-u",
@@ -146,10 +160,12 @@ def create_role(config: str) -> None:
         "--",
         role,
     ]
+
     # Pass the generated password through stdin, never command-line arguments.
     result = subprocess.run(
         command, input=password + "\n" + password + "\n", text=True, capture_output=True
     )
+
     if result.returncode != 0:
         raise ValueError(
             "Database role creation failed. Check PostgreSQL and whether the role already exists."
@@ -159,6 +175,7 @@ def create_role(config: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+
     generate = commands.add_parser("generate", help="create a new private app.env")
     generate.add_argument("--output", required=True, type=Path)
     generate.add_argument("--db-role", required=True)
@@ -168,11 +185,13 @@ def main() -> None:
         type=Path,
         help="optional private configuration with existing provider settings",
     )
+
     provision = commands.add_parser(
         "create-role", help="create a fresh database role from generated app.env"
     )
     provision.add_argument("--config", required=True, type=Path)
     args = parser.parse_args()
+
     try:
         if args.command == "generate":
             template = read_private(args.template) if args.template else TEMPLATE.read_text()

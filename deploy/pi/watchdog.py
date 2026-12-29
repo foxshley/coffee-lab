@@ -18,6 +18,9 @@ from policy import Counter, Observation, evaluate
 STATE = Path("/run/coffee-lab-safety")
 LATCH = Path("/var/lib/coffee-lab-safety")
 SERVICES = ("coffee-lab-tunnel.service", "coffee-lab.service")
+
+# Current undervoltage/throttling (bits 0 and 2) and their boot history (16 and 18).
+STARTUP_POWER_FAULTS = 0x50005
 STORAGE_PATTERN = re.compile(
     r"EXT4-fs error.*mmcblk|(?:I/O error|Buffer I/O error).*mmcblk|"
     r"mmcblk.*(?:I/O error|error -[0-9]+|timed out)",
@@ -34,12 +37,15 @@ def command(*args: str, timeout: int = 5) -> tuple[int, str]:
 
 
 def observe() -> Observation:
+    """Collect one host sample. Missing telemetry remains unknown."""
     voltage_rc, voltage = command("vcgencmd", "get_throttled")
     temp_rc, temperature = command("vcgencmd", "measure_temp")
     fs_rc, options = command("findmnt", "-n", "-o", "OPTIONS", "/")
     log_rc, kernel = command("journalctl", "-k", "-b", "--no-pager", "-n", "250")
+
     voltage_match = re.fullmatch(r"throttled=(0x[0-9a-fA-F]+)", voltage.strip())
     temp_match = re.fullmatch(r"temp=([0-9.]+)'C", temperature.strip())
+
     return Observation(
         flags=int(voltage_match.group(1), 16) if voltage_rc == 0 and voltage_match else None,
         temperature_c=float(temp_match.group(1)) if temp_rc == 0 and temp_match else None,
@@ -50,9 +56,11 @@ def observe() -> Observation:
 
 
 def load_counters(directory: Path) -> Counter:
+    """Recover consecutive-fault counters, or start with an empty sample history."""
     try:
         values = json.loads((directory / "counters.json").read_text())
         keys = {"undervoltage", "database", "telemetry"}
+
         if set(values) != keys or any(
             type(v) is not int or not 0 <= v <= 10_000 for v in values.values()
         ):
@@ -63,7 +71,9 @@ def load_counters(directory: Path) -> Counter:
 
 
 def atomic_write(path: Path, body: str) -> None:
+    """Replace a state file only after its complete contents are flushed."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as output:
         temp = Path(output.name)
         try:
@@ -77,8 +87,10 @@ def atomic_write(path: Path, body: str) -> None:
 
 
 def trip(reason: str, *, stop_database: bool) -> int:
+    """Persist the fault latch and stop services even if one latch write fails."""
     record = json.dumps({"reason": reason, "when": datetime.now(timezone.utc).isoformat()})
     print("Coffee Lab safety latch:", record, flush=True)
+
     wrote_latch = False
     for directory in (STATE, LATCH):
         try:
@@ -86,6 +98,7 @@ def trip(reason: str, *, stop_database: bool) -> int:
             wrote_latch = True
         except OSError:
             print("Unable to persist safety latch at", directory, flush=True)
+
     targets = (*SERVICES, "coffee-lab-backup.timer", "coffee-lab-backup.service")
     if stop_database:
         targets += ("postgresql.service",)
@@ -94,15 +107,18 @@ def trip(reason: str, *, stop_database: bool) -> int:
 
 
 def gate(allow_degraded_power: bool) -> int:
+    """Refuse normal startup if a safety latch or power fault is present."""
     if any((directory / "tripped").exists() for directory in (STATE, LATCH)):
         print("Coffee Lab safety latch active; manual inspection required.")
         return 1
+
     rc, output = command("vcgencmd", "get_throttled")
     match = re.fullmatch(r"throttled=(0x[0-9a-fA-F]+)", output.strip())
     if rc or not match:
         print("Power status unavailable; refusing startup.")
         return 1
-    if int(match.group(1), 16) & 0x50005:
+
+    if int(match.group(1), 16) & STARTUP_POWER_FAULTS:
         if not allow_degraded_power:
             print("Power/throttling flags present; fix power and cold boot.")
             return 1
@@ -118,14 +134,18 @@ def main() -> int:
         "--stop-database-on-trip", action="store_true", help="only for a dedicated PostgreSQL host"
     )
     args = parser.parse_args()
+
     if args.gate:
         return gate(args.allow_degraded_power)
+
     if command("systemctl", "is-active", "--quiet", "coffee-lab.service")[0] != 0:
         (STATE / "counters.json").unlink(missing_ok=True)
         return 0
+
     result = evaluate(observe(), load_counters(STATE))
     if result.trip_reason:
         return trip(result.trip_reason, stop_database=args.stop_database_on_trip)
+
     atomic_write(STATE / "counters.json", json.dumps(asdict(result.counters)) + "\n")
     return 0
 

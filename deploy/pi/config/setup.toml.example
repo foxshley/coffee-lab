@@ -1,7 +1,10 @@
 # Copy to /etc/coffee-lab/setup.toml (root, mode 0600).
 # All file paths must be absolute. Keep this filled-in file outside Git.
+
+# Verified application and tunnel archives
 release = "/path/to/coffee-lab-linux-arm64.tar.gz"
 release_sha256 = "REPLACE_SHA256"
+
 tunnel = "/path/to/tunnel-client-linux-arm64.zip"
 tunnel_sha256 = "REPLACE_SHA256"
 

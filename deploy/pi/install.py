@@ -30,8 +30,10 @@ def verify_sha256(archive: Path, expected: str) -> str:
         raise ValueError("expected SHA-256 must be 64 hex characters")
     if not archive.is_file() or archive.is_symlink():
         raise ValueError("archive must be a regular local file")
+
     with archive.open("rb") as file:
         actual = hashlib.file_digest(file, "sha256").hexdigest()
+
     if actual != expected.lower():
         raise ValueError("archive checksum mismatch")
     return actual
@@ -49,6 +51,7 @@ def check_members(entries: list[tuple[str, int, bool]]) -> None:
     """Bound archive extraction and reject duplicate or unsupported entries."""
     if len(entries) > MAX_MEMBERS or sum(size for _, size, _ in entries) > MAX_UNPACKED:
         raise ValueError("archive exceeds bounded extraction limits")
+
     seen = set()
     for name, size, allowed in entries:
         path = normalized_path(name)
@@ -60,6 +63,8 @@ def check_members(entries: list[tuple[str, int, bool]]) -> None:
 def verify_aarch64_binary(path: Path) -> None:
     with path.open("rb") as executable:
         header = executable.read(20)
+
+    # Check the ELF magic, 64-bit little-endian encoding and AArch64 machine ID.
     if (
         len(header) != 20
         or header[:4] != b"\x7fELF"
@@ -72,14 +77,19 @@ def verify_aarch64_binary(path: Path) -> None:
 def unpack_release(archive: Path, target: Path) -> None:
     with tarfile.open(archive, "r:gz") as tar:
         members = tar.getmembers()
-        check_members([(m.name, m.size, m.isfile() or m.isdir()) for m in members])
-        for m in members:
-            path = normalized_path(m.name)
+        check_members(
+            [(member.name, member.size, member.isfile() or member.isdir()) for member in members]
+        )
+
+        for member in members:
+            path = normalized_path(member.name)
             if any(part.startswith(".env") for part in path.parts) or path == PurePosixPath(
                 "releases/COOKIE"
             ):
                 raise ValueError("release contains a runtime environment or generated cookie")
+
         tar.extractall(target, members=members, filter="data")
+
     launcher = target / "bin/coffee_lab"
     beam = list(target.glob("erts-*/bin/beam.smp"))
     if not launcher.is_file() or not os.access(launcher, os.X_OK) or len(beam) != 1:
@@ -101,6 +111,7 @@ def unpack_tunnel(archive: Path, target: Path) -> None:
             ]
         )
         bundle.extractall(target)
+
     for binary in ("tunnel-client", "cloudflared"):
         path = target / binary
         if not path.is_file():
@@ -112,6 +123,7 @@ def unpack_tunnel(archive: Path, target: Path) -> None:
 def tree_manifest(directory: Path) -> dict[str, tuple[str, bool]]:
     """Compare deployed immutable bytes, including executable intent, on reuse."""
     records = {}
+
     for path in directory.rglob("*"):
         relative = path.relative_to(directory).as_posix()
         if relative == ".archive-sha256":
@@ -126,6 +138,7 @@ def tree_manifest(directory: Path) -> dict[str, tuple[str, bool]]:
             records[relative] = (digest, bool(path.stat().st_mode & stat.S_IXUSR))
         else:
             raise ValueError("unexpected special file in installed release")
+
     return records
 
 
@@ -133,17 +146,21 @@ def stage_artifact(archive: Path, expected: str, releases: Path, extract) -> Pat
     """Publish an immutable release under its content hash, or verify an existing one."""
     if not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
         raise ValueError("expected SHA-256 must be 64 hex characters")
+
     digest = expected.lower()
     releases.mkdir(mode=0o750, parents=True, exist_ok=True)
     destination = releases / digest[:16]
+
     # Parent is root-controlled and main holds an exclusive installation lock.
     with tempfile.TemporaryDirectory(prefix=".stage-", dir=releases) as temporary:
         private_archive = Path(temporary) / "archive"
         shutil.copyfile(archive, private_archive)
         verify_sha256(private_archive, digest)
+
         staged = Path(temporary) / "artifact"
         staged.mkdir(mode=0o750)
         extract(private_archive, staged)
+
         if destination.exists() or destination.is_symlink():
             receipt = destination / ".archive-sha256"
             if (
@@ -153,10 +170,13 @@ def stage_artifact(archive: Path, expected: str, releases: Path, extract) -> Pat
                 or receipt.read_text().strip() != digest
                 or tree_manifest(staged) != tree_manifest(destination)
             ):
-                raise FileExistsError("existing release content differs; no replacement")
+                raise FileExistsError("Existing release content differs. No replacement made.")
             return destination
+
+        # Publish only after the staged content has passed verification.
         (staged / ".archive-sha256").write_text(digest + "\n")
         staged.rename(destination)
+
     return destination
 
 
@@ -170,6 +190,7 @@ def assert_root_controlled(path: Path, *, recursive: bool = False) -> None:
             raise ValueError(f"unsafe root-managed path: {node}")
         if node != path and not stat.S_ISDIR(info.st_mode):
             raise ValueError(f"non-directory ancestor: {node}")
+
     if recursive and path.is_dir():
         for node in path.rglob("*"):
             info = node.lstat()
@@ -220,6 +241,7 @@ def ensure_service_user(name: str) -> int:
             check=True,
         )
         account = pwd.getpwnam(name)
+
     if account.pw_shell not in ("/usr/sbin/nologin", "/sbin/nologin", "/bin/false"):
         raise ValueError(f"existing service user {name} has interactive shell; inspect manually")
     return account.pw_gid
@@ -235,6 +257,7 @@ def secure_tree(root: Path, gid: int) -> None:
             mode = path.stat().st_mode
             os.chown(path, 0, gid)
             path.chmod(0o750 if path.is_dir() or mode & stat.S_IXUSR else 0o640)
+
     os.chown(root, 0, gid)
     root.chmod(0o750)
 
@@ -244,6 +267,7 @@ def copy_immutable(source: Path, target: Path, mode: int = 0o644) -> None:
     if not source.is_file() or source.is_symlink():
         raise ValueError("installation source must be a regular file")
     assert_root_controlled(target)
+
     if target.exists() or target.is_symlink():
         if (
             not target.is_file()
@@ -253,6 +277,7 @@ def copy_immutable(source: Path, target: Path, mode: int = 0o644) -> None:
         ):
             raise FileExistsError(f"{target} differs; explicit upgrade/review is required")
         return
+
     target.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
     # Exclusive creation; never overwrite an established system configuration.
     with target.open("xb") as output:
@@ -278,6 +303,7 @@ def configure_backup_access(reader: str | None) -> None:
         grp.getgrnam("coffee-backup")
     except KeyError:
         subprocess.run(["groupadd", "--system", "coffee-backup"], check=True)
+
     if reader:
         account = pwd.getpwnam(reader)
         if account.pw_uid == 0 or account.pw_name in (
@@ -294,12 +320,15 @@ def install_operations(base: Path, units: list[Path], *, offline: bool) -> None:
     ops = base / "ops"
     ops.mkdir(mode=0o755, exist_ok=True)
     ops.chmod(0o755)
+
     for name in ("policy.py", "watchdog.py", "mcp-ready.sh"):
         copy_immutable(HERE / name, ops / name, 0o755 if name.endswith(".sh") else 0o644)
     for name in ("backup_archive.py", "backup_native.py", "migration_bundle.py"):
         copy_immutable(PROJECT / "scripts" / name, ops / name)
+
     for source in units:
         copy_immutable(source, Path("/etc/systemd/system") / source.name)
+
     subprocess.run(
         [
             "systemd-analyze",
@@ -308,6 +337,7 @@ def install_operations(base: Path, units: list[Path], *, offline: bool) -> None:
         ],
         check=True,
     )
+
     if not offline:
         subprocess.run(["systemctl", "daemon-reload"], check=True)
 
@@ -327,10 +357,13 @@ def main() -> int:
         help="stage and verify files in an isolated Linux image without daemon-reload",
     )
     args = parser.parse_args()
+
     if os.geteuid() != 0 or os.uname().sysname != "Linux" or os.uname().machine != "aarch64":
         parser.error("installation requires root on the dedicated Linux AArch64 host")
+
     base = Path("/opt/coffee-lab")
     tunnel_base = Path("/opt/coffee-lab-tunnel")
+
     # Refuse an unsafe/prototype directory before any privileged installation.
     for managed in (base, tunnel_base, Path("/etc/systemd/system")):
         assert_root_controlled(managed)
@@ -338,18 +371,23 @@ def main() -> int:
         assert_root_controlled(managed, recursive=True)
     for managed in (base, tunnel_base):
         validate_current(managed)
+
     for archive, digest in ((args.release, args.release_sha256), (args.tunnel, args.tunnel_sha256)):
         verify_sha256(archive, digest)
+
     units = sorted((HERE / "systemd").glob("coffee-lab*"))
     for source in units:
         dest = Path("/etc/systemd/system") / source.name
         assert_root_controlled(dest)
         if dest.exists() and (dest.is_symlink() or dest.read_bytes() != source.read_bytes()):
-            parser.error(f"existing {dest.name} differs; review prototype migration first")
+            parser.error(f"Existing {dest.name} differs. Review prototype migration first.")
+
     base.mkdir(mode=0o755, parents=True, exist_ok=True)
     tunnel_base.mkdir(mode=0o755, parents=True, exist_ok=True)
     base.chmod(0o755)
     tunnel_base.chmod(0o755)
+
+    # Serialize publication so two installers cannot race to change release state.
     lock_path = base / ".install.lock"
     assert_root_controlled(lock_path)
     with os.fdopen(
@@ -357,21 +395,25 @@ def main() -> int:
     ) as lock:
         os.fchmod(lock.fileno(), 0o600)
         fcntl.flock(lock, fcntl.LOCK_EX)
+
         configure_backup_access(args.backup_reader)
 
         app_gid = ensure_service_user("coffee-lab")
         tunnel_gid = ensure_service_user("coffee-tunnel")
+
         release = stage_artifact(
             args.release, args.release_sha256, base / "releases", unpack_release
         )
         bundle = stage_artifact(
             args.tunnel, args.tunnel_sha256, tunnel_base / "releases", unpack_tunnel
         )
+
         secure_tree(release, app_gid)
         secure_tree(bundle, tunnel_gid)
         for parent, gid in ((base / "releases", app_gid), (tunnel_base / "releases", tunnel_gid)):
             os.chown(parent, 0, gid)
             parent.chmod(0o750)
+
         initialize_link(base, release)
         initialize_link(tunnel_base, bundle)
         install_operations(base, units, offline=args.offline)
@@ -386,6 +428,7 @@ def main() -> int:
                 }
             )
         )
+
     return 0
 
 

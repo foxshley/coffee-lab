@@ -3,5 +3,6 @@ Description=Coffee Lab runtime safety watchdog
 
 [Service]
 Type=oneshot
+
 ExecStart=/usr/bin/python3 /opt/coffee-lab/ops/watchdog.py --stop-database-on-trip
 TimeoutStartSec=85

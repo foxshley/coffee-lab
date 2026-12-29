@@ -1,5 +1,7 @@
+import hashlib
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -124,6 +126,98 @@ class SetupTest(unittest.TestCase):
             path.chmod(0o644)
             with self.assertRaises(ValueError):
                 installer.Settings.load(path)
+
+    def configured_template(self):
+        template = installer.generate_config.TEMPLATE.read_text()
+        replacements = {
+            "REPLACE_HOST.REPLACE_TAILNET.ts.net": "coffee-pi.example.ts.net",
+            "REPLACE_EXACT_OWNER_LOGIN": "owner@example.net",
+            "REPLACE_ISSUER": "issuer.example.net",
+            "REPLACE_TUNNEL_ID": "tunnel_fixture",
+            "REPLACE_OWNER_SUBJECT": "fixture-owner",
+            "REPLACE_PUBLIC_OAUTH_CLIENT_ID": "fixture-client",
+        }
+
+        for placeholder, value in replacements.items():
+            template = template.replace(placeholder, value)
+
+        return template
+
+    def test_read_template_accepts_the_canonical_tailnet_origin(self):
+        template = self.configured_template()
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "app.settings.env"
+            path.write_text(template)
+            path.chmod(0o600)
+
+            original, settings = installer.read_template(path)
+
+            self.assertEqual(original, template)
+            self.assertEqual(settings["COFFEE_LAB_WEB_ORIGIN"], "https://coffee-pi.example.ts.net")
+
+            for invalid_origin in (
+                "http://coffee-pi.example.ts.net",
+                "https://coffee-pi.example.ts.net:443",
+                "https://coffee-pi.example.ts.net:8443",
+                "https://coffee-pi.example.ts.net/",
+                "https://coffee-pi.example.net",
+            ):
+                with self.subTest(origin=invalid_origin):
+                    path.write_text(
+                        template.replace("https://coffee-pi.example.ts.net", invalid_origin)
+                    )
+                    with self.assertRaises(ValueError):
+                        installer.read_template(path)
+
+    def test_preflight_validates_real_configuration_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            release = directory / "release.tar.gz"
+            tunnel = directory / "tunnel.zip"
+            app_settings = directory / "app.settings.env"
+            key_file = directory / "tunnel.key"
+            jwks = directory / "public-jwks.json"
+
+            release.write_bytes(b"fixture release")
+            tunnel.write_bytes(b"fixture tunnel")
+            app_settings.write_text(self.configured_template())
+            key_file.write_text("fixture")
+            jwks.write_text('{"keys":[{"kty":"RSA","n":"fixture","e":"AQAB"}]}')
+
+            for path in (app_settings, key_file, jwks):
+                path.chmod(0o600)
+
+            settings = replace(
+                self.settings(),
+                release=release,
+                release_sha256=hashlib.sha256(release.read_bytes()).hexdigest(),
+                tunnel=tunnel,
+                tunnel_sha256=hashlib.sha256(tunnel.read_bytes()).hexdigest(),
+                app_settings=app_settings,
+                tunnel_key=key_file,
+                jwks=jwks,
+            )
+
+            # Mock only the host and database checks. The parser, checksum
+            # verification and file-permission checks run against real fixtures.
+            with (
+                patch.object(installer, "check_host"),
+                patch.object(installer, "assert_unused_database") as check_database,
+            ):
+                prepared = installer.preflight(settings)
+
+                self.assertIn("https://issuer.example.net", prepared.tunnel_profile)
+                self.assertEqual(prepared.public_jwks, jwks.read_text())
+                check_database.assert_called_once_with(settings)
+
+                jwks.write_text('{"keys":[{"kty":"RSA","d":"fixture"}]}')
+                with self.assertRaisesRegex(ValueError, "only public signing keys"):
+                    installer.preflight(settings)
+
+                release.write_bytes(b"changed fixture")
+                with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                    installer.preflight(settings)
 
     def test_activation_requires_healthy_power(self):
         with (

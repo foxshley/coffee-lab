@@ -12,15 +12,20 @@ User=coffee-tunnel
 Group=coffee-tunnel
 WorkingDirectory=/opt/coffee-lab-tunnel/current
 Environment=HOME=/var/lib/coffee-lab-tunnel
+
 StateDirectory=coffee-lab-tunnel
 StateDirectoryMode=0700
 UMask=0077
+
 LoadCredential=runtime.key:/etc/coffee-lab/tunnel.key
+
 ExecStartPre=/opt/coffee-lab/ops/mcp-ready.sh
 ExecStart=/opt/coffee-lab-tunnel/current/tunnel-client run --profile-file /etc/coffee-lab/tunnel/profile.yaml
+
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=30
+
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true

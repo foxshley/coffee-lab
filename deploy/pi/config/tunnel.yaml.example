@@ -1,23 +1,29 @@
 config_version: 1
+
 control_plane:
   base_url: "https://api.openai.com"
   api_key: "file:/run/credentials/coffee-lab-tunnel.service/runtime.key"
   tunnel_id: "REPLACE_TUNNEL_ID"
+
 health:
   listen_addr: "127.0.0.1:0"
   url_file: "/var/lib/coffee-lab-tunnel/health-url"
+
 admin_ui:
   enabled: false
   open_browser: false
+
 log:
   level: warn
   format: json
+
 mcp:
   oauth_trusted_origins:
     - "https://REPLACE_ISSUER"
   server_urls:
     - channel: main
       url: "http://127.0.0.1:4318/mcp"
+
 harpoon:
   allow_plaintext_http: true
   hosts_include_private: false
