@@ -1,0 +1,69 @@
+# Deployment
+
+Run `python3 setup.py` to select a target in the terminal. Use the arrow keys
+or number keys to select an option. Press Q to cancel.
+
+The wizard never purchases infrastructure or opens public network ports.
+Use `--check` for a read-only host preflight, `--start` to install and start
+services, and the Docker/SSH `--stop` option to stop a stack without deleting
+its data. Set `NO_COLOR=1` or `COFFEE_LAB_REDUCED_MOTION=1` for a simpler display.
+
+## Raspberry Pi
+
+Native systemd deployment retains the Pi hardware watchdog, local PostgreSQL,
+and authenticated MCP tunnel. It requires Linux ARM64, stable power and the
+private configuration described in the [Pi guide](pi/README.md).
+
+```sh
+sudo python3 setup.py --target pi --check
+sudo python3 setup.py --target pi --start
+```
+
+## Local Docker
+
+Requires Python 3.11+, Docker Engine 28+ with Compose, and an ARM64 or AMD64
+Linux Docker engine. The ARM64 build and deployment are verified locally.
+The AMD64 build still needs verification on a native x86_64 host.
+The installer builds the Phoenix production release,
+generates separate administrator and app database credentials, and migrates
+a new persistent PostgreSQL volume.
+
+```sh
+python3 setup.py --target docker --check
+python3 setup.py --target docker --start
+```
+
+Open http://127.0.0.1:4104/brew. The application is available only on the
+trusted host's loopback interface. The database has no published port.
+The generated configuration defaults to `~/.config/coffee-lab/container`,
+outside Git. Docker administrators can inspect container environment variables,
+so use a dedicated trusted engine. Use `--state-dir /absolute/private/path --port 4104` to select
+a different instance. Keep the same state directory and port when restarting.
+
+```sh
+python3 setup.py --target docker --stop
+```
+
+This preserves the volume and credentials. Setup refuses to adopt or recreate
+a missing database belonging to an established installation. Upgrades, restoring
+an existing Pi database and off-host backups are separate maintenance operations.
+The initial container target supports the private web app and database.
+OAuth MCP tunnel setup and public access are not configured for these targets.
+
+## Remote Linux or AWS EC2
+
+Use an existing dedicated Linux server with the same Docker requirements,
+Python 3.11+, a trusted SSH host key, non-interactive SSH authentication and
+a checkout of this repository. This option runs the same Docker setup on the
+remote host. It does not create an EC2 instance or install Docker.
+
+```sh
+python3 setup.py --target ssh --host user@server --checkout /srv/coffee-lab --check
+python3 setup.py --target ssh --host user@server --checkout /srv/coffee-lab --start
+```
+
+Use the printed SSH forwarding command to access the app from a different
+computer. The local forwarding port must match the configured web port. Choose an unused port on both computers during setup.
+The backend intentionally remains private. Do not forward its port publicly
+or use this local-only mode on a shared host. Cloudflare Containers and
+managed AWS deployment are distinct future targets.

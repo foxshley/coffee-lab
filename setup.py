@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Set up Coffee Lab on a dedicated Raspberry Pi."""
+"""Coffee Lab deployment studio."""
 
-from deploy.pi.provision import main
+from deploy.cli import main
 
 if __name__ == "__main__":
     main()

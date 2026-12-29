@@ -8,10 +8,10 @@ export PYTHONDONTWRITEBYTECODE=1
 case "${1:-}" in
   --style)
     mix format --check-formatted
-    uvx --from ruff==0.11.13 ruff check setup.py deploy/build deploy/pi scripts
-    uvx --from ruff==0.11.13 ruff format --check setup.py deploy/build deploy/pi scripts
+    uvx --from ruff==0.11.13 ruff check setup.py deploy scripts
+    uvx --from ruff==0.11.13 ruff format --check setup.py deploy scripts
     prettier --check assets/js/app.js 'assets/js/brew/*.mjs' assets/css/brew.css 'test/browser/*.mjs'
-    shfmt -i 2 -ci -d scripts/check.sh scripts/start_preview.sh deploy/pi/mcp-ready.sh
+    shfmt -i 2 -ci -d scripts/check.sh scripts/start_preview.sh deploy/pi/mcp-ready.sh deploy/docker/init-db.sh
     exit 0
     ;;
   --fixtures)
@@ -41,5 +41,7 @@ npm --prefix assets test
 python3 -m unittest discover -s scripts -p 'test_*.py' -v
 python3 -m unittest discover -s deploy/build -p 'test_*.py' -v
 python3 -m unittest discover -s deploy/pi -p 'test_*.py' -v
+python3 -m unittest discover -s deploy -p 'test_*.py' -v
 bash -n deploy/pi/mcp-ready.sh
+sh -n deploy/docker/init-db.sh
 echo "Selected source checks passed. Browser, packaged release and real-device gates are separate."

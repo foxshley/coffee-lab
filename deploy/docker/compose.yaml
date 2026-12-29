@@ -1,0 +1,57 @@
+# Only the host's loopback interface can reach the private web listener.
+# A TCP relay preserves the application's existing loopback trust boundary.
+services:
+  db:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    env_file:
+      - "${COFFEE_LAB_STATE}/db.env"
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-coffee-lab.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "coffee_lab", "-d", "coffee_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    image: "${COFFEE_LAB_IMAGE}"
+    pull_policy: never
+    env_file:
+      - "${COFFEE_LAB_STATE}/app.env"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${COFFEE_LAB_PORT}:4105"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "2", "http://127.0.0.1:${COFFEE_LAB_PORT}/recipes"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/lib/coffee-lab:uid=10001,gid=10001,mode=0700
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  relay:
+    image: "${COFFEE_LAB_IMAGE}"
+    pull_policy: never
+    network_mode: service:app
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["socat", "TCP-LISTEN:4105,reuseaddr,fork", "TCP:127.0.0.1:${COFFEE_LAB_PORT}"]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  database:

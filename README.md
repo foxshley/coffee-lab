@@ -8,6 +8,18 @@ and Three.js.
 - Brew timer, tasting notes and measured extraction yield
 - MCP tools for reading and saving recipes
 
+## Deployment
+
+Run the interactive setup wizard from the repository root:
+
+```sh
+python3 setup.py
+```
+
+Choose Raspberry Pi, local Docker, or a remote Linux host over SSH.
+The [deployment guide](deploy/README.md) covers the target requirements,
+private web access, preflight checks and non-interactive commands.
+
 ## Development
 
 Requires Elixir/OTP, Hex and Node.js.

@@ -68,10 +68,10 @@ recipes can be restored from a migration bundle.
 From the repository root:
 
 ```sh
-sudo python3 setup.py
+sudo python3 setup.py --target pi
 ```
 
-This installs the release and services, generates credentials, creates or
+Omit the target flag to open the interactive wizard in a terminal. The native target installs the release and services, generates credentials, creates or
 restores the database and runs migrations. It leaves services inactive.
 Use `--check` to verify prerequisites without changes, or `--start` to enable
 services after setup. Setup refuses unhealthy power and existing installations.
