@@ -1,7 +1,9 @@
 # Deployment
 
-Run `python3 setup.py` to select a target in the terminal. Use the arrow keys
-or number keys to select an option. Press Q to cancel.
+Run `python3 setup.py` to select a deployment target, edit its configuration
+and review the operation in the terminal wizard. Use arrow keys or number
+keys to select options, Tab to move between fields, and Esc to go back.
+Execution output and the result remain in the wizard.
 
 The wizard never purchases infrastructure or opens public network ports.
 Use `--check` for a read-only host preflight, `--start` to install and start

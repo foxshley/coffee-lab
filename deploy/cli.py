@@ -30,52 +30,82 @@ def parser() -> argparse.ArgumentParser:
     return cli
 
 
-def ask(label: str, default: str | None = None) -> str:
-    suffix = f" [{default}]" if default is not None else ""
-    answer = input(f"{label}{suffix}: ").strip()
-    return answer or (default or "")
-
-
-def interactive(cli: argparse.ArgumentParser) -> argparse.Namespace | None:
-    target = wizard.pick("Choose a deployment target", wizard.TARGETS)
-    if target == "exit":
-        return None
-
-    action = wizard.pick(
-        "Choose an operation", wizard.ACTIONS if target == "pi" else wizard.CONTAINER_ACTIONS
+def configuration_fields(target: str) -> tuple[wizard.Field, ...]:
+    port = wizard.Field(
+        "port", "Private web port", str(container.DEFAULT_PORT), "Loopback port, 1024–65535"
     )
-    if action == "exit":
-        return None
-
-    arguments = ["--target", target]
-    if action != "install":
-        arguments.append(f"--{action}")
-
-    print("\nCOFFEE LAB  /  CONFIGURATION\n")
     if target == "pi":
-        arguments.extend(("--config", ask("Private setup file", str(pi.DEFAULT_SETTINGS))))
+        return (
+            wizard.Field(
+                "config", "Private setup file", str(pi.DEFAULT_SETTINGS), "Root-owned setup.toml"
+            ),
+        )
+    if target == "docker":
+        return (
+            wizard.Field(
+                "state_dir",
+                "Private state directory",
+                str(container.DEFAULT_STATE),
+                "Outside the repository",
+            ),
+            port,
+        )
+
+    return (
+        wizard.Field("host", "Trusted SSH host", hint="SSH alias or user@hostname"),
+        wizard.Field(
+            "checkout", "Remote repository path", hint="Absolute path to an existing checkout"
+        ),
+        wizard.Field(
+            "state_dir",
+            "Remote private state directory",
+            hint="Blank uses remote default",
+            required=False,
+        ),
+        port,
+    )
+
+
+def validate_selection(selection: wizard.Selection) -> None:
+    """Validate entered values before showing the confirmation screen."""
+    values = selection.values
+    if selection.target == "pi":
+        if not values["config"]:
+            raise ValueError("Private setup file is required")
+        return
+
+    try:
+        port = int(values["port"])
+    except ValueError as error:
+        raise ValueError("Web port must be a number") from error
+    if not 1024 <= port <= 65535 or port == container.RELAY_PORT:
+        raise ValueError("Choose an unprivileged port other than 4105")
+
+    if selection.target == "docker":
+        container.ContainerSettings(Path(values["state_dir"]), port)
     else:
-        if target == "ssh":
-            arguments.extend(("--host", ask("Trusted SSH host")))
-            arguments.extend(("--checkout", ask("Remote repository path")))
-            state = ask("Remote private state directory (Enter for default)")
-        else:
-            state = ask("Private state directory", str(container.DEFAULT_STATE))
+        remote.validate(values["host"], values["checkout"], values["state_dir"] or None)
 
-        if state:
-            arguments.extend(("--state-dir", state))
-        arguments.extend(("--port", ask("Private web port", str(container.DEFAULT_PORT))))
 
-    parsed = cli.parse_args(arguments)
-    if action != "check":
-        print("\nReview before continuing")
-        print(f"  Target: {target}\n  Operation: {action}")
-        print("  No cloud resources will be created. Existing databases are preserved.")
-        if ask("Continue? (y/N)", "n").lower() != "y":
-            print("Cancelled. No changes made.")
-            return None
+def selection_arguments(selection: wizard.Selection) -> list[str]:
+    arguments = ["--target", selection.target]
+    if selection.action != "install":
+        arguments.append(f"--{selection.action}")
+    for key, value in selection.values.items():
+        if value:
+            arguments.append(f"--{key.replace('_', '-')}={value}")
+    return arguments
 
-    return parsed
+
+def interactive(cli: argparse.ArgumentParser) -> None:
+    entry = Path(__file__).resolve().parents[1] / "setup.py"
+
+    def command_for(selection: wizard.Selection) -> list[str]:
+        arguments = selection_arguments(selection)
+        cli.parse_args(arguments)
+        return [sys.executable, "-u", str(entry), *arguments]
+
+    wizard.run(configuration_fields, validate_selection, command_for)
 
 
 def dispatch(args: argparse.Namespace) -> None:
@@ -118,9 +148,8 @@ def main() -> None:
     cli = parser()
     try:
         if not sys.argv[1:] and sys.stdin.isatty() and sys.stdout.isatty():
-            args = interactive(cli)
-            if args is None:
-                return
+            interactive(cli)
+            return
         elif not sys.argv[1:]:
             cli.print_help()
             return

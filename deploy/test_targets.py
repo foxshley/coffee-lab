@@ -1,16 +1,20 @@
 """Regression tests for the target dispatcher, TUI and portable installation."""
 
 import contextlib
+import curses
 import io
 import json
 import os
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from deploy import cli, remote, wizard
 from deploy.docker import provision as container
+from deploy.terminal_process import MAX_LINES, OutputBuffer, TerminalOperation
 
 
 class ContainerTest(unittest.TestCase):
@@ -159,17 +163,81 @@ class RemoteTest(unittest.TestCase):
 
 
 class WizardTest(unittest.TestCase):
-    def test_plain_picker_can_cancel(self):
-        with patch("builtins.input", return_value="q"), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(wizard.plain_picker("Choose", wizard.TARGETS), "exit")
-
-    def test_numbered_selection(self):
-        with patch("builtins.input", return_value="2"), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(wizard.plain_picker("Choose", wizard.TARGETS), "docker")
-
     def test_cancelled_interactive_menu_never_dispatches(self):
-        with patch.object(wizard, "pick", return_value="exit"):
+        with patch.object(wizard, "run", return_value=None):
             self.assertIsNone(cli.interactive(cli.parser()))
+
+    def test_form_edits_in_place_and_keeps_values_when_moving_fields(self):
+        form = wizard.FormState(cli.configuration_fields("docker"))
+        form.handle_key("\x15")
+        for character in "/home/pi/coffee state":
+            form.handle_key(character)
+        form.handle_key("\t")
+
+        self.assertEqual(form.selected, 1)
+        form.handle_key("\x15")
+        for character in "45140":
+            form.handle_key(character)
+        self.assertEqual(form.handle_key("\n"), "review")
+        self.assertEqual(form.result(), {"state_dir": "/home/pi/coffee state", "port": "45140"})
+        form.handle_key(curses.KEY_BTAB)
+        self.assertEqual(form.values[0], "/home/pi/coffee state")
+
+    def test_form_supports_cursor_movement_and_deletion(self):
+        form = wizard.FormState([wizard.Field("port", "Port", "4104")])
+        form.handle_key(curses.KEY_LEFT)
+        form.handle_key(curses.KEY_BACKSPACE)
+        form.handle_key("9")
+        form.handle_key(curses.KEY_DC)
+        self.assertEqual(form.result(), {"port": "419"})
+
+    def test_form_escape_returns_back_without_dispatch(self):
+        form = wizard.FormState(cli.configuration_fields("pi"))
+        self.assertEqual(form.handle_key("\x1b"), "back")
+
+    def test_invalid_port_is_reported_before_dispatch(self):
+        selection = wizard.Selection(
+            "docker", "check", {"state_dir": "/tmp/coffee-test", "port": "4105"}
+        )
+        with self.assertRaisesRegex(ValueError, "other than 4105"):
+            cli.validate_selection(selection)
+
+    def test_ssh_form_validation_and_arguments_preserve_spaces(self):
+        selection = wizard.Selection(
+            "ssh",
+            "check",
+            {
+                "host": "user@server",
+                "checkout": "/srv/coffee lab",
+                "state_dir": "",
+                "port": "45140",
+            },
+        )
+        cli.validate_selection(selection)
+        args = cli.parser().parse_args(cli.selection_arguments(selection))
+        self.assertEqual(args.checkout, "/srv/coffee lab")
+        self.assertIsNone(args.state_dir)
+        self.assertEqual(args.action, "check")
+
+    def test_review_in_small_window_requires_resize(self):
+        class SmallWindow:
+            def erase(self):
+                pass
+
+            def getmaxyx(self):
+                return 12, 40
+
+            def addnstr(self, *args):
+                pass
+
+            def refresh(self):
+                pass
+
+        fields = cli.configuration_fields("ssh")
+        values = {item.key: item.initial for item in fields}
+        self.assertFalse(
+            wizard.draw_review(SmallWindow(), "ssh", "check", fields, values, 0, (0, 0, 0))
+        )
 
     def test_draw_does_not_overlap_footer_in_normal_terminal(self):
         class Window:
@@ -191,8 +259,59 @@ class WizardTest(unittest.TestCase):
         window = Window()
         wizard.draw(window, "Choose a deployment target", wizard.TARGETS, 1, 0, (0, 0, 0))
         self.assertIn("Local Docker", "\n".join(window.rows.values()))
-        self.assertIn("Q  Quit", window.rows[28])
+        self.assertIn("Q Quit", window.rows[28])
         self.assertIn("COFFEE LAB", window.rows[1])
+
+
+class TerminalOperationTest(unittest.TestCase):
+    def test_output_buffer_bounds_and_sanitizes_control_sequences(self):
+        output = OutputBuffer()
+        output.append(b"\x1b[31mred\x1b[0m\rnext\n")
+        self.assertEqual(output.snapshot(), ["red", "next"])
+        output.append(("line\n" * (MAX_LINES + 5)).encode())
+        self.assertEqual(len(output.snapshot()), MAX_LINES)
+
+    def test_partial_output_preserves_multibyte_characters(self):
+        output = OutputBuffer()
+        value = "Café".encode("utf-8")
+        output.append(value[:-1])
+        output.append(value[-1:] + b"\n", final=True)
+        self.assertEqual(output.snapshot(), ["Café"])
+
+    def test_subprocess_captures_stdout_stderr_and_exit_status(self):
+        operation = TerminalOperation(
+            [
+                sys.executable,
+                "-u",
+                "-c",
+                "import sys; print('checking'); print('failure', file=sys.stderr); sys.exit(7)",
+            ]
+        )
+        try:
+            deadline = time.monotonic() + 5
+            while not operation.complete and time.monotonic() < deadline:
+                operation.poll()
+                time.sleep(0.02)
+            self.assertTrue(operation.complete)
+            self.assertEqual(operation.returncode, 7)
+            self.assertIn("checking", operation.output.snapshot())
+            self.assertIn("failure", operation.output.snapshot())
+        finally:
+            operation.close()
+
+    def test_cancel_signals_only_the_owned_process(self):
+        operation = TerminalOperation([sys.executable, "-u", "-c", "import time; time.sleep(60)"])
+        try:
+            operation.cancel()
+            deadline = time.monotonic() + 5
+            while not operation.complete and time.monotonic() < deadline:
+                operation.poll()
+                time.sleep(0.02)
+            self.assertTrue(operation.complete)
+            self.assertNotEqual(operation.returncode, 0)
+            self.assertIsNotNone(operation.cancelled_at)
+        finally:
+            operation.close()
 
 
 if __name__ == "__main__":
