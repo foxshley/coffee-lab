@@ -57,7 +57,7 @@ defmodule CoffeeLabWeb.RecipesLive do
            revision_form: revision_form(selected, compared),
            revision_notice: revision_notice(params, selected, comparison),
            changed_fields: changed_fields(selected, compared),
-           brew_logs: logs_by_revision(slug)
+           brew_pages: brew_pages(slug, revisions, params)
          )}
 
       _ ->
@@ -130,11 +130,43 @@ defmodule CoffeeLabWeb.RecipesLive do
         do: label
   end
 
-  defp logs_by_revision(slug) do
-    case Brews.list_brews(slug) do
-      {:ok, logs} -> Enum.group_by(logs, & &1.revision_number)
-      _ -> %{}
+  defp brew_pages(slug, revisions, params) do
+    Map.new(revisions, fn recipe ->
+      revision = recipe["revision"]
+      page = parse_page(params["logs_#{revision}"])
+
+      result =
+        case Brews.list_brews_page(slug, revision, page) do
+          {:ok, entries} -> entries
+          _ -> %{logs: [], page: page, older?: false}
+        end
+
+      {revision, result}
+    end)
+  end
+
+  defp parse_page(value) when is_binary(value) and byte_size(value) in 1..6 do
+    case Integer.parse(value) do
+      {page, ""} when page > 0 -> if page <= Brews.max_brew_page(), do: page, else: 1
+      _ -> 1
     end
+  end
+
+  defp parse_page(_), do: 1
+
+  defp brew_page_path([selected | comparison], pages, revision, page) do
+    query = %{"revision" => selected["revision"]}
+
+    query =
+      if comparison == [], do: query, else: Map.put(query, "compare", hd(comparison)["revision"])
+
+    query =
+      Enum.reduce(pages, query, fn {number, entry}, acc ->
+        current = if number == revision, do: page, else: entry.page
+        if current > 1, do: Map.put(acc, "logs_#{number}", current), else: acc
+      end)
+
+    ~p"/recipes/#{selected["recipe_slug"]}?#{query}"
   end
 
   defp observation_time(brew), do: brew.started_at || brew.inserted_at

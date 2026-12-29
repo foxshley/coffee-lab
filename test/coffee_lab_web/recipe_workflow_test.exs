@@ -112,4 +112,50 @@ defmodule CoffeeLabWeb.RecipeWorkflowTest do
     assert has_element?(view, ~s([data-timer-step="2"]), "90 g total")
     assert has_element?(view, ~s(#timer-log a[href="/recipes/weekday-pour?revision=1"]))
   end
+
+  test "brew observation pages are bounded and preserve independent comparison pages", %{
+    conn: conn
+  } do
+    [first, second] =
+      for revision <- [1, 2] do
+        for index <- 1..21 do
+          assert {:ok, brew} =
+                   Brews.log_brew("weekday-pour", revision, %{"tasting_notes" => "Cup #{index}"})
+
+          brew
+        end
+      end
+
+    [oldest_first | _] = first
+    [oldest_second | _] = second
+    latest_first = List.last(first)
+    latest_second = List.last(second)
+
+    assert {:ok, view, _html} = live(conn, ~p"/recipes/weekday-pour?revision=1&compare=2")
+    assert has_element?(view, "#brew-logs-1 #brew-log-#{latest_first.id}")
+    assert has_element?(view, "#brew-logs-2 #brew-log-#{latest_second.id}")
+    refute has_element?(view, "#brew-log-#{oldest_first.id}")
+    refute has_element?(view, "#brew-log-#{oldest_second.id}")
+
+    view |> element("#older-brews-1") |> render_click()
+    assert_patch(view, ~p"/recipes/weekday-pour?#{%{revision: 1, compare: 2, logs_1: 2}}")
+    assert has_element?(view, "#brew-logs-1 #brew-log-#{oldest_first.id}")
+    assert has_element?(view, "#brew-logs-2 #brew-log-#{latest_second.id}")
+    refute has_element?(view, "#brew-log-#{latest_first.id}")
+    refute has_element?(view, "#older-brews-1")
+
+    view |> element("#older-brews-2") |> render_click()
+
+    assert_patch(
+      view,
+      ~p"/recipes/weekday-pour?#{%{revision: 1, compare: 2, logs_1: 2, logs_2: 2}}"
+    )
+
+    assert has_element?(view, "#brew-logs-1 #brew-log-#{oldest_first.id}")
+    assert has_element?(view, "#brew-logs-2 #brew-log-#{oldest_second.id}")
+
+    render_patch(view, ~p"/recipes/weekday-pour?revision=1&compare=2&logs_1=bad&logs_2=999999999")
+    assert has_element?(view, "#brew-logs-1 #brew-log-#{latest_first.id}")
+    assert has_element?(view, "#brew-logs-2 #brew-log-#{latest_second.id}")
+  end
 end

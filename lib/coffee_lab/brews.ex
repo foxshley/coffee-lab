@@ -103,6 +103,42 @@ defmodule CoffeeLab.Brews do
 
   def list_brews(_), do: {:error, :not_found}
 
+  @page_size 20
+  @max_page 100_000
+
+  @doc "Return one bounded page of observations for an exact revision, newest first."
+  def list_brews_page(slug, revision, page)
+      when is_binary(slug) and is_integer(revision) and revision in 1..2_147_483_647 and
+             is_integer(page) and page in 1..@max_page do
+    with {:ok, _} <- Recipes.get_recipe(slug, revision) do
+      rows =
+        if Recipes.persistence_available?() do
+          Repo.all(
+            from b in Brew,
+              join: r in Recipe,
+              on: b.recipe_id == r.id,
+              where: r.slug == ^slug and b.revision_number == ^revision,
+              order_by: [desc: b.inserted_at, desc: b.id],
+              offset: ^((page - 1) * @page_size),
+              limit: ^(@page_size + 1)
+          )
+        else
+          []
+        end
+
+      {:ok,
+       %{
+         logs: Enum.take(rows, @page_size),
+         page: page,
+         older?: length(rows) > @page_size and page < @max_page
+       }}
+    end
+  end
+
+  def list_brews_page(_, _, _), do: {:error, :invalid_request}
+
+  def max_brew_page, do: @max_page
+
   @doc "Percent extracted = measured beverage grams × measured TDS percent / actual measured dose grams."
   def extraction_yield(%Brew{
         beverage_g: %Decimal{} = beverage,

@@ -182,11 +182,13 @@
         >
           <p class="brew-eyebrow">Revision {recipe["revision"]}</p>
           <h2>Actual brews</h2>
-          <p :if={Map.get(@brew_logs, recipe["revision"], []) == []}>
-            No logged brews for this revision.
+          <p :if={@brew_pages[recipe["revision"]].logs == []}>
+            {if @brew_pages[recipe["revision"]].page == 1,
+              do: "No logged brews for this revision.",
+              else: "No brews on this page."}
           </p>
           <article
-            :for={brew <- Map.get(@brew_logs, recipe["revision"], [])}
+            :for={brew <- @brew_pages[recipe["revision"]].logs}
             id={"brew-log-#{brew.id}"}
             class="border-t border-white/10 py-2"
           >
@@ -212,6 +214,46 @@
             <p :if={brew.rating}>Rating: {brew.rating}/5</p>
             <p :if={brew.tasting_notes} class="whitespace-pre-wrap">{brew.tasting_notes}</p>
           </article>
+          <nav
+            :if={
+              @brew_pages[recipe["revision"]].page > 1 or @brew_pages[recipe["revision"]].older?
+            }
+            aria-label={"Brew history for revision #{recipe["revision"]}"}
+            class="library-actions"
+          >
+            <.link
+              :if={@brew_pages[recipe["revision"]].page > 1}
+              patch={
+                brew_page_path(
+                  @revisions,
+                  @brew_pages,
+                  recipe["revision"],
+                  @brew_pages[recipe["revision"]].page - 1
+                )
+              }
+              class="library-button"
+              id={"newer-brews-#{recipe["revision"]}"}
+            >Newer</.link>
+            <.link
+              :if={@brew_pages[recipe["revision"]].page > 2}
+              patch={brew_page_path(@revisions, @brew_pages, recipe["revision"], 1)}
+              class="library-button"
+            >Newest</.link>
+            <span class="self-center">Page {@brew_pages[recipe["revision"]].page}</span>
+            <.link
+              :if={@brew_pages[recipe["revision"]].older?}
+              patch={
+                brew_page_path(
+                  @revisions,
+                  @brew_pages,
+                  recipe["revision"],
+                  @brew_pages[recipe["revision"]].page + 1
+                )
+              }
+              class="library-button"
+              id={"older-brews-#{recipe["revision"]}"}
+            >Older</.link>
+          </nav>
         </section>
       </div>
     <% end %>
