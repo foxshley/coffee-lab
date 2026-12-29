@@ -15,6 +15,8 @@ const origin = process.argv[2] ?? 'http://127.0.0.1:4000';
 const chromePath =
   process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const screenshots = process.env.BREW_SCREENSHOT_DIR;
+const devToolsTimeout = Number(process.env.BREW_CDP_TIMEOUT_MS ?? 6000);
+const waitTimeout = Number(process.env.BREW_WAIT_TIMEOUT_MS ?? 12_000);
 const endpoint = new URL('/brew', origin);
 assert.ok(
   ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname),
@@ -22,7 +24,7 @@ assert.ok(
 );
 assert.ok(typeof WebSocket === 'function', 'Node.js with WebSocket support is required');
 
-async function until(predicate, label, timeout = 12_000) {
+async function until(predicate, label, timeout = waitTimeout) {
   const started = performance.now();
   while (performance.now() - started < timeout) {
     if (await predicate()) return;
@@ -107,10 +109,13 @@ try {
   const call = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const id = ++callId;
-      const timeout = setTimeout(() => {
-        pending.delete(id);
-        reject(new Error(`DevTools hung on ${method}`));
-      }, 6000);
+      const timeout = setTimeout(
+        () => {
+          pending.delete(id);
+          reject(new Error(`DevTools hung on ${method}`));
+        },
+        method === 'Page.captureScreenshot' ? 45_000 : devToolsTimeout
+      );
       pending.set(id, { resolve, reject, timeout });
       socket.send(JSON.stringify({ id, method, params }));
     });
@@ -280,6 +285,10 @@ try {
         evaluate(`document.querySelector('#brew-save-status').textContent.includes('revision 1')`),
       'new recipe saved'
     );
+    assert.equal(
+      await evaluate(`document.querySelector('#brew-save-status a').getAttribute('href')`),
+      `/recipes/${slug}?revision=1`
+    );
     await fill('#brew_title', 'Edited browser test');
     await fill('[data-model-param="assumed_pour_rate_g_s"]', '9.1');
     await fill('[data-model-param="drain_conductance_g_s_per_cm"]', '');
@@ -289,9 +298,16 @@ try {
         evaluate(`document.querySelector('#brew-save-status').textContent.includes('revision 2')`),
       'next revision saved'
     );
+    assert.equal(
+      await evaluate(`document.querySelector('#brew-save-status a').getAttribute('href')`),
+      `/recipes/${slug}?revision=2`
+    );
     await call('Page.navigate', { url: new URL(`/recipes/${slug}`, origin).href });
     await until(
-      () => evaluate(`!!document.querySelector('.phx-connected #revision-picker')`),
+      () =>
+        evaluate(
+          `!!document.querySelector('#revision-picker') && !!document.querySelector('.phx-connected')`
+        ),
       'revision picker connected'
     );
     await choose('#revision-picker [name="revision"]', '1');
@@ -609,6 +625,42 @@ try {
     await evaluate(`document.querySelector('#brew-assumptions').textContent`),
     /2 pours use an assumed 3 g\/s/
   );
+
+  // Measured comparisons never substitute planned values or mutate the draft.
+  await evaluate(`document.querySelector('#brew-measured').open=true`);
+  const measured = (name) => `[data-measured="${name}"]`;
+  const compare = () => click('#brew-measured-form button[type="submit"]');
+  const comparisonStatus = () =>
+    evaluate(`document.querySelector('#brew-measured-status').textContent`);
+  const comparisonResult = () =>
+    evaluate(`document.querySelector('#brew-measured-result').textContent`);
+  const measurementsBlank = () =>
+    evaluate(
+      `Array.from(document.querySelectorAll('#brew-measured-form input')).every(input => input.value === '')`
+    );
+  assert.ok(await measurementsBlank());
+  await compare();
+  assert.match(await comparisonStatus(), /Actual coffee dose/);
+  await fill(measured('dose'), '7');
+  await compare();
+  assert.match(await comparisonStatus(), /Pour 1 start/);
+  await fill(measured('start'), '0');
+  await fill(measured('duration'), '20');
+  await fill(measured('mass'), '80');
+  await fill(measured('beverage'), '0');
+  await fill(measured('beverage-at'), '30');
+  await compare();
+  assert.match(await comparisonResult(), /Measured water: 80 g \(planned: 90 g\)/);
+  assert.match(await comparisonResult(), /modeled − observed \+[\d.,]+ g/);
+  assert.match(await comparisonStatus(), /No recipe or model settings were changed/);
+  assert.equal(await evaluate(`document.querySelector('#brew_water_g').value`), '90');
+  assert.equal(await evaluate(`document.querySelector('#brew_coffee_g').value`), '6');
+  await fill(measured('beverage'), '1');
+  assert.equal(await comparisonResult(), '');
+  assert.match(await comparisonStatus(), /Compare again/);
+  await click('#brew-measured-clear');
+  assert.ok(await measurementsBlank());
+  await evaluate(`document.querySelector('#brew-measured').open=false`);
 
   await click('[data-brew-camera="overhead"]');
   assert.equal(
