@@ -1,56 +1,30 @@
 # Coffee Lab
 
-Coffee Lab is a personal notebook for coffee experiments. I wanted a place
-to save recipes that turn out well and keep enough detail to make them again.
+A personal coffee recipe manager built with Phoenix, LiveView, PostgreSQL
+and Three.js.
 
-Recipes include the beans, equipment, grind setting, water temperature and
-pour schedule. You can replay a brew in 3D, change the recipe and keep tasting
-notes from the next attempt. An AI assistant can also read and save recipes directly through MCP
-(Model Context Protocol) once the connection is set up.
+- Recipe library with revision history and equipment presets
+- Interactive pour-over simulation and configurable hardware
+- Brew timer, tasting notes and measured extraction yield
+- MCP tools for reading and saving recipes
 
-## What you can do
+## Deployment
 
-- Keep a recipe library with revision history.
-- Try different pour schedules and equipment in the 3D brew studio.
-- Time a real brew and record its taste, beverage weight and measured total dissolved solids (TDS).
-- Save beans, grinders, drippers and filters as reusable presets.
-
-The simulation models how water fills and drains through the dripper. It is
-an approximation, not a prediction of taste or TDS. Extraction yield is
-calculated from measurements taken during a real brew.
-
-Coffee Lab is built with Phoenix, LiveView, PostgreSQL and Three.js.
-
-## Run Coffee Lab
-
-From the repository root, run:
+Run the interactive setup wizard from the repository root:
 
 ```sh
 python3 setup.py
 ```
 
-Choose where you want to install Coffee Lab in the terminal menu:
-
-- **Raspberry Pi:** Run the app directly on the Pi and monitor its power and storage health.
-- **Local Docker:** Run the app and its database on your own computer.
-- **Remote Linux:** Install the Docker version on an existing server via SSH.
-
-For Local Docker, choose **Install and start**, then open
-[http://127.0.0.1:4104/brew](http://127.0.0.1:4104/brew).
-The installer creates its own database and preserves recipes when you stop
-or restart the app.
-
-The Docker targets require Python 3.11+ and Docker Engine 28+ with Compose.
-The ARM64 container has been tested. Native x86_64 testing and MCP tunnel
-setup for Docker are still pending. The [deployment guide](deploy/README.md)
-explains each target, its requirements and how to manage an installation.
-
-Coffee Lab is intended for private use. Keep the recipe app on a trusted
-computer or use an authenticated connection to a remote host.
+Choose Raspberry Pi, local Docker, or a remote Linux host over SSH.
+The [deployment guide](deploy/README.md) covers the target requirements,
+private web access, preflight checks and non-interactive commands.
 
 ## Development
 
-Install Elixir/OTP, Hex and Node.js, then fetch the project dependencies:
+See [Contributing](CONTRIBUTING.md) for the coding conventions, architecture and tests.
+
+Requires Elixir/OTP, Hex and Node.js.
 
 ```sh
 mix deps.get
@@ -58,32 +32,23 @@ npm --prefix assets ci
 mix assets.setup
 ```
 
-### Try the studio without a database
+**Preview with sample data** (no database):
 
 ```sh
 ./scripts/start_preview.sh loopback
 ```
 
-Open [http://127.0.0.1:4100/brew](http://127.0.0.1:4100/brew).
-This version comes with a reference recipe. You can explore the 3D scene
-and adjust the brew parameters, but changes are not saved.
+Open http://127.0.0.1:4100/brew for the studio, or http://127.0.0.1:4100/recipes for the library. This mode loads the reference recipe. You can edit parameters and replay pours, but cannot save.
 
-To try it on a phone connected to the same trusted Wi-Fi network, replace
-the address below with your computer's private IP address:
+**Temporary phone preview on a trusted LAN** (read-only):
 
 ```sh
-./scripts/start_preview.sh lan 192.168.1.10
+./scripts/start_preview.sh lan <your-private-ipv4>
 ```
 
-On your phone, open `http://192.168.1.10:4100/brew`, using the same
-address you entered above. The LAN preview is read-only
-and does not expose MCP. Stop the preview with Ctrl+C. Do not forward this
-port to the internet.
+Open `http://<your-private-ipv4>:4100/brew` from the same LAN. The server listens on that IP only. Database writes, MCP, the development dashboard, code reloading and debug errors are disabled. The launcher recompiles when switching modes because Phoenix configures some routes at compile time. Stop with Ctrl+C. Do not forward the port to the internet. Stop any previous preview before reusing its port.
 
-### Develop with a database
-
-With Docker running, start PostgreSQL and the Phoenix server. The following
-commands use Bash or Zsh.
+**Development with PostgreSQL** (requires a running Docker engine):
 
 ```sh
 python3 scripts/init_local_credentials.py
@@ -95,46 +60,62 @@ mix ecto.setup
 PORT=4100 mix phx.server
 ```
 
-This creates the development database and loads the reference recipe.
-Open [http://127.0.0.1:4100/recipes](http://127.0.0.1:4100/recipes) to
-browse and save recipes. PostgreSQL uses a separate Docker volume, so
-`docker compose stop db` stops it without deleting your data.
+The Compose service binds PostgreSQL to 127.0.0.1:55432 and keeps this project's data in its own named volume. The password is generated in the ignored `.env.db-password` file. Stop the service with `docker compose stop db`. This preserves the volume.
 
-If you already have a development database, back it up and use
-`mix ecto.migrate` instead of setting it up again.
+## Brew studio
+
+- Choose one of the built-in dripper families (UD71, Hario V60, Origami ReWork, Timemore Crystal Eye or CAFEC Deep 27) and switch between glass carafe, glass beaker and ceramic server. Models and capacities are approximate. They are not manufacturer specifications. Custom hardware names remain valid recipe facts with generic modeling assumptions.
+- Select a reusable pour template or open a saved recipe as an editable draft. Changes are not stored until an explicit save. Each revision stores its own equipment settings, including the optional server. Editing a preset does not change earlier revisions.
+- Water-model settings control effective area, retention, assumed pouring rate, particle diameter, bed/filter/dripper resistance, and explicitly assumed agitation sensitivity. Water temperature affects modeled viscosity. A grinder dial alone is not a particle-size measurement. Serving vessel choice does not change modeled drainage. See [physics](docs/physics.md).
+- The interface follows the [visual direction](docs/visual-direction.md): a dark background, Geist Sans font (SIL OFL), compact control bar and physically based materials.
+
+For an existing development database, back it up and run `mix ecto.migrate` before restarting. Sample-data mode needs no migrations. Use `mix assets.deploy` to build production assets.
+
+## Project structure
+
+- `lib/coffee_lab/recipes*`: recipe storage and validation. Every save adds a revision. Stale writes fail. The database stores the request ID and result in the same transaction, so identical retries return the original revision.
+- `priv/recipes/ud71_v1.json`: reference recipe with the known amounts and timing. It seeds the developer database and is returned directly by the read-only `GET /api/recipes/baseline`. The 120–150 s range is a **target**, not an observation. Bean, filter, pour duration and rate are unknown.
+- `lib/coffee_lab_web/live/brew_live.*` and `assets/js/brew/`: LiveView controls and the browser simulation. [Physics assumptions](docs/physics.md) stay separate from saved recipe data.
+- `lib/coffee_lab/mcp/`: optional loopback-only adapter, disabled by default. See [local MCP](docs/mcp-local.md) and [MCP authorization](docs/mcp-auth.md). Development bearer tokens are not allowed in production.
 
 ## Tests
 
-Run the style checks and tests without a database:
+For source style, use uv, Prettier 3.10.2 and shfmt 3.14.1. Run:
 
 ```sh
 scripts/check.sh --style
-scripts/check.sh --fixtures
 ```
 
-The style check requires uv, Prettier 3.10.2 and shfmt 3.14.1.
-For the full test suite, use a disposable PostgreSQL server and set
-`COFFEE_LAB_TEST_DB_PASSWORD` to its password. Replace the port with the
-port of that test server:
-
 ```sh
+scripts/check.sh --fixtures
+# Full tests: supply a disposable PostgreSQL instance and set COFFEE_LAB_TEST_DB_PASSWORD.
 COFFEE_LAB_TEST_DB_PORT=YOUR_ISOLATED_PORT scripts/check.sh --full
 ```
 
-See the [contribution guide](CONTRIBUTING.md) for coding conventions and
-how to review a change. The [local MCP guide](docs/mcp-local.md) covers
-testing the MCP connection.
+Run `COFFEE_LAB_NO_DB=1 mix test` to check validation and read-only endpoints without a database. This excludes tests tagged `database`. Use the persisted setup to verify schema migration, atomic writes and revision history.
 
-## Further reading
+To test local MCP (the script starts and stops its own listener and generates a temporary token):
 
-- [Recipe format](docs/recipe-contract.md)
-- [Brewing physics](docs/physics.md)
+```sh
+python3 scripts/mcp_smoke.py
+# Only with a disposable, seeded developer database:
+python3 scripts/mcp_smoke.py --persisted
+```
+
+The persisted test writes dummy records. Use a disposable database, never real recipe data. See [local MCP](docs/mcp-local.md).
+
+## Documentation
+
+- [Recipe schema](docs/recipe-contract.md)
+- [Water model](docs/physics.md)
 - [Visual design](docs/visual-direction.md)
 - [MCP authorization](docs/mcp-auth.md)
 - [Brew log recovery](docs/brew-log-recovery.md)
-- [Backup and recovery](docs/backup-and-recovery.md)
-- [Local production builds](docs/local-release.md)
-- [ARM64 release builds](deploy/build/README.md)
-- [Raspberry Pi installation](deploy/pi/README.md)
-- [Deployment and maintenance](docs/deployment-runbook.md)
-- [Private web access](docs/web-access.md)
+- [Local backup and restore](docs/backup-and-recovery.md)
+- [Test a local production build](docs/local-release.md)
+- [Build for ARM64](deploy/build/README.md)
+- [Install on a Raspberry Pi](deploy/pi/README.md)
+- [Deployment, upgrades and recovery](docs/deployment-runbook.md)
+- [Private web access and demo isolation](docs/web-access.md)
+
+Never use Tailscale Funnel to publish the private recipe app.
