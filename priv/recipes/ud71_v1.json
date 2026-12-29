@@ -1,0 +1,20 @@
+{
+  "recipe_slug": "sweet-and-silky-ud71",
+  "title": "Sweet & Silky",
+  "revision": 1,
+  "coffee_g": 6,
+  "water_g": 90,
+  "temp_c": 87,
+  "equipment": {
+    "grinder": { "model": "Timemore S5 Pro", "setting": 6.0, "unit": "S5 Pro dial" },
+    "dripper": { "model": "UD71" },
+    "filter": null
+  },
+  "bean": null,
+  "target_drawdown_s": { "min": 120, "max": 150 },
+  "pours": [
+    { "start_s": 0, "grams": 18, "duration_s": null, "rate_g_s": null, "agitation": "minimal" },
+    { "start_s": 30, "grams": 36, "duration_s": null, "rate_g_s": null, "agitation": "minimal" },
+    { "start_s": 60, "grams": 36, "duration_s": null, "rate_g_s": null, "agitation": "minimal" }
+  ]
+}

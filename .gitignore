@@ -1,0 +1,63 @@
+# The directory Mix will write compiled artifacts to.
+/_build/
+
+# If you run "mix test --cover", coverage assets end up here.
+/cover/
+
+# The directory Mix downloads your dependencies sources to.
+/deps/
+
+# Where 3rd-party dependencies like ExDoc output generated docs.
+/doc/
+
+# Ignore .fetch files in case you like to edit your project deps locally.
+/.fetch
+
+# If the VM crashes, it generates a dump, let's ignore it too.
+erl_crash.dump
+
+# Also ignore archive artifacts (built via "mix archive.build").
+*.ez
+
+# Temporary files, for example, from tests.
+/tmp/
+
+# Ignore package tarball (built via "mix hex.build").
+coffee_lab-*.tar
+
+# Ignore assets that are produced by build tools.
+/priv/static/assets/
+
+# Ignore digested assets cache.
+/priv/static/cache_manifest.json
+
+# In case you use Node.js/npm, you want to ignore these.
+npm-debug.log
+/assets/node_modules/
+
+
+# Local recovery archives, Python bytecode and environment secrets.
+*.dump
+__pycache__/
+.env
+.env.*
+!.env.example
+
+# Phoenix phx.digest output alongside source static assets.
+/priv/static/**/*-????????????????????????????????.*
+/priv/static/**/*.gz
+
+# Deployment credentials and local release/backup artifacts.
+*.env
+*.key
+*.pem
+COOKIE
+*.dump.sha256
+coffee-lab-linux-arm64.tar.gz*
+coffee_lab-*.tar.gz
+tunnel-client-v*.zip
+/deploy/out/
+/deploy/pi/config/tunnel.yaml
+
+# Local milestone reports, historical test evidence and screenshots.
+/docs/_archive/

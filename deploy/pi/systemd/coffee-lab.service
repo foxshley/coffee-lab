@@ -1,0 +1,33 @@
+[Unit]
+Description=Coffee Lab Phoenix and MCP backend
+Wants=network-online.target coffee-lab-tunnel.service
+After=network-online.target postgresql.service coffee-lab-watchdog.timer
+Requires=postgresql.service
+BindsTo=coffee-lab-watchdog.timer
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=coffee-lab
+Group=coffee-lab
+WorkingDirectory=/opt/coffee-lab/current
+EnvironmentFile=/etc/coffee-lab/app.env
+Environment=HOME=/var/lib/coffee-lab
+Environment=RELEASE_TMP=/var/lib/coffee-lab
+Environment=RELEASE_DISTRIBUTION=none
+StateDirectory=coffee-lab
+StateDirectoryMode=0700
+UMask=0077
+ExecCondition=+/usr/bin/python3 /opt/coffee-lab/ops/watchdog.py --gate
+ExecStart=/opt/coffee-lab/current/bin/coffee_lab start
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

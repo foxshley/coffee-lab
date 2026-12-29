@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Coffee Lab logical backup
+ConditionPathExists=!/var/lib/coffee-lab-safety/tripped
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

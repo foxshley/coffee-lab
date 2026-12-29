@@ -1,0 +1,241 @@
+defmodule CoffeeLabWeb.OwnerAccess do
+  @moduledoc """
+  Explicit web trust boundary for production. A supervised loopback-only Bandit
+  listener calls this Plug before Phoenix dispatches HTTP or socket requests.
+  Only Tailscale Serve is allowed to assert the owner identity in proxy mode.
+  """
+  import Plug.Conn
+  import Phoenix.LiveView, only: [attach_hook: 4, redirect: 2]
+  alias CoffeeLabWeb.Endpoint
+
+  @behaviour Plug
+  @marker "coffee_lab_owner"
+  @demo_marker "coffee_lab_demo"
+  @salt "coffee-lab:web-owner:v1"
+  @demo_salt "coffee-lab:web-demo:v1"
+  @max_age 8 * 60 * 60
+
+  def mode, do: Application.get_env(:coffee_lab, :web_access, :development)
+
+  def children do
+    case mode() do
+      :development ->
+        []
+
+      access when access == :local or elem(access, 0) in [:owner_proxy, :demo] ->
+        if Application.fetch_env!(:coffee_lab, Endpoint)[:server] do
+          raise "Production must use the web front-door listener, not a direct Phoenix server"
+        end
+
+        if Application.get_env(:coffee_lab, :web_listener_enabled, false) do
+          port = Application.fetch_env!(:coffee_lab, :web_listener_port)
+
+          [
+            Supervisor.child_spec(
+              {Bandit, plug: {__MODULE__, :front_door}, ip: {127, 0, 0, 1}, port: port},
+              id: CoffeeLabWeb.OwnerAccess.Listener
+            )
+          ]
+        else
+          []
+        end
+    end
+  end
+
+  @impl Plug
+  def init(action), do: action
+
+  @impl Plug
+  def call(conn, :front_door) do
+    case authorize_request(conn, mode()) do
+      %Plug.Conn{halted: true} = rejected -> rejected
+      authorized -> Endpoint.call(authorized, Endpoint.init([]))
+    end
+  end
+
+  def call(conn, :require_front_door) do
+    if mode() == :development or conn.private[:coffee_lab_web_verified] == verified_scope(mode()),
+      do: conn,
+      else: forbidden(conn)
+  end
+
+  def call(conn, :put_owner_session) do
+    case mode() do
+      access when elem(access, 0) in [:owner_proxy, :demo] ->
+        if conn.private[:coffee_lab_web_verified] == verified_scope(access) do
+          marker = marker_key(access)
+
+          if valid_marker?(get_session(conn, marker), access) do
+            conn
+          else
+            put_session(conn, marker, issue_marker(access))
+          end
+        else
+          forbidden(conn)
+        end
+
+      _ ->
+        conn
+    end
+  end
+
+  @doc false
+  def authorize_request(conn, {:owner_proxy, origin, host, login} = access) do
+    if not CoffeeLab.Recipes.public_demo?() and
+         loopback?(conn) and conn.scheme == :http and conn.host == host and
+         get_req_header(conn, "tailscale-user-login") == [login] and
+         get_req_header(conn, "x-forwarded-proto") == ["https"] and
+         allowed_origin?(conn, origin) do
+      # This satisfies Plug's secure-cookie behavior and Phoenix's canonical
+      # URL/CSRF checks without trusting arbitrary forwarded protocol headers.
+      conn
+      |> Map.merge(%{scheme: :https, port: 443})
+      |> put_private(:coffee_lab_web_verified, verified_scope(access))
+      |> put_resp_header("strict-transport-security", "max-age=31536000")
+      |> put_resp_header("cache-control", "private, no-store")
+    else
+      forbidden(conn)
+    end
+  end
+
+  def authorize_request(conn, {:demo, origin, host, port} = access) do
+    # Funnel is public and supplies no user identity. Never accept Serve's
+    # identity here or route a proxy request to the private owner context.
+    if CoffeeLab.Recipes.public_demo?() and not CoffeeLab.Recipes.persistence_available?() and
+         loopback?(conn) and conn.scheme == :http and conn.host == host and
+         canonical_port?(conn, port) and
+         no_identity_headers?(conn) and
+         get_req_header(conn, "x-forwarded-proto") == ["https"] and
+         allowed_origin?(conn, origin) do
+      conn
+      |> Map.merge(%{scheme: :https, port: port})
+      |> put_private(:coffee_lab_web_verified, verified_scope(access))
+      |> put_resp_header("strict-transport-security", "max-age=31536000")
+      |> put_resp_header("cache-control", "no-store")
+    else
+      forbidden(conn)
+    end
+  end
+
+  def authorize_request(conn, :local) do
+    if not CoffeeLab.Recipes.public_demo?() and
+         loopback?(conn) and conn.scheme == :http and conn.host in ["127.0.0.1", "localhost"] and
+         no_proxy_headers?(conn) and
+         allowed_origin?(conn, "http://#{conn.host}:#{conn.port}") do
+      put_private(conn, :coffee_lab_web_verified, :local)
+    else
+      forbidden(conn)
+    end
+  end
+
+  def authorize_request(conn, _), do: forbidden(conn)
+
+  defp canonical_port?(conn, 443), do: conn.port in [80, 443]
+  defp canonical_port?(conn, port), do: conn.port == port
+
+  defp no_identity_headers?(conn) do
+    Enum.all?(conn.req_headers, fn {name, _} ->
+      not String.starts_with?(name, "tailscale-user-")
+    end)
+  end
+
+  defp loopback?(conn), do: conn.remote_ip == {127, 0, 0, 1}
+
+  defp no_proxy_headers?(conn) do
+    Enum.all?(conn.req_headers, fn {name, _value} ->
+      not (name == "forwarded" or String.starts_with?(name, ["x-forwarded-", "tailscale-user-"]))
+    end)
+  end
+
+  defp allowed_origin?(conn, origin) do
+    case get_req_header(conn, "origin") do
+      [^origin] ->
+        true
+
+      [] ->
+        # Ordinary same-origin GET requests need not send Origin. Browsers
+        # always send Origin on WebSocket upgrades; require it there.
+        conn.method in ["GET", "HEAD"] and get_req_header(conn, "upgrade") == []
+
+      _ ->
+        false
+    end
+  end
+
+  defp forbidden(conn) do
+    conn
+    |> put_resp_header("cache-control", "no-store")
+    |> send_resp(403, "Forbidden")
+    |> halt()
+  end
+
+  # Tokens contain no identifying login or address, only a digest binding the
+  # marker to the configured owner/origin, with a dedicated Phoenix.Token salt.
+  defp scope({:owner_proxy, origin, _host, login}),
+    do: :crypto.hash(:sha256, :erlang.term_to_binary({origin, login}))
+
+  defp scope({:demo, origin, _host, _port}),
+    do: :crypto.hash(:sha256, :erlang.term_to_binary({:demo, origin}))
+
+  defp marker_key({:demo, _, _, _}), do: @demo_marker
+  defp marker_key({:owner_proxy, _, _, _}), do: @marker
+  defp marker_salt({:demo, _, _, _}), do: @demo_salt
+  defp marker_salt({:owner_proxy, _, _, _}), do: @salt
+
+  defp verified_scope(:local), do: :local
+  defp verified_scope(:development), do: :development
+  defp verified_scope(access), do: scope(access)
+
+  @doc false
+  def issue_marker(access), do: Phoenix.Token.sign(Endpoint, marker_salt(access), scope(access))
+
+  @doc false
+  def valid_marker?(token, access) when is_binary(token) do
+    expected = scope(access)
+
+    case Phoenix.Token.verify(Endpoint, marker_salt(access), token, max_age: @max_age) do
+      {:ok, ^expected} -> true
+      _ -> false
+    end
+  end
+
+  def valid_marker?(_, _), do: false
+
+  def on_mount(:ensure_owner, _params, session, socket) do
+    case mode() do
+      access when elem(access, 0) in [:owner_proxy, :demo] ->
+        token = session[marker_key(access)]
+
+        if valid_marker?(token, access) do
+          {:cont,
+           socket
+           |> attach_hook(:owner_event, :handle_event, fn _, _, socket ->
+             continuing_owner(socket, token)
+           end)
+           |> attach_hook(:owner_navigation, :handle_params, fn _, _, socket ->
+             continuing_owner(socket, token)
+           end)}
+        else
+          {:halt, redirect(socket, to: "/")}
+        end
+
+      _ ->
+        {:cont, socket}
+    end
+  end
+
+  # Revalidate even within a connected LiveView when navigating or mutating.
+  # A full browser reload obtains a new marker through the authenticated front
+  # door. A changed configuration or expired token can never authorize events.
+  defp continuing_owner(socket, token) do
+    case mode() do
+      access when elem(access, 0) in [:owner_proxy, :demo] ->
+        if valid_marker?(token, access),
+          do: {:cont, socket},
+          else: {:halt, redirect(socket, to: "/")}
+
+      _ ->
+        {:halt, redirect(socket, to: "/")}
+    end
+  end
+end

@@ -1,0 +1,142 @@
+<Layouts.app flash={@flash} immersive>
+  <main id="brew-library" class="brew-library">
+    <nav class="library-nav" aria-label="Coffee Lab">
+      <.link navigate={~p"/recipes"} class="brew-brand"><i></i> COFFEE LAB / RECIPES</.link>
+      <.link navigate={~p"/brew"} class="library-button">Open studio ↗</.link>
+      <.link navigate={~p"/catalog"} class="library-button">Catalog</.link>
+    </nav>
+    <p :if={@read_only} class="library-notice">
+      Reference mode · database is not running, saving is unavailable.
+    </p>
+
+    <%= if @live_action == :index do %>
+      <header class="library-heading">
+        <p class="brew-eyebrow">YOUR BREW NOTEBOOK</p><h1>Recipe library.</h1><p>
+          Find a recipe, review its history or open it in the studio.
+        </p>
+      </header>
+      <.form
+        for={@query}
+        id="recipe-search"
+        phx-submit="search"
+        phx-change="search"
+        class="library-search"
+      >
+        <.input
+          field={@query[:q]}
+          type="search"
+          label="Search recipes"
+          phx-debounce="350"
+          maxlength="120"
+          placeholder="Title, bean, dripper or slug"
+          class="brew-input"
+        />
+        <button type="submit" class="library-button">Search</button>
+      </.form>
+      <div id="recipe-list" phx-update="stream" class="library-grid">
+        <p id="recipe-empty" class="hidden only:block">No matching recipes.</p>
+        <article :for={{dom_id, recipe} <- @streams.recipes} id={dom_id} class="library-card">
+          <p class="brew-eyebrow">{device(recipe)} · Revision {recipe["revision"]}</p>
+          <h2>{recipe["title"]}</h2>
+          <p>{recipe["bean"] || "Bean unspecified"}</p>
+          <p class="library-stats">
+            {recipe["coffee_g"]} g coffee · {recipe["water_g"]} g water · 1:{ratio(recipe)}
+          </p>
+          <div class="library-actions">
+            <.link navigate={~p"/recipes/#{recipe["recipe_slug"]}"} class="library-button">Details &amp; history</.link>
+            <.link
+              navigate={~p"/brew/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
+              class="library-button library-primary"
+            >Brew ↗</.link>
+          </div>
+          <.link
+            navigate={~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
+            class="library-button"
+          >Real brew timer</.link>
+        </article>
+      </div>
+      <p class="library-note">Showing up to 50 latest recipe matches.</p>
+    <% else %>
+      <.link navigate={~p"/recipes"} class="library-back">← All recipes</.link>
+      <header class="library-heading">
+        <p class="brew-eyebrow">{device(@latest)} · REVISION {@latest["revision"]}</p><h1>
+          {@latest["title"]}
+        </h1><p>
+          Each revision is a permanent snapshot. Select a version to replay or edit a draft.
+        </p>
+      </header>
+      <div class="library-actions">
+        <.link
+          navigate={~p"/brew/#{@latest["recipe_slug"]}/#{@latest["revision"]}"}
+          class="library-button library-primary"
+        >Open latest ↗</.link>
+      </div>
+      <div id="recipe-history" phx-update="stream" class="library-history">
+        <article :for={{dom_id, recipe} <- @streams.history} id={dom_id} class="library-card">
+          <p class="brew-eyebrow">REVISION {recipe["revision"]}</p>
+          <h2>{recipe["title"]}</h2>
+          <p class="library-stats">
+            {recipe["coffee_g"]} g coffee · {recipe["water_g"]} g water · {recipe["temp_c"]} °C
+          </p>
+          <p>Bean: {recipe["bean"] || "Unspecified"}</p>
+          <p>
+            Grinder: {get_in(recipe, ["equipment", "grinder", "model"]) || "Unspecified"} {get_in(
+              recipe,
+              ["equipment", "grinder", "setting"]
+            )} {get_in(recipe, ["equipment", "grinder", "unit"])}
+          </p>
+          <p>
+            Dripper: {device(recipe)} · Filter: {get_in(recipe, ["equipment", "filter", "model"]) ||
+              "Unspecified"}
+          </p>
+          <p :if={get_in(recipe, ["equipment", "server", "model"])}>
+            Server: {get_in(recipe, ["equipment", "server", "model"])}
+          </p>
+          <p :if={recipe["target_drawdown_s"]}>
+            Target drawdown: {recipe["target_drawdown_s"]["min"]}–{recipe["target_drawdown_s"][
+              "max"
+            ]} s
+          </p>
+          <p :if={recipe["simulation_snapshot"]}>
+            Saved replay model: {recipe["simulation_snapshot"]["version"]} · illustrative assumptions
+          </p>
+          <ol class="library-pours">
+            <li :for={pour <- recipe["pours"]}>
+              {pour["start_s"]} s · {pour["grams"]} g · {duration(
+                pour["duration_s"],
+                pour["rate_g_s"]
+              )} · {pour["agitation"] || "Unknown"} agitation
+            </li>
+          </ol>
+          <.link
+            navigate={~p"/brew/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
+            class="library-button"
+          >Open revision {recipe["revision"]} ↗</.link>
+          <.link
+            navigate={~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
+            class="library-button"
+          >Real brew timer</.link>
+        </article>
+      </div>
+      <section class="library-card timer-log">
+        <h2>Actual brew history</h2>
+        <div id="recipe-brew-logs" phx-update="stream">
+          <p id="no-brew-logs" class="hidden only:block">No logged brews yet.</p>
+          <article :for={{id, brew} <- @streams.brews} id={id}>
+            <p>
+              Revision {brew.revision_number} · {brew.inserted_at} · {brew.elapsed_seconds || "?"} s
+            </p>
+            <p>
+              Planned dose {brew.dose_g} g · Actual dose {brew.actual_dose_g || "Unmeasured"} g
+            </p><p>
+              Beverage {brew.beverage_g || "Unmeasured"} g · TDS {brew.tds_percent || "Unmeasured"} % · Yield {yield(
+                brew
+              ) || "Not available"}
+            </p>
+            <p>Rating: {brew.rating || "Unrated"}</p><p>{brew.tasting_notes}</p>
+          </article>
+        </div>
+      </section>
+    <% end %>
+  </main>
+</Layouts.app>

@@ -1,0 +1,24 @@
+name: coffee-lab-local
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: coffee_lab
+      POSTGRES_PASSWORD_FILE: /run/secrets/local_db_password
+      POSTGRES_DB: postgres
+    secrets:
+      - local_db_password
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - coffee_lab_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coffee_lab -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+volumes:
+  coffee_lab_pgdata:
+secrets:
+  local_db_password:
+    file: ./.env.db-password

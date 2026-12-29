@@ -1,0 +1,121 @@
+# Production web access
+
+The production app has three web modes. Each runs one supervised Bandit
+listener on IPv4 loopback. A Plug checks requests before passing them to
+Phoenix, including WebSocket and longpoll requests. Phoenix's own HTTP
+listener is disabled.
+
+## Local release
+
+The default `COFFEE_LAB_WEB_MODE=local` accepts only direct HTTP requests from
+loopback with a loopback Host, on the configured port. It refuses proxy
+forwarding and Tailscale identity headers. Do not use it behind a reverse proxy or forward its port. The release needs its normal
+`DATABASE_URL`, `SECRET_KEY_BASE`, `PHX_SERVER=true`, and optional `PORT`
+(default 4000). `PHX_HOST` can only be localhost or 127.0.0.1.
+
+## Owner-only Tailscale Serve
+
+Before enabling this mode, authenticate Tailscale and restrict the tailnet
+policy to the owner.
+Use Serve (private tailnet HTTPS), **never Funnel or public forwarding**.
+The application expects these production settings in addition to its normal
+database and release secrets:
+
+- `PHX_SERVER=true`
+- `PORT=4000` (or another unused loopback port)
+- `COFFEE_LAB_WEB_MODE=owner_proxy`
+- `COFFEE_LAB_WEB_ORIGIN`: the exact canonical Serve URL, e.g.
+  `https://device.example-test.ts.net` (synthetic example, default HTTPS port,
+  no path, trailing slash, query, or fragment)
+- `COFFEE_LAB_WEB_OWNER_LOGIN`: the exact owner login that Tailscale Serve
+  supplies in the `Tailscale-User-Login` request header. Do not commit this value.
+
+This mode trusts the host OS and Tailscale Serve. Serve must generate the
+identity header from the authenticated user and remove any client-supplied
+copy. Do not allow untrusted local processes or users to reach the private
+listener. Do not forward the port or route other proxies to it.
+
+The app rejects missing, duplicate or incorrect identity and forwarded
+HTTPS headers. It checks the exact Host and Origin. Document and asset GETs
+may omit Origin. WebSocket upgrades must include it. The checks run before
+Phoenix treats the connection as HTTPS. Secure and HttpOnly cookies,
+Phoenix Origin checks and CSRF protection remain enabled.
+
+An eight-hour signed session marker identifies the owner and origin.
+LiveView checks it on mount, reconnect, navigation and user events.
+Refreshing the page through Serve renews it.
+
+Changes to owner or origin require restarting with the updated configuration.
+The MCP listener is a separate loopback listener with its own OAuth authorization and is not exposed by the web proxy.
+
+## Anonymous public demonstration (optional)
+
+Funnel exposes a service to the internet. Use it only for the read-only demo,
+never the private app.
+
+Run a second supervised release under a different restricted OS user, with
+its own port, secret key and runtime/temp directory. Disable Erlang
+distribution. Do not share the owner's environment file, database, secrets
+or backups.
+
+**Do not publish a demo on the same host until its network is isolated.** A
+different UNIX user and separate TCP port are not sufficient: a compromised
+anonymous demo process on the same host could connect to the owner's
+loopback port and spoof Serve identity headers. Before enabling any Funnel
+route, isolate the guest's network/socket namespace so it cannot reach or
+forge requests to that port, or run the demo on a separate dedicated host.
+The current demo uses ordinary loopback TCP, so run it on a separate host.
+Same-host deployment requires a verified network isolation mechanism.
+
+The demo uses:
+
+- `COFFEE_LAB_WEB_MODE=demo`
+- `COFFEE_LAB_WEB_ORIGIN=https://device.example-test.ts.net:8443` (synthetic
+  example). The HTTPS port must be 443, 8443, or 10000. Omit :443.
+- `PHX_SERVER=true`, a separate unused local `PORT` (for example 4001), and an
+  independent `SECRET_KEY_BASE`.
+- `RELEASE_DISTRIBUTION=none` and a separate writable `RELEASE_TMP` location.
+- Leave `DATABASE_URL`, `COFFEE_LAB_WEB_OWNER_LOGIN`, `COFFEE_LAB_LOCAL_MCP`,
+  all `COFFEE_LAB_MCP_*` variables, `DNS_CLUSTER_QUERY` and `PHX_HOST` unset.
+  The runtime rejects them in demo mode, even if the MCP flag is set to "0".
+
+The demo refuses to start with database, MCP or Erlang distribution enabled.
+Its API, library, recipe editor and timer use only the sample Public Pour-over
+recipe.
+All anonymous edits and simulation occur in the browser. No recipe, catalog
+entry or brew result can be saved. The owner-specific template title and slug
+are not compiled into public JavaScript. Do not publish the release archive itself: it also contains the reference
+recipe used by the private app. Only the separately isolated demo listener can be
+routed to Funnel. It also refuses Serve identity headers and uses a separate
+signed session marker and cookie name because cookie names are otherwise shared
+across HTTPS ports of one hostname.
+
+Before making the demo available, demonstrate that the isolated guest cannot
+connect to the owner listener even with arbitrary forged identity headers,
+cannot access owner files/credentials or database, and that the owner
+listener still functions through Serve. Verify that Funnel supplies the expected
+canonical Host/port and HTTPS assertion but no identity header. The demo API
+and initial screen show only Public Pour-over, private slugs cannot be read,
+save actions are disabled and malicious save requests are refused. Verify the
+private owner listener remains Serve-only and the two local ports cannot be
+reached from another device directly. Close the public route when the demo is
+no longer needed. Treat public traffic as untrusted and monitor resource use
+on a shared host.
+
+## Before enabling Serve
+
+Test the owner account and tailnet before enabling Serve:
+
+- Serve preserves the canonical Host and supplies exactly one
+  `X-Forwarded-Proto: https` and `Tailscale-User-Login`.
+- Owner can load recipe pages, navigate via a socket, save a disposable recipe,
+  and use the timer after a reconnect. The session cookie is Secure and HttpOnly.
+- A separate non-owner tailnet account receives 403 and cannot open a web socket.
+- Unauthenticated paths, including Funnel (which must remain disabled), are
+  unreachable or denied. The underlying app port is listening only at
+  127.0.0.1 and not reachable from another device.
+- Confirm the application's mode, canonical URL, and origin after restart.
+- Browser reconnects after expiry require a fresh authenticated page load.
+
+If any requirement fails, keep the listener local and remove the route rather
+than weakening authentication or Origin checks.

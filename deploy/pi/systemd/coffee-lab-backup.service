@@ -1,0 +1,18 @@
+[Unit]
+Description=Coffee Lab verified native PostgreSQL backup
+After=postgresql.service
+ConditionPathExists=!/var/lib/coffee-lab-safety/tripped
+
+[Service]
+Type=oneshot
+User=postgres
+Group=coffee-backup
+EnvironmentFile=/etc/coffee-lab/backup.env
+StateDirectory=coffee-lab-backups
+StateDirectoryMode=0750
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/coffee-lab/ops/backup_native.py --database ${BACKUP_DATABASE} --directory /var/lib/coffee-lab-backups --group-readable
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict

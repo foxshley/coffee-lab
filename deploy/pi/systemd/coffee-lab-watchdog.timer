@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Coffee Lab hardware and database health
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=15s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

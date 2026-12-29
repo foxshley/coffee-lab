@@ -1,0 +1,80 @@
+<Layouts.app flash={@flash} immersive>
+  <main class="brew-library" id="coffee-catalog">
+    <nav class="library-nav">
+      <.link navigate={~p"/recipes"} class="brew-brand"><i></i> COFFEE LAB / CATALOG</.link>
+      <.link navigate={~p"/brew"} class="library-button">Studio ↗</.link>
+    </nav>
+    <header class="library-heading">
+      <p class="brew-eyebrow">REUSABLE PRESETS</p><h1>Beans &amp; equipment.</h1><p>
+        Select a preset while editing a recipe. Historical snapshots are unchanged.
+      </p>
+    </header>
+    <p :if={!@can_save} class="library-notice">Reference mode · presets cannot be saved.</p>
+    <div class="library-grid">
+      <section class="library-card">
+        <h2>Beans</h2>
+        <.form
+          :if={@can_save}
+          for={@bean_form}
+          id="catalog-bean-form"
+          phx-submit="create_bean"
+          class="timer-form"
+        >
+          <.input field={@bean_form[:name]} label="Bean name" required class="brew-input" />
+          <.input field={@bean_form[:roaster]} label="Roaster" class="brew-input" />
+          <.input field={@bean_form[:origin]} label="Origin" class="brew-input" />
+          <.input field={@bean_form[:process]} label="Process" class="brew-input" />
+          <.input field={@bean_form[:roast]} label="Roast" class="brew-input" />
+          <button type="submit" class="library-button library-primary">Add bean</button>
+        </.form>
+        <div id="catalog-beans" phx-update="stream">
+          <p id="no-beans" class="hidden only:block">No bean presets.</p><p
+            :for={{id, bean} <- @streams.beans}
+            id={id}
+          >
+            <strong>{bean.name}</strong>
+            · {bean.roaster || "Roaster unspecified"} · {bean.origin || "Origin unspecified"}
+          </p>
+        </div>
+      </section>
+      <section class="library-card">
+        <h2>Equipment</h2>
+        <.form
+          :if={@can_save}
+          for={@equipment_form}
+          id="catalog-equipment-form"
+          phx-submit="create_equipment"
+          class="timer-form"
+        >
+          <.input
+            field={@equipment_form[:kind]}
+            type="select"
+            label="Kind"
+            options={[
+              {"Grinder", "grinder"},
+              {"Dripper", "dripper"},
+              {"Filter", "filter"},
+              {"Server", "server"}
+            ]}
+            class="brew-input"
+          />
+          <.input field={@equipment_form[:model]} label="Model" required class="brew-input" />
+          <.input
+            field={@equipment_form[:setting_unit]}
+            label="Grinder setting unit (optional)"
+            class="brew-input"
+          />
+          <button type="submit" class="library-button library-primary">Add equipment</button>
+        </.form>
+        <div id="catalog-equipment" phx-update="stream">
+          <p id="no-equipment" class="hidden only:block">No equipment presets.</p><p
+            :for={{id, item} <- @streams.equipment}
+            id={id}
+          >
+            <strong>{item.model}</strong> · {item.kind} {item.setting_unit}
+          </p>
+        </div>
+      </section>
+    </div>
+  </main>
+</Layouts.app>

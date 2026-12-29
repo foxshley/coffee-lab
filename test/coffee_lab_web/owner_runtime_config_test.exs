@@ -1,0 +1,115 @@
+defmodule CoffeeLabWeb.OwnerRuntimeConfigTest do
+  use ExUnit.Case, async: false
+
+  @keys ~w(DATABASE_URL SECRET_KEY_BASE PHX_HOST PHX_SERVER PORT COFFEE_LAB_LAN_IP COFFEE_LAB_WEB_MODE COFFEE_LAB_WEB_ORIGIN COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_PORT COFFEE_LAB_MCP_TOKEN DNS_CLUSTER_QUERY)
+
+  setup do
+    original = Map.new(@keys, &{&1, System.get_env(&1)})
+    Enum.each(@keys, &System.delete_env/1)
+    System.put_env("DATABASE_URL", "ecto://fixture@127.0.0.1/fixture")
+    System.put_env("SECRET_KEY_BASE", String.duplicate("x", 64))
+    System.put_env("PHX_SERVER", "true")
+
+    on_exit(fn ->
+      Enum.each(original, fn {key, value} ->
+        if value, do: System.put_env(key, value), else: System.delete_env(key)
+      end)
+    end)
+  end
+
+  defp config do
+    Config.Reader.read!("config/runtime.exs", env: :prod, target: :host)[:coffee_lab]
+  end
+
+  test "production local listener and endpoint cannot bind publicly" do
+    assert config()[:web_access] == :local
+    assert config()[:web_listener_enabled]
+    refute config()[CoffeeLabWeb.Endpoint][:server]
+    assert config()[CoffeeLabWeb.Endpoint][:http][:ip] == {127, 0, 0, 1}
+    System.put_env("PHX_HOST", "0.0.0.0")
+    assert_raise RuntimeError, ~r/loopback/, fn -> config() end
+  end
+
+  test "owner proxy requires canonical tailnet origin and exact valid login" do
+    System.put_env("COFFEE_LAB_WEB_MODE", "owner_proxy")
+    assert_raise RuntimeError, ~r/canonical HTTPS/, fn -> config() end
+
+    for origin <- [
+          "http://device.example.ts.net",
+          "https://device.example.ts.net/",
+          "https://device.example.ts.net:443",
+          "https://example.com",
+          "https://x.ts.net"
+        ] do
+      System.put_env("COFFEE_LAB_WEB_ORIGIN", origin)
+      assert_raise RuntimeError, ~r/canonical HTTPS/, fn -> config() end
+    end
+
+    origin = "https://device.example.ts.net"
+    System.put_env("COFFEE_LAB_WEB_ORIGIN", origin)
+    assert_raise RuntimeError, ~r/exact Tailscale login/, fn -> config() end
+    System.put_env("COFFEE_LAB_WEB_OWNER_LOGIN", "owner@example.invalid,other@example.invalid")
+    assert_raise RuntimeError, ~r/exact Tailscale login/, fn -> config() end
+    System.put_env("COFFEE_LAB_WEB_OWNER_LOGIN", "owner@example.invalid")
+    cfg = config()
+
+    assert cfg[:web_access] ==
+             {:owner_proxy, origin, "device.example.ts.net", "owner@example.invalid"}
+
+    assert cfg[CoffeeLabWeb.Endpoint][:url] == [
+             host: "device.example.ts.net",
+             port: 443,
+             scheme: "https"
+           ]
+
+    assert cfg[CoffeeLabWeb.Endpoint][:check_origin] == [origin]
+    refute cfg[CoffeeLabWeb.Endpoint][:server]
+  end
+
+  test "demo is explicitly no-DB/no-MCP and only allows supported Funnel origins" do
+    System.delete_env("DATABASE_URL")
+    System.put_env("COFFEE_LAB_WEB_MODE", "demo")
+
+    for tls_port <- ["", ":8443", ":10000"] do
+      origin = "https://device.example.ts.net" <> tls_port
+      System.put_env("COFFEE_LAB_WEB_ORIGIN", origin)
+      cfg = config()
+
+      expected_port =
+        if tls_port == "", do: 443, else: String.to_integer(String.trim_leading(tls_port, ":"))
+
+      assert cfg[:public_demo] == true
+      assert cfg[:start_repo] == false
+      assert cfg[:local_mcp_enabled] == false
+      assert cfg[:mcp_dev_token_allowed] == false
+      assert cfg[CoffeeLab.Repo] == nil
+      assert cfg[:web_access] == {:demo, origin, "device.example.ts.net", expected_port}
+      assert cfg[CoffeeLabWeb.Endpoint][:check_origin] == [origin]
+      assert cfg[CoffeeLabWeb.Endpoint][:http][:ip] == {127, 0, 0, 1}
+      refute cfg[CoffeeLabWeb.Endpoint][:server]
+    end
+
+    for bad_origin <- [
+          "https://device.example.ts.net:1234",
+          "https://device.example.ts.net:443",
+          "http://device.example.ts.net:8443",
+          "https://device.example.ts.net:8443/"
+        ] do
+      System.put_env("COFFEE_LAB_WEB_ORIGIN", bad_origin)
+      assert_raise RuntimeError, ~r/canonical HTTPS/, fn -> config() end
+    end
+  end
+
+  test "demo refuses inherited owner environment or any MCP setting" do
+    System.delete_env("DATABASE_URL")
+    System.put_env("COFFEE_LAB_WEB_MODE", "demo")
+    System.put_env("COFFEE_LAB_WEB_ORIGIN", "https://device.example.ts.net:8443")
+
+    for key <-
+          ~w(DATABASE_URL COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_TOKEN COFFEE_LAB_MCP_PORT DNS_CLUSTER_QUERY PHX_HOST) do
+      System.put_env(key, "fixture-only")
+      assert_raise RuntimeError, ~r/must not receive/, fn -> config() end
+      System.delete_env(key)
+    end
+  end
+end
