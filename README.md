@@ -3,9 +3,9 @@
 A self-hosted coffee recipe manager built with Phoenix, LiveView, PostgreSQL
 and Three.js.
 
-- Recipe library with revision history and equipment presets
+- Recipe library with revision comparison and equipment presets
 - Interactive pour-over simulation and configurable hardware
-- Brew timer, tasting notes and measured extraction yield
+- Brew timer with cumulative pour targets, tasting notes and measured extraction yield
 - MCP tools for reading and saving recipes
 
 ## Deployment
@@ -72,6 +72,7 @@ assets with `mix assets.deploy`.
 - Reusable pour templates and editable recipe drafts.
 - Adjustable water temperature, flow, retention, resistance and agitation.
 - Dark interface with physically based materials.
+- Measured-brew comparison against the water model.
 
 See the [water model](docs/physics.md) for model assumptions and limitations.
 The simulation does not predict TDS.

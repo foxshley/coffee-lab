@@ -32,7 +32,9 @@ export function compareWaterObservation(recipe, observations, overrides = {}) {
     agitation: pour.agitation ?? null
   }));
   for (let i = 1; i < pours.length; i++) {
-    if (pours[i].start_s < pours[i - 1].start_s + pours[i - 1].duration_s) {
+    // Decimal input can produce a tiny rounding difference at an adjacent boundary.
+    const previousEnd = pours[i - 1].start_s + pours[i - 1].duration_s;
+    if (previousEnd > pours[i].start_s + 1e-8) {
       throw new RangeError('Measured pours must be ordered and non-overlapping');
     }
   }

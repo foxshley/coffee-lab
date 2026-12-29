@@ -274,6 +274,7 @@ export function createWaterSimulation(recipe, overrides = {}) {
     parameters,
     model_overrides: Object.freeze({ ...overrides }),
     hydraulics,
+    retained_capacity_g: retainedCapacity,
     pours,
     duration_s,
     end_reason,

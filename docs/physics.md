@@ -14,6 +14,22 @@ The coffee bed first retains water up to an assumed capacity (2 g/g coffee by de
 
 Test from the project root: `node --test assets/js/brew/physics.test.mjs`.
 
+## Rendering water motion
+
+The replay derives bloom, ripples, rotation and drip timing from the water
+model. Bloom follows retained water from first wetting, even before standing
+water appears. Surface ripples depend on resolved inflow and standing water
+head. Rotation responds to recorded agitation and decays after the pour.
+The drip cycle follows cumulative drained mass rather than restarting when
+the drainage rate changes. Larger display packets and continuous threads at
+higher flows keep the accelerated animation legible. If a rendered vessel
+reaches its illustrative capacity, the replay marks it without dropping
+water from the solver. Gravity narrows the incoming jet under an assumed
+exit velocity and scene scale.
+
+These are display cues, not measured gas, turbulence or extraction. They do
+not modify water conservation, model timing or saved v2 simulation settings.
+
 ## Equipment-based drainage
 
 Automatic conductance is the inverse of the sum of three effective resistances
@@ -81,6 +97,14 @@ its descriptive `parameters` (which include derived calm conductance). Surface-c
 retention and resistance independently. A repeat with recorded filter fit and actual pour
 durations gives a starting point, not validation across multiple beans or
 equipment. The reference recipe's 120–150 s drawdown range is a target, not an observation.
+
+In the studio, start a replay and open **Model & assumptions** to compare a
+measured brew. Enter the actual coffee dose and complete measured pour schedule.
+Enter a measured surface-clear time, beverage mass and measurement time, or
+both. The comparison uses the replay's equipment and explicit model settings.
+Observed measurements are blank by default, stay local to the current studio
+session and never overwrite a recipe. A positive difference means the modeled
+value is greater than the observed value.
 
 ## Tests
 

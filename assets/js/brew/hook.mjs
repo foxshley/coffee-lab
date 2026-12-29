@@ -8,6 +8,7 @@ import {
 } from './physics.mjs';
 import { formatTime, replayState, REPLAY_SPEED, validateResolvedSchedule } from './replay.mjs';
 import { createScene } from './scene.mjs';
+import { mountCalibrationPanel } from './calibration-panel.mjs';
 
 /**
  * One LiveView hook owns the local draft, camera and playback lifecycle.
@@ -44,7 +45,8 @@ function mountStudio(root, saveRecipe) {
     clock: $('#brew-time'),
     steps: $('#brew-steps'),
     assumptions: $('#brew-assumptions'),
-    target: $('#brew-target-drawdown')
+    target: $('#brew-target-drawdown'),
+    visualLimit: $('#brew-visual-limit')
   };
   const cameraButtons = [...controls.cameras.querySelectorAll('[data-brew-camera]')];
   const statKeys = ['poured', 'pooled', 'retained', 'drained'];
@@ -52,6 +54,7 @@ function mountStudio(root, saveRecipe) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const abort = new AbortController();
   const signal = abort.signal;
+  const calibration = mountCalibrationPanel(root, signal);
   const canSave = root.dataset.canSave === 'true';
   const saveControls = [$('#brew-save-new'), $('#brew-save-revision')];
   const saveStatus = $('#brew-save-status');
@@ -180,10 +183,11 @@ function mountStudio(root, saveRecipe) {
       if (t >= simulation.duration_s) setRunning(false, now);
     }
     const state = replayState(simulation, t, (now - mountedAt) / 1000);
+    let displayCapped = false;
     if (renderer && !controls.canvas.hidden) {
       try {
         const setup = simulation ? replaySetup : preview;
-        renderer.draw({
+        displayCapped = renderer.draw({
           ...state,
           cameraMode,
           equipment: setup?.equipment,
@@ -194,6 +198,7 @@ function mountStudio(root, saveRecipe) {
       }
     }
 
+    controls.visualLimit.hidden = !simulation || !displayCapped;
     if (!simulation) return;
     controls.seek.value = String(t);
     const stamp = `${formatTime(t)} / ${formatTime(simulation.duration_s)}`;
@@ -264,6 +269,7 @@ function mountStudio(root, saveRecipe) {
   function showSetup(focus = false) {
     simulation = null;
     replaySetup = null;
+    calibration.setReplay(null);
     t = 0;
     setRunning(false);
     draft.form.hidden = false;
@@ -289,6 +295,7 @@ function mountStudio(root, saveRecipe) {
   function showPlayback(sim, draftRecipe) {
     simulation = sim;
     replaySetup = { equipment: draftRecipe.equipment, coffeeG: draftRecipe.coffee_g };
+    calibration.setReplay(draftRecipe, sim.model_overrides);
     t = 0;
     lastStep = -2;
     draft.form.hidden = true;
@@ -313,6 +320,7 @@ function mountStudio(root, saveRecipe) {
       ? `Baseline target: ${formatTime(target.min)}–${formatTime(target.max)}. Not an observed time or an input to the solver.`
       : 'No target drawdown is recorded.';
     $('#brew-model').open = false;
+    $('#brew-measured').open = false;
 
     controls.steps.replaceChildren(
       ...sim.pours.map((pour, index) => {
@@ -409,7 +417,7 @@ function mountStudio(root, saveRecipe) {
           saveStatus.textContent = `Saved ${recipe.title}, revision ${recipe.revision}. `;
           const link = document.createElement('a');
           link.textContent = 'View saved history ↗';
-          link.href = `/recipes/${encodeURIComponent(recipe.recipe_slug)}`;
+          link.href = `/recipes/${encodeURIComponent(recipe.recipe_slug)}?revision=${recipe.revision}`;
           saveStatus.append(link);
         } else {
           saveStatus.textContent = reply?.message || 'Save failed. Your draft is unchanged.';

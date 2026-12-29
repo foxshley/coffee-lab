@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { cameraPose, frameCamera } from './camera.mjs';
+import { cameraPose, easeCameraPose, frameCamera } from './camera.mjs';
 import { visualEquipment } from './equipment-visuals.mjs';
 import {
   createVessel,
+  createVesselTextures,
   createCoffee,
   createStream,
   updateCoffee,
@@ -10,8 +11,8 @@ import {
 } from './vessels.mjs';
 
 const BACKGROUND = 0x0e0e0e;
-const DRY_PAPER = new THREE.Color(0xe5e3e0);
-const WET_PAPER = new THREE.Color(0x9d9182);
+const DRY_PAPER = new THREE.Color(0xece7db);
+const WET_PAPER = new THREE.Color(0xa99885);
 
 function disposeObjects(root, excludeTextures = new Set()) {
   const geometries = new Set(),
@@ -39,12 +40,21 @@ function createStudioEnvironment(renderer) {
   const studio = new THREE.Scene();
   studio.background = new THREE.Color(0x191919);
   const cards = [
-    { width: 2.6, height: 5.5, intensity: 4.7, position: [-4, 3.1, 4], roll: -0.12 },
-    { width: 1.7, height: 4.3, intensity: 2.7, position: [4, 2.9, -2], roll: 0.18 },
-    { width: 3.8, height: 3.4, intensity: 1.85, position: [0, 6, -1.5], roll: 0 },
-    { width: 4.5, height: 3.0, intensity: 0.66, position: [3, 1, 5], roll: 0 }
+    { width: 2.85, height: 5.2, intensity: 4.4, position: [-4, 3.3, 4], roll: -0.12 },
+    { width: 0.85, height: 4.5, intensity: 3.3, position: [4, 2.4, -2], roll: 0.12 },
+    { width: 4.3, height: 3.2, intensity: 1.92, position: [0, 6, -1.5], roll: 0 },
+    { width: 3.8, height: 1.5, intensity: 0.72, position: [3, 1.1, 5], roll: 0 },
+    // A low strip box reveals the curved glass edge against the charcoal stage.
+    {
+      width: 0.7,
+      height: 2.4,
+      intensity: 2.7,
+      position: [-3.4, 1.0, 1.3],
+      roll: 0.08,
+      targetY: 0.7
+    }
   ];
-  for (const { width, height, intensity, position, roll } of cards) {
+  for (const { width, height, intensity, position, roll, targetY = 1.55 } of cards) {
     const card = new THREE.Mesh(
       new THREE.PlaneGeometry(width, height),
       new THREE.MeshBasicMaterial({
@@ -53,12 +63,12 @@ function createStudioEnvironment(renderer) {
       })
     );
     card.position.set(...position);
-    card.lookAt(0, 1.55, 0);
+    card.lookAt(0, targetY, 0);
     card.rotateZ(roll);
     studio.add(card);
   }
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const environment = pmrem.fromScene(studio, 0.065);
+  const environment = pmrem.fromScene(studio, 0.034);
   disposeObjects(studio);
   pmrem.dispose();
   return environment;
@@ -86,13 +96,13 @@ export function createScene(canvas) {
 
   const environment = createStudioEnvironment(renderer);
   scene.environment = environment.texture;
-  scene.environmentIntensity = 0.92;
+  scene.environmentIntensity = 0.94;
 
-  scene.add(new THREE.HemisphereLight(0xf7f7f7, 0x343434, 0.37));
-  const key = new THREE.DirectionalLight(0xffffff, 1.1);
+  scene.add(new THREE.HemisphereLight(0xf8f8fa, 0x343434, 0.44));
+  const key = new THREE.DirectionalLight(0xffffff, 1.02);
   key.position.set(-4, 6, 3);
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xf7f7f7, 0.66);
+  const fill = new THREE.DirectionalLight(0xf7f7f7, 0.52);
   fill.position.set(3, 4, -3);
   scene.add(fill);
 
@@ -101,38 +111,47 @@ export function createScene(canvas) {
   const stage = document.createElement('canvas');
   stage.width = stage.height = 512;
   const stageContext = stage.getContext('2d');
-  const stageGradient = stageContext.createRadialGradient(256, 241, 0, 256, 241, 310);
-  stageGradient.addColorStop(0, '#363636');
-  stageGradient.addColorStop(0.24, '#282828');
-  stageGradient.addColorStop(0.58, '#181818');
-  stageGradient.addColorStop(0.93, '#0e0e0e');
-  stageGradient.addColorStop(1, '#0a0a0a');
+  const stageGradient = stageContext.createRadialGradient(235, 224, 0, 235, 224, 345);
+  stageGradient.addColorStop(0, '#414141');
+  stageGradient.addColorStop(0.2, '#303030');
+  stageGradient.addColorStop(0.48, '#202020');
+  stageGradient.addColorStop(0.76, '#151515');
+  stageGradient.addColorStop(1, '#0d0d0d');
   stageContext.fillStyle = stageGradient;
   stageContext.fillRect(0, 0, 512, 512);
   const stageTexture = new THREE.CanvasTexture(stage);
   stageTexture.colorSpace = THREE.SRGBColorSpace;
   scene.background = stageTexture;
 
-  // Inexpensive contact shadow and graded penumbra, independent of GPU tiers.
+  // A tight contact patch under the heel and a wider cast shadow share one
+  // transparent draw call. The effect does not require a shadow map.
   const shadowCanvas = document.createElement('canvas');
   shadowCanvas.width = shadowCanvas.height = 128;
   const context = shadowCanvas.getContext('2d');
-  const gradient = context.createRadialGradient(64, 64, 5, 64, 64, 64);
-  gradient.addColorStop(0, 'rgba(0,0,0,.67)');
-  gradient.addColorStop(0.3, 'rgba(0,0,0,.48)');
-  gradient.addColorStop(0.62, 'rgba(0,0,0,.15)');
-  gradient.addColorStop(1, 'rgba(0,0,0,0)');
-  context.fillStyle = gradient;
+  const penumbra = context.createRadialGradient(71, 61, 2, 71, 61, 56);
+  penumbra.addColorStop(0, 'rgba(0,0,0,.54)');
+  penumbra.addColorStop(0.49, 'rgba(0,0,0,.26)');
+  penumbra.addColorStop(0.79, 'rgba(0,0,0,.065)');
+  penumbra.addColorStop(1, 'rgba(0,0,0,0)');
+  context.fillStyle = penumbra;
+  context.fillRect(0, 0, 128, 128);
+  const contact = context.createRadialGradient(60, 67, 2, 60, 67, 28);
+  contact.addColorStop(0, 'rgba(0,0,0,.68)');
+  contact.addColorStop(0.78, 'rgba(0,0,0,.52)');
+  contact.addColorStop(1, 'rgba(0,0,0,0)');
+  context.fillStyle = contact;
   context.fillRect(0, 0, 128, 128);
   const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
   const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.5, 2.7),
+    new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0.1, 0.005, 0);
+  shadow.position.set(0.08, 0.052, -0.06);
   scene.add(shadow);
 
+  const surfaceTextures = createVesselTextures();
+  const retainedTextures = new Set(Object.values(surfaceTextures));
   const stream = createStream();
   scene.add(stream.group);
 
@@ -142,22 +161,24 @@ export function createScene(canvas) {
   function switchEquipment(profile, transmission) {
     const nextKey = `${profile.dripper.id}:${profile.server.id}:${profile.pleats}:${transmission}`;
     if (nextKey === profileKey) return;
-    const nextVessel = createVessel(profile, { transmission });
+    const nextVessel = createVessel(profile, { transmission, paperMap: surfaceTextures.paper });
     let nextCoffee;
     try {
-      nextCoffee = createCoffee(profile);
+      nextCoffee = createCoffee(profile, surfaceTextures.coffee);
     } catch (error) {
-      disposeObjects(nextVessel);
+      disposeObjects(nextVessel, retainedTextures);
       throw error;
     }
     if (vessel) {
       scene.remove(vessel, coffee.group);
-      disposeObjects(vessel);
-      disposeObjects(coffee.group);
+      disposeObjects(vessel, retainedTextures);
+      disposeObjects(coffee.group, retainedTextures);
     }
     vessel = nextVessel;
     coffee = nextCoffee;
     profileKey = nextKey;
+    const foot = profile.server.contour[0][1];
+    shadow.scale.set(4.8 * foot, 4.05 * foot, 1);
     scene.add(vessel, coffee.group);
     canvas.dataset.dripperProfile = profile.dripper.id;
     canvas.dataset.serverProfile = profile.server.id;
@@ -167,7 +188,8 @@ export function createScene(canvas) {
   function dispose() {
     if (disposed) return;
     disposed = true;
-    disposeObjects(scene, new Set([environment.texture, shadowTexture]));
+    disposeObjects(scene, new Set([environment.texture, shadowTexture, ...retainedTextures]));
+    for (const texture of retainedTextures) texture.dispose();
     shadowTexture.dispose();
     stageTexture.dispose();
     environment.dispose();
@@ -178,7 +200,7 @@ export function createScene(canvas) {
 
   let lastWidth = 0,
     lastHeight = 0,
-    smoothed = null,
+    smoothedPose = null,
     lastTime = 0,
     aimOffset = null;
   function draw(state) {
@@ -197,10 +219,12 @@ export function createScene(canvas) {
     // Desktop shares one lower-resolution transmission buffer across glass.
     // Mobile keeps the cheaper Fresnel-based dielectric approximation.
     switchEquipment(profile, width >= 800);
-    const wanted = frameCamera(cameraPose(state), width / height);
     const now = performance.now();
-    const blend = !lastTime ? 1 : 1 - Math.exp(-Math.min(0.1, (now - lastTime) / 1000) * 5);
+    const elapsed = lastTime ? (now - lastTime) / 1000 : 0;
     lastTime = now;
+    smoothedPose = easeCameraPose(smoothedPose, cameraPose(state), elapsed);
+    const framing = frameCamera(smoothedPose, width / height);
+    const blend = 1 - Math.exp(-Math.min(0.1, elapsed) * 4.8);
     // A relaxed hero framing in Auto idle; brewing cues retain their established
     // framing, and the offset eases with the camera rather than popping.
     const idleHero = state.idle && state.cameraMode === 'auto';
@@ -211,12 +235,10 @@ export function createScene(canvas) {
       aimOffset = nextOffset;
       camera.setViewOffset(width, height, 0, height * aimOffset, width, height);
     }
-    if (!smoothed) smoothed = { ...wanted };
-    for (const key of Object.keys(wanted)) smoothed[key] += (wanted[key] - smoothed[key]) * blend;
-    camera.position.set(smoothed.x, smoothed.y, smoothed.z);
-    camera.lookAt(0, smoothed.targetY, 0);
-    if (Math.abs(smoothed.fov - camera.fov) > 0.01) {
-      camera.fov = smoothed.fov;
+    camera.position.set(framing.x, framing.y, framing.z);
+    camera.lookAt(0, framing.targetY, 0);
+    if (Math.abs(framing.fov - camera.fov) > 0.01) {
+      camera.fov = framing.fov;
       camera.updateProjectionMatrix();
     }
     const paper = vessel.userData.paperMaterial;
@@ -225,6 +247,7 @@ export function createScene(canvas) {
     const liquid = updateCoffee(coffee, state);
     updateStream(stream, state, liquid, profile.dripper);
     renderer.render(scene, camera);
+    return liquid.displayCapped;
   }
   return { draw, dispose, backend: 'webgl' };
 }

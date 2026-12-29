@@ -14,7 +14,7 @@
   controls. On phones, stack them. Put less common controls in drawers.
 - Use broad, neutral light and soft contact shadows. Glass should look clear,
   not like gray plastic. Keep the server visible and equipment shapes distinct.
-  The models are approximate, not manufacturer measurements.
+  Original procedural meshes use an illustrative five-centimetre scene unit. The models are approximate, not manufacturer measurements.
 - Use locally bundled Geist Sans with tabular numerals. Maintain legible text,
   visible keyboard focus and clear error and disabled states.
 - Visual changes must preserve recipe validation, templates, saved revisions,

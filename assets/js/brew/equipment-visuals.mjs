@@ -42,10 +42,10 @@ const DRIPPERS = {
     pleats: 0,
     contour: [
       [1.65, 0.16],
-      [1.72, 0.205],
-      [2.3, 0.56],
-      [3.07, 1.11],
-      [3.1, 1.11]
+      [1.71, 0.185],
+      [2.08, 0.418],
+      [2.65, 0.762],
+      [3.1, 1.04]
     ]
   },
   origami: {
@@ -256,4 +256,48 @@ export function serverLiquidLevel(profile, drainedG) {
   const volume = volumeBetween(profile.contour, profile.bottomY, profile.fullY);
   // Coffee density is approximated as 1 g/mL for display only.
   return levelForVolume(profile.contour, profile.bottomY, profile.fullY, volume * fraction);
+}
+
+// A plausible scene scale across vessels, not a fit to manufacturer dimensions
+// or a change to the hydraulic model. Water is approximately 1 g/mL here.
+export const SCENE_UNIT_METERS = 0.05;
+const MILLILITERS_PER_SCENE_VOLUME = SCENE_UNIT_METERS ** 3 * 1_000_000;
+const LOOSE_BED_DENSITY_G_PER_ML = 0.34;
+// Leave room between the deepest wall relief, paper and the rendered contents.
+export const FILTER_WALL_INSET = 0.045;
+export const MAX_FILTER_FOLD_DEPTH = 0.049;
+
+export function dripperFillLevels(
+  { dripper, pleats },
+  { coffeeG, retainedFraction = 0, bloom = 0, pooledG = 0, surfaceClearG = 0.25 }
+) {
+  const inset = FILTER_WALL_INSET + (pleats ? MAX_FILTER_FOLD_DEPTH : 0) + 0.008;
+  const floorY = dripper.floorY + 0.018;
+  const ceiling = dripper.rimY - 0.12;
+  const expansion = 1 + 0.15 * retainedFraction + 0.12 * bloom;
+  const bedVolume =
+    (clamp(coffeeG, 0.1, 120) * expansion) /
+    (LOOSE_BED_DENSITY_G_PER_ML * MILLILITERS_PER_SCENE_VOLUME);
+  const bedCeiling = ceiling - 0.12;
+  const bedY = levelForVolume(dripper.contour, floorY, bedCeiling, bedVolume, inset);
+  const bedCapacity = volumeBetween(dripper.contour, floorY, bedCeiling, inset);
+  const poolCapacity = volumeBetween(dripper.contour, bedY, ceiling, inset);
+  const wet = pooledG > surfaceClearG;
+  const surfaceY = wet
+    ? levelForVolume(dripper.contour, bedY, ceiling, pooledG / MILLILITERS_PER_SCENE_VOLUME, inset)
+    : bedY;
+
+  return {
+    floorY,
+    bedY,
+    surfaceY,
+    bedRadius: radiusAt(dripper.contour, bedY) - inset,
+    surfaceRadius: radiusAt(dripper.contour, surfaceY) - inset,
+    inset,
+    wet,
+    displayCapped:
+      coffeeG > 120 ||
+      bedVolume > bedCapacity ||
+      pooledG / MILLILITERS_PER_SCENE_VOLUME > poolCapacity
+  };
 }

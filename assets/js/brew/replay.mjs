@@ -1,5 +1,6 @@
+import { waterMotion } from './water-motion.mjs';
+
 export const REPLAY_SPEED = 6;
-const clamp = (n, lo = 0, hi = 1) => Math.max(lo, Math.min(n, hi));
 
 export function formatTime(seconds) {
   const whole = Math.max(0, Math.floor(seconds));
@@ -37,7 +38,9 @@ export function replayState(simulation, time, idleSeconds = 0) {
       surfaceClearG: 0,
       retainedFraction: 0,
       swirl: 0,
-      bloom: 0
+      bloom: 0,
+      ripple: 0,
+      drainDropProgress: 0
     };
   }
   const sample = simulation.sample(time);
@@ -49,8 +52,7 @@ export function replayState(simulation, time, idleSeconds = 0) {
   const sincePour = current ? t - current.end_s : 0;
   const done = t >= simulation.duration_s;
   const settling = active === undefined && step === simulation.pours.length - 1;
-  const stirs = current?.agitation === 'stir' || current?.agitation === 'swirl';
-  const agitation = stirs ? clamp(elapsed / 2) * clamp((current.end_s + 4 - t) / 4) : 0;
+  const motion = waterMotion(simulation, sample);
 
   let phase = 'Waiting for first pour';
   let cue = 'establish';
@@ -74,17 +76,12 @@ export function replayState(simulation, time, idleSeconds = 0) {
     phase,
     cameraCue: cue,
     sample,
-    stream: Math.sqrt(clamp(sample.pour_rate_g_s / 10)),
-    drain: done ? 0 : sample.drain_rate_g_s,
+    ...motion,
+    drain: done ? 0 : motion.drain,
     headCm: sample.head_cm,
     pouredG: sample.poured_g,
     pooledG: sample.pooled_g,
     surfaceClearG: simulation.parameters.surface_clear_g,
-    drainedG: sample.drained_g,
-    retainedFraction: clamp(
-      sample.retained_g / Math.max(0.01, simulation.sample(simulation.duration_s).retained_g)
-    ),
-    swirl: agitation,
-    bloom: step === 0 && sample.pooled_g > 0 ? clamp(1 - t / 32) : 0
+    drainedG: sample.drained_g
   };
 }

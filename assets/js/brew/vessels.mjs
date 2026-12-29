@@ -1,5 +1,21 @@
 import * as THREE from 'three';
-import { levelForVolume, radiusAt, serverLiquidLevel } from './equipment-visuals.mjs';
+import {
+  dripperFillLevels,
+  radiusAt,
+  serverLiquidLevel,
+  SCENE_UNIT_METERS
+} from './equipment-visuals.mjs';
+import { jetRadiusScale } from './water-motion.mjs';
+import {
+  baseProfile,
+  dripperShell,
+  filterWall,
+  gooseneckGeometry,
+  moldedHandle,
+  POUR_ORIGIN,
+  radialGeometry,
+  serverShell
+} from './vessel-shapes.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (x, min = 0, max = 1) => Math.max(min, Math.min(max, x));
@@ -37,32 +53,31 @@ function glassMaterial(kind = 'clear', transmission = false, thickness = 0.045) 
   const material = new THREE.MeshPhysicalMaterial({
     color: smoke ? 0xb6b8bd : 0xffffff,
     metalness: 0,
-    roughness: smoke ? 0.13 : 0.055,
+    roughness: smoke ? 0.14 : 0.059,
     ior: 1.46,
-    specularIntensity: 0.84,
-    envMapIntensity: 1.07,
-    transparent: true,
-    opacity: 1,
+    specularIntensity: 1,
+    envMapIntensity: 1.28,
+    transparent: !transmission,
     depthWrite: false,
     ...(transmission
       ? {
-          transmission: 0.975,
+          transmission: 0.987,
           thickness,
-          attenuationColor: smoke ? 0xa8a8ad : 0xf8f9fa,
-          attenuationDistance: smoke ? 0.38 : 3.8
+          attenuationColor: smoke ? 0xaaa9ae : 0xebf3ef,
+          attenuationDistance: smoke ? 0.38 : 5.0
         }
       : {})
   });
+  if (transmission) return material;
+
   material.onBeforeCompile = (shader) => {
-    // A thin glass wall is nearly clear face-on, but keeps its broad
-    // reflected light cards and grazing reflections. On desktop the color
-    // also carries Three's transmission-buffer distortion.
+    // Keep grazing-angle reflections without a separate color-buffer pass.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
-      `float edge = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.2);
-float reflection = smoothstep(0.023, 0.18, max(max(totalSpecular.r, totalSpecular.g), totalSpecular.b));
-diffuseColor.a = clamp(${smoke ? '0.15' : '0.083'} + 0.56 * edge + 0.79 * reflection, 0.0, 0.94);
-outgoingLight += vec3(0.19) * edge;
+      `float edge = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.3);
+float reflection = smoothstep(0.018, 0.19, max(max(totalSpecular.r, totalSpecular.g), totalSpecular.b));
+diffuseColor.a = clamp(${smoke ? '0.16' : '0.055'} + 0.52 * edge + 0.78 * reflection, 0.0, 0.92);
+outgoingLight += vec3(0.11) * edge;
 #include <opaque_fragment>`
     );
   };
@@ -73,17 +88,18 @@ outgoingLight += vec3(0.19) * edge;
 function vesselMaterial(kind, transmission) {
   if (kind === 'glazed')
     return new THREE.MeshPhysicalMaterial({
-      color: 0xe1e3e5,
-      roughness: 0.25,
+      color: 0xe8e7e2,
+      roughness: 0.29,
       metalness: 0,
-      clearcoat: 0.6,
-      clearcoatRoughness: 0.22,
-      envMapIntensity: 0.82
+      ior: 1.49,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 0.91
     });
   if (kind === 'matte')
     return new THREE.MeshStandardMaterial({
-      color: 0xb8bcc1,
-      roughness: 0.74,
+      color: 0xb4b8b9,
+      roughness: 0.63,
       metalness: 0,
       envMapIntensity: 0.6
     });
@@ -92,8 +108,8 @@ function vesselMaterial(kind, transmission) {
 
 // Procedural cellulose fibers and microtexture: no licensed external assets.
 function grainTexture(kind) {
-  const size = 128,
-    canvas = document.createElement('canvas');
+  const size = 128;
+  const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const context = canvas.getContext('2d');
   const image = context.createImageData(size, size);
@@ -126,228 +142,127 @@ function grainTexture(kind) {
   return texture;
 }
 
-/** Rings are wound from bottom to top for the exterior, top to bottom for the interior. */
-function radialGeometry(rings, points, evaluate) {
-  const positions = [],
-    uvs = [],
-    indices = [];
-  for (let j = 0; j < rings.length; j++) {
-    for (let i = 0; i <= points; i++) {
-      const u = i / points,
-        angle = u * TAU;
-      const [r, y] = evaluate(rings[j], angle);
-      positions.push(Math.cos(angle) * r, y, Math.sin(angle) * r);
-      uvs.push(u, j / (rings.length - 1));
-      if (j < rings.length - 1 && i < points) {
-        const a = j * (points + 1) + i,
-          b = a + points + 1;
-        indices.push(a, b, a + 1, a + 1, b, b + 1);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  // The seam has duplicated UVs but is a single smooth surface.
-  const normals = geometry.attributes.normal;
-  for (let row = 0; row < rings.length; row++) {
-    const a = row * (points + 1),
-      b = a + points;
-    const x = normals.getX(a) + normals.getX(b);
-    const y = normals.getY(a) + normals.getY(b);
-    const z = normals.getZ(a) + normals.getZ(b);
-    const length = Math.hypot(x, y, z) || 1;
-    normals.setXYZ(a, x / length, y / length, z / length);
-    normals.setXYZ(b, x / length, y / length, z / length);
-  }
-  return geometry;
+// Keep surface textures alive across equipment changes and dispose them with
+// the scene. Equipment selection does not regenerate identical grain images.
+export function createVesselTextures() {
+  return { paper: grainTexture('paper'), coffee: grainTexture('coffee') };
 }
 
-function filterGeometry(profile, pleats) {
-  const floor = profile.floorY + 0.012,
-    top = profile.rimY - (profile.id === 'ud71' ? 0.12 : 0.075);
-  const rings = Array.from({ length: 11 }, (_, i) => [floor + ((top - floor) * i) / 10, i / 10]);
-  return radialGeometry(rings, pleats ? 120 : 80, ([y, v], angle) => {
-    // Keep the deepest pleat outside the water sleeve's .077 inset.
-    const fold = pleats ? (0.5 + 0.5 * Math.cos(angle * pleats)) * (0.008 + 0.042 * v) : 0;
-    return [
-      radiusAt(profile.contour, y) - 0.025 - fold,
-      y + 0.011 * v * (pleats ? Math.cos(angle * pleats) : 0)
-    ];
-  });
-}
+function serverHandle(server, material, transmission) {
+  const porcelain = server.material === 'glazed';
+  const top = 1.23;
+  const bottom = 0.36;
+  const handleMaterial = porcelain ? material : glassMaterial('clear', transmission, 0.095);
 
-function fluteOffset(profile, v, angle, inner) {
-  if (profile.id === 'origami')
-    return Math.cos(angle * 20) * (0.012 + 0.037 * v) * (inner ? 0.28 : 1);
-  if (profile.id === 'v60' && inner) {
-    const spiral = Math.max(0, Math.cos(angle * 12 - v * 4.5));
-    return -0.044 * spiral ** 5 * Math.sin(Math.PI * v);
-  }
-  if (profile.id === 'crystalEye' || profile.id === 'deep27') {
-    const end = 1 - clamp((v - 0.79) / 0.16);
-    const ribs = Math.cos(
-      angle * profile.flutes - (profile.id === 'crystalEye' ? Math.min(0.36, v) * 2.6 : 0)
-    );
-    return ribs * end * (inner ? 0.019 : 0.029) * clamp(v * 5);
-  }
-  if (profile.id === 'ud71') {
-    // Taper vertical flutes smoothly into the clear, continuous rolled rim.
-    const flutes = (0.5 + 0.5 * Math.cos(angle * 18)) ** 2;
-    const taper = Math.sin(Math.PI * clamp((v + 0.09) / 1.02)) ** 0.78;
-    return flutes * taper * (inner ? 0.021 : 0.057);
-  }
-  return 0;
-}
-
-function dripperShell(profile) {
-  const { floorY, rimY, contour, thickness } = profile;
-  const sample = Array.from({ length: 22 }, (_, i) => floorY + ((rimY - floorY) * i) / 21);
-  const rings = [
-    ...sample.map((y, i) => [y - (i === 0 ? 0.063 : 0), y, thickness, false]),
-    [rimY + 0.014, rimY, thickness * 0.7, false],
-    [rimY + 0.012, rimY, 0.012, true],
-    ...[...sample].reverse().map((y) => [y, y, 0, true]),
-    [floorY - 0.063, floorY, thickness, false]
-  ];
-  return radialGeometry(rings, 120, ([y, reference, offset, inner], angle) => {
-    const v = (reference - floorY) / (rimY - floorY);
-    const r = radiusAt(contour, reference) + offset + fluteOffset(profile, v, angle, inner);
-    return [r, y];
-  });
-}
-
-function serverShell(profile) {
-  const { contour } = profile;
-  const last = contour.at(-1)[0],
-    floor = profile.bottomY;
-  const thickness = profile.material === 'glazed' ? 0.067 : 0.033;
-  const rings = [
-    [0.07, 0],
-    [0.07, contour[0][1] - 0.04],
-    ...contour.map(([y, r]) => [y - 0.055, r + thickness]),
-    [last + 0.012, contour.at(-1)[1] + thickness * 0.8],
-    [last + 0.011, contour.at(-1)[1] - 0.006],
-    ...[...contour].reverse(),
-    [floor, 0.001]
-  ];
-  return radialGeometry(rings, 72, ([y, r], angle) => {
-    const spout = profile.spout
-      ? Math.pow(Math.max(0, -Math.cos(angle)), 32) * clamp((y - 1.31) / 0.17)
-      : 0;
-    return [r + spout * 0.12, y + spout * 0.025];
-  });
-}
-
-function handle(material, from, to, reach, thickness) {
-  const [x0, y0] = from,
-    [x1, y1] = to;
-  const curve = new THREE.CubicBezierCurve3(
-    new THREE.Vector3(x0, y0, 0),
-    new THREE.Vector3(reach, y0 + 0.13, 0),
-    new THREE.Vector3(reach, y1 - 0.02, 0),
-    new THREE.Vector3(x1, y1, 0)
+  return mesh(
+    moldedHandle(
+      [
+        [radiusAt(server.contour, top) + 0.008, top],
+        [0.91, 1.29],
+        [1.27, 1.07],
+        [1.25, 0.76],
+        [1.07, 0.46],
+        [radiusAt(server.contour, bottom) + 0.005, bottom]
+      ],
+      porcelain ? 0.069 : 0.038,
+      porcelain ? 0.095 : 0.059
+    ),
+    handleMaterial
   );
-  return mesh(new THREE.TubeGeometry(curve, 28, thickness, 9, false), material);
 }
 
-function beakerTicks(material) {
-  // Frosted, decorative graduation marks. The labels in the dock are the meter.
-  const positions = [],
-    normals = [];
+function brewerHandle(dripper, material) {
+  const top = dripper.rimY - 0.22;
+  const bottom = dripper.rimY - 0.75;
+  const weldedRadius = (height) => radiusAt(dripper.contour, height) + dripper.thickness * 0.42;
+
+  return mesh(
+    moldedHandle(
+      [
+        [weldedRadius(top), top],
+        [1.18, top + 0.045],
+        [1.4, top - 0.045],
+        [1.43, top - 0.2],
+        [1.25, bottom + 0.045],
+        [weldedRadius(bottom), bottom]
+      ],
+      0.061,
+      0.1
+    ),
+    material
+  );
+}
+
+function beakerTicks(server) {
+  const positions = [];
+  const normals = [];
+  // Decorative etched graduations, not an exposed measurement scale.
   for (let i = 0; i < 7; i++) {
-    const z = 0.645 + i * 0.003,
-      y = 0.34 + 0.13 * i,
-      width = i % 2 === 0 ? 0.105 : 0.067;
-    positions.push(
-      -width,
-      y,
-      z,
-      0,
-      y,
-      z,
-      0,
-      y + 0.009,
-      z,
-      -width,
-      y,
-      z,
-      0,
-      y + 0.009,
-      z,
-      -width,
-      y + 0.009,
-      z
-    );
-    for (let n = 0; n < 6; n++) normals.push(0, 0, 1);
+    const y = 0.33 + 0.132 * i;
+    const width = i % 2 === 0 ? 0.12 : 0.075;
+    const radius = radiusAt(server.contour, y + 0.048) + 0.038;
+    const point = (x, height) => [x, height, Math.sqrt(radius * radius - x * x)];
+    const a = point(-width, y);
+    const b = point(0, y);
+    const c = point(0, y + 0.011);
+    const d = point(-width, y + 0.011);
+
+    positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (let vertex = 0; vertex < 6; vertex++) normals.push(0, 0, 1);
   }
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  return mesh(geometry, material);
+
+  return mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({
+      color: 0xecf0ef,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false
+    })
+  );
 }
 
-export function createVessel({ dripper, server, pleats }, { transmission = false } = {}) {
+export function createVessel({ dripper, server, pleats }, { transmission = false, paperMap } = {}) {
   const group = new THREE.Group();
-  const serverMaterial = vesselMaterial(server.material, transmission);
-  const collector = mesh(serverShell(server), serverMaterial);
+  const collectorMaterial = vesselMaterial(server.material, transmission);
+  const collector = mesh(serverShell(server), collectorMaterial);
   collector.renderOrder = 11;
   group.add(collector);
-  if (server.material === 'clear') {
-    const foot = ring(server.contour[0][1] - 0.005, server.bottomY - 0.042, 0.011, serverMaterial);
-    foot.renderOrder = 11;
-    group.add(foot);
-  }
+
   if (server.handle) {
-    const curvedHandle = handle(
-      server.material === 'clear' ? glassMaterial('clear', transmission, 0.029) : serverMaterial,
-      [radiusAt(server.contour, 1.17) + 0.014, 1.17],
-      [radiusAt(server.contour, 0.37) + 0.016, 0.37],
-      server.id === 'ceramic' ? 1.38 : 1.55,
-      server.id === 'ceramic' ? 0.082 : 0.052
-    );
-    curvedHandle.renderOrder = 11;
-    group.add(curvedHandle);
+    const grip = serverHandle(server, collectorMaterial, transmission);
+    grip.renderOrder = 11;
+    group.add(grip);
   }
+
   if (server.markings) {
-    const ticks = beakerTicks(
-      new THREE.MeshBasicMaterial({
-        color: 0xe9ecef,
-        transparent: true,
-        opacity: 0.5,
-        depthWrite: false
-      })
-    );
+    const ticks = beakerTicks(server);
     ticks.renderOrder = 13;
     group.add(ticks);
   }
 
-  const standMaterial = new THREE.MeshStandardMaterial({
-    color: 0x151515,
-    roughness: 0.46,
-    metalness: 0.08
-  });
-  const support = dripper.baseRadius;
-  const top = dripper.floorY - 0.078;
-  group.add(
-    lathe(
-      [
-        [0.14, 1.49],
-        [support - 0.018, 1.49],
-        [support, 1.52],
-        [support, 1.56],
-        [support - 0.024, 1.58],
-        [0.32, top],
-        [0.16, top],
-        [0.14, 1.49]
-      ],
-      standMaterial
-    )
-  );
+  const brewerMaterial = vesselMaterial(dripper.material, transmission);
+  const body = mesh(dripperShell(dripper), brewerMaterial);
+  body.renderOrder = 12;
+  group.add(body);
+
+  // The ceramic V60 base is integral. The Origami rests in a separate ring.
+  const baseMaterial =
+    dripper.material === 'glazed' || dripper.material === 'clear'
+      ? brewerMaterial
+      : new THREE.MeshStandardMaterial({ color: 0x242525, roughness: 0.58, metalness: 0 });
+  const base = lathe(baseProfile(dripper), baseMaterial, 72);
+  base.renderOrder = 12;
+  group.add(base);
+
+  if (dripper.handle) group.add(brewerHandle(dripper, brewerMaterial));
+
   const outletMaterial = new THREE.MeshStandardMaterial({
-    color: 0x101113,
+    color: 0x131413,
     roughness: 0.96,
     side: THREE.DoubleSide
   });
@@ -364,28 +279,20 @@ export function createVessel({ dripper, server, pleats }, { transmission = false
     group.add(outlet);
   }
 
-  // An alpha/Fresnel shell keeps the pleated paper and moving surface visible.
-  const brewerMaterial = vesselMaterial(dripper.material);
-  const body = mesh(dripperShell(dripper), brewerMaterial);
-  body.renderOrder = 12;
-  group.add(body);
-  if (dripper.handle) {
-    group.add(handle(brewerMaterial, [1.03, 2.89], [0.78, 2.48], 1.61, 0.049));
-  }
-
-  const fibers = grainTexture('paper');
+  const fibers = paperMap ?? grainTexture('paper');
   const paper = new THREE.MeshStandardMaterial({
     map: fibers,
     bumpMap: fibers,
-    bumpScale: 0.006,
-    color: 0xe5e3e0,
+    bumpScale: 0.004,
+    color: 0xebe7dc,
     roughness: 0.95,
     side: THREE.DoubleSide
   });
-  const paperWall = mesh(filterGeometry(dripper, pleats), paper);
+  const uprightPaper = mesh(filterWall(dripper, pleats), paper);
   const floorRadius = radiusAt(dripper.contour, dripper.floorY) - 0.023;
-  group.add(paperWall, disk(floorRadius, dripper.floorY + 0.014, paper));
+  group.add(uprightPaper, disk(floorRadius, dripper.floorY + 0.014, paper));
   group.userData.paperMaterial = paper;
+
   return group;
 }
 
@@ -420,9 +327,8 @@ function fillSleeve(object, contour, bottom, top, inset) {
   object.geometry.computeVertexNormals();
 }
 
-export function createCoffee(profile) {
+export function createCoffee(profile, bedMap = grainTexture('coffee')) {
   const group = new THREE.Group();
-  const bedMap = grainTexture('coffee');
   const bedMaterial = new THREE.MeshStandardMaterial({
     map: bedMap,
     bumpMap: bedMap,
@@ -561,27 +467,23 @@ function setDisk(disk, radius, y) {
 }
 
 export function updateCoffee(coffee, state) {
-  const { dripper, server, pleats } = coffee.profile;
+  const { dripper, server } = coffee.profile;
   const dose = Number.isFinite(state.coffeeG) ? state.coffeeG : 6;
   // Camera-only idle motion need not rebuild identical grain matrices.
   if (state.idle && coffee.idleLiquid && coffee.idleDose === dose) return coffee.idleLiquid;
   const t = state.t ?? 0;
   const retained = clamp(state.retainedFraction ?? 0);
   const bloom = clamp(state.bloom ?? 0);
-  const stirring = clamp((state.swirl ?? 0) * 0.85 + (state.stream ?? 0) * 0.35);
-  const wet = (state.pooledG ?? 0) > (state.surfaceClearG ?? 0.25);
-  const inset = pleats ? 0.077 : 0.036;
-  const floorY = dripper.floorY + 0.018;
-  const ceiling = dripper.rimY - 0.12;
-  const bedVolume = clamp(dose, 0.1, 120) * 0.072 * (1 + 0.15 * retained + 0.12 * bloom);
-  // The rendered volume comes from model mass. The geometry and unit scale
-  // here are illustrative; they do not modify the independent water solver.
-  const bedY = levelForVolume(dripper.contour, floorY, ceiling - 0.12, bedVolume, inset);
-  const surfaceY = wet
-    ? levelForVolume(dripper.contour, bedY, ceiling, Math.max(0, state.pooledG ?? 0) * 0.024, inset)
-    : bedY;
-  const bedRadius = radiusAt(dripper.contour, bedY) - inset;
-  const surfaceRadius = radiusAt(dripper.contour, surfaceY) - inset;
+  const ripple = clamp(state.ripple ?? 0);
+  const stirring = clamp((state.swirl ?? 0) * 0.85 + ripple * 0.5 + (state.stream ?? 0) * 0.12);
+  const { floorY, bedY, surfaceY, bedRadius, surfaceRadius, inset, wet, displayCapped } =
+    dripperFillLevels(coffee.profile, {
+      coffeeG: dose,
+      retainedFraction: retained,
+      bloom,
+      pooledG: state.pooledG ?? 0,
+      surfaceClearG: state.surfaceClearG ?? 0.25
+    });
   fillSleeve(coffee.bed, dripper.contour, floorY, bedY, inset);
   setDisk(coffee.bedTop, bedRadius, bedY + 0.001);
   coffee.bed.material.color.setHex(0xd5b99a).multiplyScalar(1 - 0.43 * retained);
@@ -634,12 +536,17 @@ export function updateCoffee(coffee, state) {
   }
   coffee.ripples.forEach((object, i) => {
     const progress = (t * 0.16 + i / 4) % 1;
-    object.visible = wet && stirring > 0.01;
+    object.visible = wet && ripple > 0.01;
     object.position.y = surfaceY + 0.008;
     object.scale.setScalar(0.022 + progress * surfaceRadius * 0.94);
-    object.material.opacity = (1 - progress) * stirring * 0.25;
+    object.material.opacity = (1 - progress) * ripple * 0.4;
   });
-  const liquid = { surfaceY, surfaceRadius, liquidY };
+  const liquid = {
+    surfaceY,
+    surfaceRadius,
+    liquidY,
+    displayCapped: displayCapped || (state.drainedG ?? 0) > server.capacityMl
+  };
   coffee.idleDose = dose;
   coffee.idleLiquid = state.idle ? liquid : null;
   return liquid;
@@ -691,17 +598,39 @@ export function createStream() {
     depthWrite: false
   });
   const stream = mesh(jetGeometry(), jetMaterial);
+  const steel = new THREE.MeshStandardMaterial({
+    color: 0x646967,
+    metalness: 0.88,
+    roughness: 0.34,
+    envMapIntensity: 0.85
+  });
+  const spout = mesh(gooseneckGeometry(), steel);
+  const lip = mesh(new THREE.TorusGeometry(0.04, 0.007, 8, 24), steel);
+  const nozzleDirection = new THREE.Vector3(0.15, -0.13, 0.06).normalize();
+  lip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nozzleDirection);
+  lip.position.set(...POUR_ORIGIN);
+  spout.add(lip);
+
   const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(0.025, 8, 6), dripMaterial, 12);
+  const drainThreads = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.009, 0.012, 1, 7),
+    dripMaterial.clone(),
+    3
+  );
+  drainThreads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  drainThreads.frustumCulled = false;
   stream.frustumCulled = false;
   drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   drops.frustumCulled = false;
   stream.renderOrder = 15;
-  drops.renderOrder = 15;
-  group.add(stream, drops);
+  drops.renderOrder = drainThreads.renderOrder = 15;
+  group.add(spout, stream, drops, drainThreads);
   return {
     group,
+    spout,
     stream,
     drops,
+    drainThreads,
     dummy: new THREE.Object3D(),
     center: new THREE.Vector3(),
     tangent: new THREE.Vector3(),
@@ -711,28 +640,30 @@ export function createStream() {
 }
 
 export function updateStream(visual, state, { surfaceY, surfaceRadius, liquidY }, dripper) {
-  const { stream, drops, dummy, center, tangent, normal, binormal } = visual;
+  const { spout, stream, drops, drainThreads, dummy, center, tangent, normal, binormal } = visual;
   const amount = clamp(state.stream ?? 0);
   const t = state.t ?? 0;
-  stream.visible = amount > 0.005;
+  spout.visible = stream.visible = amount > 0.005;
   if (stream.visible) {
     // Pours remain continuous and land inside the selected dripper's bed.
     const spread = Math.min(0.26, surfaceRadius * 0.62);
     const targetX = Math.sin(t * 0.38) * spread,
       targetZ = Math.cos(t * 0.38) * spread * 0.73;
-    const deltaY = surfaceY - 4.32;
+    const [startX, startY, startZ] = POUR_ORIGIN;
+    const deltaY = surfaceY - startY;
     const attribute = stream.geometry.attributes.position;
     for (let i = 0; i <= JET_SEGMENTS; i++) {
       const f = i / JET_SEGMENTS;
       center.set(
-        -0.22 * (1 - f) + targetX * f,
-        4.32 + deltaY * (f * 0.25 + f * f * 0.75),
-        -0.08 * (1 - f) + targetZ * f
+        startX * (1 - f) + targetX * f,
+        startY + deltaY * (f * 0.25 + f * f * 0.75),
+        startZ * (1 - f) + targetZ * f
       );
-      tangent.set(0.22 + targetX, deltaY * (0.25 + 1.5 * f), 0.08 + targetZ).normalize();
+      tangent.set(targetX - startX, deltaY * (0.25 + 1.5 * f), targetZ - startZ).normalize();
       normal.set(1, 0, 0).cross(tangent).normalize();
       binormal.crossVectors(tangent, normal).normalize();
-      const radius = (0.014 + 0.01 * amount) * Math.sqrt(1 - 0.32 * f);
+      const fallMeters = Math.max(0, (startY - center.y) * SCENE_UNIT_METERS);
+      const radius = (0.014 + 0.01 * amount) * jetRadiusScale(fallMeters);
       for (let side = 0; side < JET_SIDES; side++) {
         const angle = (side / JET_SIDES) * TAU;
         const c = Math.cos(angle) * radius,
@@ -750,13 +681,18 @@ export function updateStream(visual, state, { surfaceY, surfaceRadius, liquidY }
   }
 
   const drain = Math.max(0, state.drain ?? 0);
-  drops.visible = drain > 0.006;
+  // Faster drainage blends into continuous threads so packet cycles do not
+  // alias at accelerated replay speeds. The actual rate remains in the solver.
+  const continuous = clamp((drain - 2.5) / 1.5);
+  drops.visible = drain > 0.006 && continuous < 0.99;
+  drops.material.opacity = 0.88 * (1 - continuous);
   if (drops.visible) {
     const count = Math.max(1, Math.min(12, Math.ceil(drain * 4)));
     drops.count = count;
     for (let i = 0; i < count; i++) {
       const angle = ((i % dripper.outlets) * TAU) / dripper.outlets;
-      const phase = (t * (0.62 + Math.min(drain, 3) * 0.45) + i / count) % 1;
+      // Each visible packet retains its phase even when the active count changes.
+      const phase = ((state.drainDropProgress ?? 0) + i * 0.381966) % 1;
       dummy.position.set(
         Math.cos(angle) * dripper.outletRadius,
         dripper.drainY - (dripper.drainY - liquidY) * phase * phase,
@@ -769,5 +705,26 @@ export function updateStream(visual, state, { surfaceY, surfaceRadius, liquidY }
       drops.setMatrixAt(i, dummy.matrix);
     }
     drops.instanceMatrix.needsUpdate = true;
+  }
+
+  drainThreads.visible = continuous > 0.01;
+  drainThreads.material.opacity = 0.8 * continuous;
+  if (drainThreads.visible) {
+    drainThreads.count = dripper.outlets;
+    const height = Math.max(0.001, dripper.drainY - liquidY);
+    const width = clamp(Math.sqrt(drain / dripper.outlets / 2), 0.65, 2.2);
+    for (let index = 0; index < dripper.outlets; index++) {
+      const angle = (index * TAU) / dripper.outlets;
+      dummy.position.set(
+        Math.cos(angle) * dripper.outletRadius,
+        dripper.drainY - height / 2,
+        Math.sin(angle) * dripper.outletRadius
+      );
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(width, height, width);
+      dummy.updateMatrix();
+      drainThreads.setMatrixAt(index, dummy.matrix);
+    }
+    drainThreads.instanceMatrix.needsUpdate = true;
   }
 }

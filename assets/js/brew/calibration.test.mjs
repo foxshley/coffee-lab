@@ -98,3 +98,14 @@ test('comparison records reusable explicit overrides rather than flattening auto
   });
   assert.notEqual(overridden.beverage_g.modeled, report.beverage_g.modeled);
 });
+
+test('decimal-adjacent measured pours are not mistaken for overlapping pours', () => {
+  const adjacent = [
+    { start_s: 0.1, duration_s: 0.2, grams: 1 },
+    { start_s: 0.3, duration_s: 0.2, grams: 1 }
+  ];
+  assert.equal(compareWaterObservation(recipe, { pours: adjacent }).measured_water_g, 2);
+
+  const overlapping = [adjacent[0], { ...adjacent[1], start_s: 0.299 }];
+  assert.throws(() => compareWaterObservation(recipe, { pours: overlapping }), /non-overlapping/);
+});

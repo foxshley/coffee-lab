@@ -397,6 +397,9 @@
           <div><span id="brew-retained">0.0 g</span><small>Retained</small></div>
           <div><span id="brew-drained">0.0 g</span><small>Drained</small></div>
         </div>
+        <p id="brew-visual-limit" class="brew-help" role="status" hidden>
+          The illustrated vessel is at capacity. Modeled water figures remain unchanged.
+        </p>
         <div class="brew-transport">
           <button id="brew-play" type="button" aria-label="Pause replay">Ⅱ</button>
           <label class="sr-only" for="brew-timeline">Seek through modeled brewing time</label>
@@ -415,6 +418,124 @@
               agitation can use an explicit assumption rather than a calibrated effect.
               No extraction or TDS is predicted.
             </p>
+            <details class="brew-details" id="brew-measured">
+              <summary>Compare measured brew</summary>
+              <div class="brew-detail-body">
+                <p class="brew-help">
+                  Use the replay's equipment, temperature and assumptions with your actual coffee dose
+                  and complete measured pour schedule. All times are seconds from the same brew start.
+                  Nothing here is saved or used to fit the model automatically.
+                </p>
+                <form id="brew-measured-form" novalidate>
+                  <label class="brew-field-label">
+                    Actual coffee dose (g)
+                    <input
+                      data-measured="dose"
+                      class="brew-input"
+                      type="number"
+                      min="0"
+                      step="any"
+                    />
+                  </label>
+                  <div id="brew-measured-pours"></div>
+                  <template id="brew-measured-template">
+                    <fieldset class="brew-pour-row">
+                      <legend>Actual pour</legend>
+                      <div class="brew-pour-fields">
+                        <label class="brew-field-label">
+                          Start (s)
+                          <input
+                            data-measured="start"
+                            class="brew-input"
+                            type="number"
+                            min="0"
+                            step="any"
+                          />
+                        </label>
+                        <label class="brew-field-label">
+                          Duration (s)
+                          <input
+                            data-measured="duration"
+                            class="brew-input"
+                            type="number"
+                            min="0"
+                            step="any"
+                          />
+                        </label>
+                        <label class="brew-field-label">
+                          Water (g)
+                          <input
+                            data-measured="mass"
+                            class="brew-input"
+                            type="number"
+                            min="0"
+                            step="any"
+                          />
+                        </label>
+                        <label class="brew-field-label">
+                          Agitation
+                          <select data-measured="agitation" class="brew-input">
+                            <option value="">Not recorded</option>
+                            <option value="none">None</option>
+                            <option value="minimal">Minimal</option>
+                            <option value="swirl">Swirl</option>
+                            <option value="stir">Stir</option>
+                          </select>
+                        </label>
+                        <button data-measured-remove type="button" class="brew-remove">Remove</button>
+                      </div>
+                    </fieldset>
+                  </template>
+                  <button type="button" id="brew-measured-add">Add actual pour</button>
+                  <p class="brew-help">
+                    Enter the time at which no standing water remains after the last pour, or a final
+                    beverage weight and its measurement time. Both can be compared.
+                  </p>
+                  <div class="brew-grid">
+                    <label class="brew-field-label">
+                      Surface-clear time (s)
+                      <input
+                        data-measured="surface-clear"
+                        class="brew-input"
+                        type="number"
+                        min="0"
+                        step="any"
+                      />
+                    </label>
+                    <label class="brew-field-label">
+                      Beverage (g)
+                      <input
+                        data-measured="beverage"
+                        class="brew-input"
+                        type="number"
+                        min="0"
+                        step="any"
+                      />
+                    </label>
+                    <label class="brew-field-label">
+                      Beverage measured at (s)
+                      <input
+                        data-measured="beverage-at"
+                        class="brew-input"
+                        type="number"
+                        min="0"
+                        step="any"
+                      />
+                    </label>
+                  </div>
+                  <div class="brew-actions">
+                    <button type="submit">Compare</button>
+                    <button type="button" id="brew-measured-clear">Clear measurements</button>
+                  </div>
+                </form>
+                <div id="brew-measured-status" class="brew-help" role="status"></div>
+                <div id="brew-measured-result" aria-live="polite"></div>
+                <p>
+                  Difference = modeled minus observed. Beverage differences are approximate: the model
+                  tracks drained water only, excluding dissolved coffee solids. No TDS prediction.
+                </p>
+              </div>
+            </details>
           </div>
         </details>
       </div>
