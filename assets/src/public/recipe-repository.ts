@@ -2,6 +2,8 @@ import { parseRecipe } from '../brew/domain/recipe-codec';
 import type { Recipe } from '../brew/domain/recipe';
 import type { SaveRequest } from '../brew/transport/recipe-save';
 
+export { withLibraryLock } from './library-lock';
+
 export const STORAGE_KEY = 'coffee-lab.public.recipes.v1';
 
 interface Library {
@@ -144,8 +146,3 @@ export function createRecipeRepository(storage: Pick<Storage, 'getItem' | 'setIt
 }
 
 export type RecipeRepository = ReturnType<typeof createRecipeRepository>;
-
-/** Serialize competing writes from tabs on browsers supporting Web Locks. */
-export async function withLibraryLock<T>(operation: () => T): Promise<T> {
-  return navigator.locks ? navigator.locks.request(STORAGE_KEY, operation) : operation();
-}
