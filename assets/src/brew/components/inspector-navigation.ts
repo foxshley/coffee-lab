@@ -2,12 +2,27 @@ const compactViewport = '(max-width: 759px), (max-height: 500px)';
 const focusableSelector =
   'a[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex]';
 
+// A closed native disclosure can report layout rectangles for descendants
+// even though only its summary is a keyboard tab stop.
+function inClosedDisclosure(element: HTMLElement): boolean {
+  for (
+    let details = element.closest<HTMLDetailsElement>('details:not([open])');
+    details;
+    details = details.parentElement?.closest<HTMLDetailsElement>('details:not([open])') ?? null
+  ) {
+    if (!details.querySelector(':scope > summary')?.contains(element)) return true;
+  }
+
+  return false;
+}
+
 function focusableElements(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>(focusableSelector)).filter(
     (element) =>
       element.tabIndex >= 0 &&
       !element.matches(':disabled, [inert]') &&
-      !element.closest('[inert]') &&
+      !element.closest('[inert], [hidden]') &&
+      !inClosedDisclosure(element) &&
       element.getClientRects().length > 0
   );
 }
