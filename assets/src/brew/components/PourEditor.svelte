@@ -6,11 +6,15 @@
   let { draft = $bindable() }: { draft: EditorDraft } = $props();
   let list: HTMLDivElement;
   let addButton: HTMLButtonElement;
+  let expandedId = $state<number | null>(null);
 
   async function addPour() {
     if (draft.pours.length >= MAX_POURS) return;
 
-    draft.pours.push(newDraftPour(draft));
+    const pour = newDraftPour(draft);
+    draft.pours.push(pour);
+    expandedId = pour.id;
+
     await tick();
     list.lastElementChild?.querySelector<HTMLInputElement>('[data-pour="grams"]')?.focus();
   }
@@ -19,22 +23,23 @@
     if (draft.pours.length <= 1) return;
 
     draft.pours.splice(index, 1);
+    const next = Math.min(index, draft.pours.length - 1);
+    expandedId = draft.pours[next].id;
+
     await tick();
-    const adjacent = list.children[Math.min(index, draft.pours.length - 1)];
-    (adjacent?.querySelector<HTMLInputElement>('[data-pour="start"]') ?? addButton).focus();
+    (
+      list.children[next]?.querySelector<HTMLInputElement>('[data-pour="start"]') ?? addButton
+    ).focus();
   }
 </script>
-
-<p class="brew-help">
-  Edit individual pours. Leave duration and rate unknown by choosing “Unspecified”. The simulation
-  uses a separate assumption, not a recorded measurement.
-</p>
 
 <div id="brew-pour-list" bind:this={list}>
   {#each draft.pours as pour, index (pour.id)}
     <PourRow
       bind:pour={draft.pours[index]}
       {index}
+      expanded={expandedId === pour.id}
+      onToggle={() => (expandedId = expandedId === pour.id ? null : pour.id)}
       removable={draft.pours.length > 1}
       onRemove={() => removePour(index)}
     />
@@ -50,3 +55,10 @@
 >
   + Add pour
 </button>
+
+<style>
+  #brew-pour-list {
+    display: grid;
+    gap: var(--brew-space-sm);
+  }
+</style>
