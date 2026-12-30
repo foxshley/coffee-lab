@@ -53,6 +53,12 @@
     font-size: var(--brew-type-context-size);
   }
 
+  /* The compact equipment inspector is modal. Hide this sibling notice
+     until the editor closes so its dismiss button cannot escape focus isolation. */
+  :global(body:has(#brew-studio .brew-inspector[aria-modal='true'])) .update-notice {
+    visibility: hidden;
+  }
+
   .update-notice > div {
     min-width: 0;
     overflow-wrap: anywhere;

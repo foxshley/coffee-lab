@@ -307,6 +307,31 @@ try {
   assert.ok(geometry.left >= 0 && geometry.right <= geometry.width && geometry.width === 320);
   assert.ok(geometry.top >= 60 && geometry.buttonHeight >= 44);
   assert.equal(geometry.role, 'status');
+  // A notice belongs to the shell and must not expose a control while
+  // the compact inspector declares itself modal.
+  await first(`(() => {
+    const studio = document.createElement('main');
+    studio.id = 'brew-studio';
+    const inspector = document.createElement('section');
+    inspector.className = 'brew-inspector';
+    inspector.setAttribute('aria-modal', 'true');
+    studio.append(inspector);
+    document.body.append(studio);
+  })()`);
+  assert.equal(
+    await first("getComputedStyle(document.querySelector('.update-notice')).visibility"),
+    'hidden'
+  );
+  await first("document.querySelector('.update-notice button').focus()");
+  assert.equal(
+    await first("document.activeElement === document.querySelector('.update-notice button')"),
+    false
+  );
+  await first("document.querySelector('#brew-studio').remove()");
+  assert.equal(
+    await first("getComputedStyle(document.querySelector('.update-notice')).visibility"),
+    'visible'
+  );
   await first("document.querySelector('.update-notice button').click()");
   assert.equal(await first("!!document.querySelector('.update-notice')"), false);
 
