@@ -31,13 +31,13 @@ defmodule CoffeeLabWeb.RecipeWorkflowTest do
     assert has_element?(
              view,
              ~s(#recipe-weekday-pour a[href="/brew/weekday-pour/2"]),
-             "Open in studio"
+             "Open recipe"
            )
 
     assert has_element?(
              view,
              ~s(#recipe-weekday-pour a[href="/timer/weekday-pour/2"]),
-             "Brew timer"
+             "Timer"
            )
   end
 
