@@ -16,6 +16,14 @@ Test from the project root: `node --test assets/js/brew/physics.test.mjs`.
 
 ## Rendering water motion
 
+The 3D and 2D overhead views consume the same water samples, fill geometry,
+and replay clock. The 2D view uses Canvas without creating a WebGL renderer.
+Switching views preserves the current recipe and playhead. The preferred view
+is stored in the browser. If 3D is unavailable, the studio uses 2D; reduced
+motion uses the static step guide. Neither view adds measured flow, pour paths,
+or extraction data.
+
+
 The replay derives bloom, ripples, rotation and drip timing from the water
 model. Bloom follows retained water from first wetting, even before standing
 water appears. Surface ripples depend on resolved inflow and standing water

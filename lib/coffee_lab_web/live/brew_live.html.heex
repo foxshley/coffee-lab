@@ -9,6 +9,7 @@
     data-can-save={to_string(@can_save)}
   >
     <canvas id="brew-scene" aria-label="Illustrative 3D pour-over" hidden></canvas>
+    <canvas id="brew-overhead-scene" aria-label="Illustrative 2D overhead pour-over" hidden></canvas>
     <div id="brew-fallback">
       <.icon name="hero-beaker" class="size-16" />
       <p>Step guide</p>
@@ -26,13 +27,24 @@
           aria-label="Real brew timer"
           title="Uses the saved recipe revision, not the unsaved draft"
         >Timer</.link>
-        <span class="sr-only" id="brew-renderer-tag">STEP GUIDE</span>
+        <span class="sr-only" id="brew-renderer-tag" role="status">Step guide</span>
       </nav>
     </header>
-    <div class="brew-cameras" id="brew-cameras" role="group" aria-label="Camera view" hidden>
-      <button type="button" data-brew-camera="auto" aria-pressed="true">Auto</button>
-      <button type="button" data-brew-camera="overhead" aria-pressed="false">Overhead</button>
-      <button type="button" data-brew-camera="macro" aria-pressed="false">Macro</button>
+    <div class="brew-view-controls" id="brew-view-controls" hidden>
+      <div class="brew-cameras" id="brew-views" role="group" aria-label="Simulation view">
+        <button type="button" data-brew-view="3d" aria-pressed="true">3D</button>
+        <button
+          type="button"
+          data-brew-view="2d"
+          aria-pressed="false"
+          title="Lightweight overhead simulation"
+        >2D</button>
+      </div>
+      <div class="brew-cameras" id="brew-cameras" role="group" aria-label="Camera view" hidden>
+        <button type="button" data-brew-camera="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-brew-camera="overhead" aria-pressed="false">Overhead</button>
+        <button type="button" data-brew-camera="macro" aria-pressed="false">Macro</button>
+      </div>
     </div>
 
     <section class="brew-dock" aria-label="Brewing controls">

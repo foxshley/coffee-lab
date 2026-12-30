@@ -8,6 +8,8 @@ import {
 } from './physics.mjs';
 import { formatTime, replayState, REPLAY_SPEED, validateResolvedSchedule } from './replay.mjs';
 import { createScene } from './scene.mjs';
+import { createOverheadScene } from './overhead-scene.mjs';
+import { createViewController } from './view-controller.mjs';
 import { shouldDrawFrame, shouldContinueRendering } from './frame-pacing.mjs';
 import { mountCalibrationPanel } from './calibration-panel.mjs';
 
@@ -31,6 +33,10 @@ function mountStudio(root, saveRecipe) {
   const $ = (selector) => root.querySelector(selector);
   const controls = {
     canvas: $('#brew-scene'),
+    overhead: $('#brew-overhead-scene'),
+    views: $('#brew-views'),
+    viewControls: $('#brew-view-controls'),
+    dock: $('.brew-dock'),
     fallback: $('#brew-fallback'),
     cameras: $('#brew-cameras'),
     sourceStatus: $('#brew-load-status'),
@@ -50,6 +56,7 @@ function mountStudio(root, saveRecipe) {
     visualLimit: $('#brew-visual-limit')
   };
   const cameraButtons = [...controls.cameras.querySelectorAll('[data-brew-camera]')];
+  const viewButtons = [...controls.views.querySelectorAll('[data-brew-view]')];
   const statKeys = ['poured', 'pooled', 'retained', 'drained'];
   const statOutputs = statKeys.map((key) => $(`#brew-${key}`));
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -68,7 +75,25 @@ function mountStudio(root, saveRecipe) {
   let replaySetup = null;
   let cameraMode = 'auto';
   let renderer = null;
-  let rendererFailed = false;
+  const preferenceKey = 'coffee-lab.studio-view';
+  let initialView = '3d';
+  try {
+    initialView =
+      new URLSearchParams(window.location.search).get('view') ||
+      localStorage.getItem(preferenceKey) ||
+      '3d';
+  } catch {
+    // Storage can be blocked by private browsing. The session still works.
+  }
+  const view = createViewController({
+    initialView,
+    create3D: () => createScene(controls.canvas),
+    create2D: () =>
+      createOverheadScene(controls.overhead, () => ({
+        top: controls.viewControls.getBoundingClientRect().bottom + 8,
+        bottom: controls.dock.getBoundingClientRect().top - 8
+      }))
+  });
   let running = false;
   let t = 0;
   let startTime = 0;
@@ -156,25 +181,28 @@ function mountStudio(root, saveRecipe) {
   on($('#brew-model-reset'), 'click', () => resetModel());
 
   function configureRenderer() {
-    if (!reduced.matches && !renderer && !rendererFailed) {
-      try {
-        renderer = createScene(controls.canvas);
-      } catch {
-        rendererFailed = true;
-      }
-    }
-    controls.canvas.hidden = !renderer || reduced.matches;
-    controls.fallback.hidden = !controls.canvas.hidden;
-    controls.cameras.hidden = controls.canvas.hidden;
-    $('#brew-renderer-tag').textContent = controls.canvas.hidden
-      ? 'STEP GUIDE'
-      : '3D · WATER MODEL';
+    renderer = view.configure(reduced.matches);
+    const webgl = view.mode === '3d';
+    const overhead = view.mode === '2d';
+    controls.canvas.hidden = !webgl;
+    controls.overhead.hidden = !overhead;
+    controls.fallback.hidden = Boolean(renderer);
+    controls.cameras.hidden = !webgl;
+    controls.viewControls.hidden = reduced.matches;
+    viewButtons.forEach((button) => {
+      const mode = button.dataset.brewView;
+      button.disabled = view.unavailable(mode);
+      button.setAttribute('aria-pressed', String(view.mode === mode));
+    });
+    $('#brew-renderer-tag').textContent = webgl
+      ? '3D view'
+      : overhead
+        ? '2D overhead view'
+        : 'Step guide';
   }
 
   function loseRenderer() {
-    rendererFailed = true;
-    renderer?.dispose();
-    renderer = null;
+    view.fail(view.mode);
     configureRenderer();
   }
 
@@ -185,7 +213,7 @@ function mountStudio(root, saveRecipe) {
     }
     const state = replayState(simulation, t, (now - mountedAt) / 1000);
     let displayCapped = false;
-    if (renderer && !controls.canvas.hidden) {
+    if (renderer) {
       try {
         const setup = simulation ? replaySetup : preview;
         displayCapped = renderer.draw({
@@ -196,6 +224,7 @@ function mountStudio(root, saveRecipe) {
         });
       } catch {
         loseRenderer();
+        if (renderer) wakeCamera();
       }
     }
 
@@ -228,14 +257,15 @@ function mountStudio(root, saveRecipe) {
   function renderLoop(now) {
     raf = 0;
     if (document.hidden || signal.aborted) return;
-    // WebGL motion follows the display refresh, including camera-only changes.
-    // The static step guide needs only periodic updates during playback.
-    if (shouldDrawFrame(!controls.canvas.hidden, now - lastDraw)) {
+    // Visible renderers follow the display refresh. The step guide only needs
+    // periodic updates during playback.
+    if (shouldDrawFrame(Boolean(renderer), now - lastDraw)) {
       lastDraw = now;
       renderFrame(now);
     }
 
     if (
+      !raf &&
       shouldContinueRendering({
         running,
         webglVisible: !controls.canvas.hidden,
@@ -250,14 +280,14 @@ function mountStudio(root, saveRecipe) {
   function wakeCamera(now = performance.now()) {
     settleUntil = now + 1100;
 
-    if (controls.canvas.hidden) {
+    if (!renderer) {
       renderFrame(now);
       lastDraw = now;
     }
 
     // Coalesce changes into one frame instead of drawing in click handlers.
     // A stationary camera can sleep until the next interaction.
-    if (!raf && !document.hidden && (running || !controls.canvas.hidden)) {
+    if (!raf && !document.hidden && (running || renderer)) {
       renderer?.resetClock();
       raf = requestAnimationFrame(renderLoop);
     }
@@ -497,17 +527,32 @@ function mountStudio(root, saveRecipe) {
     wakeCamera();
   });
 
+  on(controls.views, 'click', (event) => {
+    const button = event.target.closest('[data-brew-view]');
+    if (!button || button.disabled) return;
+    const mode = button.dataset.brewView;
+    view.select(mode);
+    try {
+      localStorage.setItem(preferenceKey, mode);
+    } catch {
+      // Switching views does not depend on persistent storage.
+    }
+    configureRenderer();
+    wakeCamera();
+  });
+
   on(reduced, 'change', () => {
     configureRenderer();
     wakeCamera();
   });
   on(controls.canvas, 'webglcontextlost', (event) => {
     event.preventDefault();
-    loseRenderer();
+    view.fail('3d');
+    configureRenderer();
     wakeCamera();
   });
   on(controls.canvas, 'webglcontextrestored', () => {
-    rendererFailed = false;
+    view.restore('3d');
     configureRenderer();
     wakeCamera();
   });
@@ -530,6 +575,6 @@ function mountStudio(root, saveRecipe) {
     clearTimeout(saveTimeout);
     abort.abort();
     cancelAnimationFrame(raf);
-    renderer?.dispose();
+    view.dispose();
   };
 }

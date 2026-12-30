@@ -44,7 +44,8 @@
   display: none !important;
 }
 
-#brew-scene {
+#brew-scene,
+#brew-overhead-scene {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -162,13 +163,23 @@
   text-decoration: underline;
 }
 
-.brew-cameras {
+.brew-view-controls {
   position: absolute;
   z-index: 3;
   top: calc(max(16px, env(safe-area-inset-top)) + 52px);
   right: var(--brew-edge);
+  left: var(--brew-edge);
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.brew-cameras {
   display: flex;
   gap: 2px;
+  pointer-events: auto;
   padding: 3px;
   border: 1px solid var(--brew-line);
   border-radius: 30px;
@@ -690,11 +701,13 @@
   .brew-header {
     inset-inline: max(15px, var(--brew-edge));
   }
-  .brew-cameras {
+  .brew-view-controls {
     top: calc(max(16px, env(safe-area-inset-top)) + 49px);
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
+    justify-content: center;
+    gap: 6px;
+  }
+  #brew-studio #brew-views button {
+    padding-inline: 9px;
   }
   #brew-studio .brew-cameras button {
     min-height: 39px;

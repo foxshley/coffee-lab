@@ -155,6 +155,16 @@ try {
   await call('Page.enable');
   await call('Log.enable');
   await call('Runtime.enable');
+  await call('Page.addScriptToEvaluateOnNewDocument', {
+    source: `window.__brewContextRequests = [];
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        if (this.id === 'brew-scene' || this.id === 'brew-overhead-scene') {
+          window.__brewContextRequests.push([this.id, type]);
+        }
+        return getContext.call(this, type, ...args);
+      };`
+  });
   await size(1280, 850);
   await call('Page.navigate', { url: endpoint.href });
   await until(ready, 'baseline loaded and hooks mounted');
@@ -229,6 +239,18 @@ try {
   await evaluate(`document.querySelector('#brew-draft-details').open=false`);
   await sleep(600);
   await snapshot('brew-v60-beaker');
+  await click('[data-brew-view="2d"]');
+  await until(() => shot('#brew-overhead-scene'), '2D overhead view');
+  assert.equal(await shot('#brew-scene'), false);
+  assert.equal(await shot('#brew-cameras'), false);
+  await until(
+    () =>
+      evaluate("document.querySelector('#brew-overhead-scene').dataset.dripperProfile === 'v60'"),
+    '2D V60 geometry'
+  );
+  await snapshot('brew-desktop-2d');
+  await click('[data-brew-view="3d"]');
+  await until(() => shot('#brew-scene'), 'return to 3D');
   await evaluate(`document.querySelector('#brew-templates').open=true`);
   const starters = [
     ['deep27-small', 8, 120, 'CAFEC Deep 27', 3],
@@ -520,7 +542,7 @@ try {
     assert.equal(await evaluate(`document.querySelector('#brew-save-new').disabled`), true);
     assert.match(
       await evaluate(`document.querySelector('#brew-save-hint').textContent`),
-      /saving is disabled/
+      /Changes stay in this session/
     );
     if (process.env.BREW_TEST_PHASE5 === '1') {
       await call('Page.navigate', { url: new URL('/catalog', origin).href });
@@ -628,6 +650,20 @@ try {
     /2 pours use an assumed 3 g\/s/
   );
 
+  const pausedState = () =>
+    evaluate(`[
+    document.querySelector('#brew-time').value,
+    ...['poured', 'pooled', 'retained', 'drained'].map(k => document.querySelector('#brew-'+k).textContent)
+  ]`);
+  const beforeViewSwitch = await pausedState();
+  await click('[data-brew-view="2d"]');
+  await until(() => shot('#brew-overhead-scene'), 'paused 2D replay');
+  assert.deepEqual(await pausedState(), beforeViewSwitch);
+  await snapshot('brew-desktop-2d-paused');
+  await click('[data-brew-view="3d"]');
+  await until(() => shot('#brew-scene'), 'paused 3D replay');
+  assert.deepEqual(await pausedState(), beforeViewSwitch);
+
   // Measured comparisons never substitute planned values or mutate the draft.
   await evaluate(`document.querySelector('#brew-measured').open=true`);
   const measured = (name) => `[data-measured="${name}"]`;
@@ -695,6 +731,20 @@ try {
     'portrait instrument dock remains compact'
   );
   await snapshot('brew-mobile-idle');
+  await click('[data-brew-view="2d"]');
+  await until(() => shot('#brew-overhead-scene'), 'portrait 2D view');
+  await snapshot('brew-mobile-2d');
+  await call('Page.navigate', { url: endpoint.href });
+  await until(ready, 'remember lightweight view on reload');
+  assert.equal(await shot('#brew-overhead-scene'), true);
+  assert.equal(await shot('#brew-scene'), false);
+  assert.deepEqual(
+    await evaluate("window.__brewContextRequests.filter(([, type]) => type.startsWith('webgl'))"),
+    [],
+    '2D preference avoids creating a WebGL context'
+  );
+  await click('[data-brew-view="3d"]');
+  await until(() => shot('#brew-scene'), 'return to 3D on mobile');
 
   await call('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
@@ -711,10 +761,12 @@ try {
   await evaluate(
     `document.querySelector('#brew-scene').dispatchEvent(new Event('webglcontextlost', {cancelable: true}))`
   );
-  await until(() => shot('#brew-fallback'), 'fallback after synthetic context loss');
+  await until(() => shot('#brew-overhead-scene'), '2D fallback after synthetic context loss');
+  assert.equal(await shot('#brew-scene'), false);
+  assert.equal(await shot('#brew-fallback'), false);
   assert.deepEqual(errors, [], 'no application console errors');
   console.log(
-    'Passed desktop and portrait WebGL, baseline, draft validation, model playback, camera, and both fallbacks.'
+    'Passed desktop and portrait 3D/2D, draft validation, shared playback, camera, preferences, and fallbacks.'
   );
 } finally {
   socket?.close();
