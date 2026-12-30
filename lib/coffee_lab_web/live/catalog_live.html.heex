@@ -6,10 +6,12 @@
     </nav>
     <header class="library-heading">
       <p class="brew-eyebrow">REUSABLE PRESETS</p><h1>Beans &amp; equipment.</h1><p>
-        Select a preset while editing a recipe. Historical snapshots are unchanged.
+        Keep your beans and equipment together for future recipes.
       </p>
     </header>
-    <p :if={!@can_save} class="library-notice">Reference mode · presets cannot be saved.</p>
+    <p :if={!@can_save} class="library-notice">
+      Saving presets is unavailable in this preview. Choose equipment in the studio.
+    </p>
     <div class="library-grid">
       <section class="library-card">
         <h2>Beans</h2>

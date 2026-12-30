@@ -38,7 +38,7 @@
     <section class="brew-dock" aria-label="Brewing controls">
       <div class="brew-dock-heading">
         <p class="brew-eyebrow" id="brew-phase-meta">SET UP YOUR BREW</p>
-        <h1 id="brew-phase">Brew studio</h1>
+        <h1 id="brew-phase">{@selected["title"]}</h1>
         <div class="brew-dock-context">
           <p id="brew-subtitle">Brew studio</p>
           <span id="brew-ratio-panel" title="Brew ratio">
@@ -48,7 +48,7 @@
         </div>
       </div>
 
-      <p class="brew-status" id="brew-load-status" role="status">Loading baseline recipe…</p>
+      <p class="brew-status" id="brew-load-status" role="status">Loading recipe…</p>
       <noscript><p class="brew-help">
         Enable JavaScript to edit and replay a brew, or open Recipes to read the saved guide.
       </p></noscript>
@@ -124,10 +124,10 @@
             id="brew-start"
             class="brew-primary"
             type="submit"
-            title="Start the 6× model replay"
+            title="Preview the brew at 6× speed"
             disabled
           >
-            Start brew <span aria-hidden="true">→</span>
+            Simulate brew <span aria-hidden="true">→</span>
           </button>
         </div>
         <div id="brew-validation" class="brew-validation" hidden>
@@ -155,11 +155,8 @@
                 <button id="brew-apply-template" type="button" disabled>Apply template</button>
               </div>
               <p class="brew-help">
-                Complete recipes load their own dose, water, temperature, equipment and pours.
-                These starters are planned examples, not measured brews. Adjust the grinder and
-                use a suitable dripper and server size. Pour patterns keep the current dose and
-                water but replace the schedule and clear its drawdown target. Nothing is saved
-                automatically. Open a library recipe to reuse it as a draft.
+                Choose a complete recipe or apply a pour pattern to your current dose and water.
+                Adjust the grind to suit your beans. These are recipe guides, not measured brews.
               </p>
               <p id="brew-template-status" role="status"></p>
             </div>
@@ -174,7 +171,7 @@
             <div class="brew-detail-body">
               <p id="brew-pour-summary"></p>
               <div class="brew-grid">
-                <label class="brew-field-label">Bean preset<select
+                <label class="brew-field-label" hidden={@beans == []}>Bean preset<select
                   data-catalog-field="bean"
                   class="brew-input"
                 ><option value="">Choose preset</option><option
@@ -186,7 +183,7 @@
                 <label
                   :for={kind <- [:grinder, :dripper, :filter, :server]}
                   class="brew-field-label"
-                >{kind} preset<select
+                >{Phoenix.Naming.humanize(kind)} preset<select
                   data-catalog-field={kind}
                   class="brew-input"
                 ><option value="">Choose preset</option><option
@@ -363,16 +360,18 @@
             </div>
           </details>
           <details class="brew-details" id="brew-save-details" name="brew-tools">
-            <summary>{if @can_save, do: "Save", else: "Read-only"}</summary>
+            <summary>{if @can_save, do: "Save", else: "Preview"}</summary>
             <div class="brew-detail-body">
-              <p id="brew-current-revision"></p>
+              <p id="brew-current-revision" hidden={!@can_save}></p>
               <p :if={@can_save} id="brew-draft-note">
-                Edits remain local until an explicit save. The replay assumptions are saved separately from recipe facts.
+                Save when you're happy with your recipe. Earlier versions and their settings are kept.
               </p>
               <p id="brew-save-hint">
-                Save a new immutable revision, or save the draft under a new recipe slug.
+                {if @can_save,
+                  do: "Update this recipe or save a separate recipe.",
+                  else: "Try any recipe and adjust the brew. Changes stay in this session."}
               </p>
-              <label class="brew-field-label">New recipe slug
+              <label class="brew-field-label" hidden={!@can_save}>New recipe ID
               <input
                 id="brew-new-slug"
                 class="brew-input"
@@ -380,9 +379,9 @@
                 maxlength="80"
                 placeholder="e.g. morning-bloom"
               /></label>
-              <div class="brew-actions">
+              <div class="brew-actions" hidden={!@can_save}>
                 <button type="button" id="brew-save-new" disabled>Save new recipe</button>
-                <button type="button" id="brew-save-revision" disabled>Save next revision</button>
+                <button type="button" id="brew-save-revision" disabled>Save new version</button>
               </div>
               <p id="brew-save-status" role="status"></p>
             </div>

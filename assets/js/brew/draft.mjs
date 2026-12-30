@@ -198,7 +198,7 @@ export function mountDraft(root, signal, { showError, onUpdate }) {
       }
     }
     $('#brew-hardware-note').textContent =
-      'Recognized presets change the model; custom names are saved with generic preview geometry and assumptions.';
+      'Choose a supported brewer for its 3D shape and water model. Other equipment uses a general approximation.';
   }
 
   function update() {

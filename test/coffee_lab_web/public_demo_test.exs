@@ -53,7 +53,7 @@ defmodule CoffeeLabWeb.PublicDemoTest do
     conn = gate(request("/api/recipes/baseline"))
     recipe = Jason.decode!(conn.resp_body)
     assert recipe["recipe_slug"] == "public-pour-over"
-    assert recipe["title"] == "Public Pour-over"
+    assert recipe["title"] == "Everyday V60"
     assert recipe["coffee_g"] == 12
     assert Recipes.baseline() == recipe
     assert Recipes.list_recipes(query: "sweet") == []
@@ -131,7 +131,13 @@ defmodule CoffeeLabWeb.PublicDemoTest do
   test "connected demo LiveView is read-only and never paints owner recipe" do
     conn = gate(request("/brew"))
     assert {:ok, view, html} = live(conn)
-    assert html =~ "Public Pour-over"
+    assert html =~ "Everyday V60"
+    assert has_element?(view, "#brew-phase", "Everyday V60")
+    assert has_element?(view, "#brew-save-details summary", "Preview")
+    assert has_element?(view, "#brew-save-details label[hidden] #brew-new-slug")
+    assert has_element?(view, "#brew-save-details div[hidden] #brew-save-new")
+    assert has_element?(view, "#brew-save-hint", "Changes stay in this session")
+    refute html =~ "Public Pour-over"
     refute html =~ "sweet-and-silky"
 
     assert render_hook(view, "save_recipe", %{
@@ -146,7 +152,7 @@ defmodule CoffeeLabWeb.PublicDemoTest do
   test "the demo library exposes only the public revision and no observation history" do
     conn = gate(request("/recipes/public-pour-over?revision=2&compare=1"))
     assert {:ok, view, _html} = live(conn)
-    assert has_element?(view, "#revision-1 h2", "Public Pour-over")
+    assert has_element?(view, "#revision-1 h2", "Everyday V60")
     assert has_element?(view, "#revision-notice", "Showing the latest revision")
     refute has_element?(view, "#revision-picker")
     refute has_element?(view, "#revision-differences")

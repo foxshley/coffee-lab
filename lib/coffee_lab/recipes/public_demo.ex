@@ -5,7 +5,7 @@ defmodule CoffeeLab.Recipes.PublicDemo do
     %{
       "schema_version" => CoffeeLab.Recipes.Contract.version(),
       "recipe_slug" => "public-pour-over",
-      "title" => "Public Pour-over",
+      "title" => "Everyday V60",
       "revision" => 1,
       "coffee_g" => 12,
       "water_g" => 200,

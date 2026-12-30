@@ -31,7 +31,9 @@
       <div class="library-actions">
         <button id="timer-toggle" type="button" class="library-button library-primary">Start</button>
         <button id="timer-reset" type="button" class="library-button">Reset</button>
-        <button id="timer-finish" type="button" class="library-button" disabled>Finish &amp; log</button>
+        <button id="timer-finish" type="button" class="library-button" disabled>{if @can_save,
+          do: "Finish & log",
+          else: "Finish"}</button>
       </div>
       <ol class="timer-steps">
         <li
@@ -47,7 +49,7 @@
       </ol>
     </section>
     <p :if={!@can_save} class="library-notice">
-      Read-only timer. Brew logs are not saved.
+      Follow the pours at your own pace. This preview does not save brew logs.
     </p>
     <section id="timer-log" class="library-card timer-log" hidden>
       <h2>Record your actual brew</h2>

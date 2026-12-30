@@ -3,16 +3,20 @@
     <nav class="library-nav" aria-label="Coffee Lab">
       <.link navigate={~p"/recipes"} class="brew-brand"><i></i> COFFEE LAB / RECIPES</.link>
       <.link navigate={~p"/brew"} class="library-button">Open studio ↗</.link>
-      <.link navigate={~p"/catalog"} class="library-button">Catalog</.link>
+      <.link :if={!@read_only} navigate={~p"/catalog"} class="library-button">Catalog</.link>
     </nav>
     <p :if={@read_only} class="library-notice">
-      Read-only library. You can use the studio and timer, but changes are not saved.
+      Explore a recipe, simulate it, or brew along with the timer. Changes are not saved in this preview.
     </p>
 
     <%= if @live_action == :index do %>
       <header class="library-heading">
-        <p class="brew-eyebrow">YOUR BREW NOTEBOOK</p><h1>Recipe library.</h1><p>
-          Find a recipe, review its history or open it in the studio.
+        <p class="brew-eyebrow">
+          {if @read_only, do: "RECIPE COLLECTION", else: "YOUR BREW NOTEBOOK"}
+        </p><h1>Recipe library.</h1><p>
+          {if @read_only,
+            do: "Find a recipe and explore the brewing process.",
+            else: "Find a recipe, review its history or open it in the studio."}
         </p>
       </header>
       <.form
@@ -28,7 +32,7 @@
           label="Search recipes"
           phx-debounce="350"
           maxlength="120"
-          placeholder="Title, bean, dripper or slug"
+          placeholder="Recipe, bean or brewer"
           class="brew-input"
         />
         <button type="submit" class="library-button">Search</button>
@@ -36,9 +40,11 @@
       <div id="recipe-list" phx-update="stream" class="library-grid">
         <p id="recipe-empty" class="hidden only:block">No matching recipes.</p>
         <article :for={{dom_id, recipe} <- @streams.recipes} id={dom_id} class="library-card">
-          <p class="brew-eyebrow">{device(recipe)} · Revision {recipe["revision"]}</p>
+          <p class="brew-eyebrow">
+            {device(recipe)}<span :if={!@read_only}> · Revision {recipe["revision"]}</span>
+          </p>
           <h2>{recipe["title"]}</h2>
-          <p>{recipe["bean"] || "Bean unspecified"}</p>
+          <p :if={recipe["bean"]}>{recipe["bean"]}</p>
           <p class="library-stats">
             {recipe["coffee_g"]} g coffee · {recipe["water_g"]} g water · 1:{ratio(recipe)}
           </p>
@@ -58,7 +64,7 @@
           </div>
         </article>
       </div>
-      <p class="library-note">Showing up to 50 latest recipe matches.</p>
+      <p :if={!@read_only} class="library-note">Showing up to 50 matching recipes.</p>
     <% else %>
       <.link navigate={~p"/recipes"} class="library-back">← All recipes</.link>
       <header class="library-heading">

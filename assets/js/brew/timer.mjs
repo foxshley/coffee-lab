@@ -126,7 +126,7 @@ export const BrewTimer = {
     add('#timer-finish', 'click', () => {
       pause();
       finished = true;
-      $('#timer-log').hidden = false;
+      $('#timer-log').hidden = !canSave;
       draw();
     });
     add('#timer-form', 'submit', (event) => {

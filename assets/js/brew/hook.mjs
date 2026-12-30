@@ -302,8 +302,6 @@ function mountStudio(root, saveRecipe) {
       button.disabled = !canSave;
     });
     if (!canSave) {
-      $('#brew-save-hint').textContent =
-        'Reference mode: saving is disabled because the database is not running.';
       $('#brew-new-slug').disabled = true;
     }
     if (focus) controls.start.focus({ preventScroll: true });
@@ -319,7 +317,7 @@ function mountStudio(root, saveRecipe) {
     draft.form.hidden = true;
     controls.playback.hidden = false;
     controls.ratio.hidden = true;
-    controls.meta.textContent = 'MODELED WATER BALANCE';
+    controls.meta.textContent = 'BREW SIMULATION · 6×';
     controls.seek.max = String(sim.duration_s);
     const assumed = sim.pours.filter((pour) => pour.assumed_rate).length;
     const params = sim.parameters;
@@ -335,7 +333,7 @@ function mountStudio(root, saveRecipe) {
       `Surface-clear threshold: ${params.surface_clear_g} g pooled. These settings are not measurements.`;
     const target = draftRecipe.target_drawdown_s;
     controls.target.textContent = target
-      ? `Baseline target: ${formatTime(target.min)}–${formatTime(target.max)}. Not an observed time or an input to the solver.`
+      ? `Recipe target: ${formatTime(target.min)}–${formatTime(target.max)}. Not an observed time or an input to the solver.`
       : 'No target drawdown is recorded.';
     $('#brew-model').open = false;
     $('#brew-measured').open = false;
@@ -358,7 +356,7 @@ function mountStudio(root, saveRecipe) {
   async function loadRecipe() {
     controls.retry.hidden = true;
     controls.sourceStatus.hidden = false;
-    controls.sourceStatus.textContent = 'Loading baseline recipe…';
+    controls.sourceStatus.textContent = 'Loading recipe…';
     try {
       let data;
       if (root.dataset.baselineUrl) {
@@ -401,7 +399,7 @@ function mountStudio(root, saveRecipe) {
         const slug = $('#brew-new-slug').value.trim();
         if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80) {
           $('#brew-new-slug').focus();
-          throw new Error('Use a unique slug of lowercase letters, numbers and hyphens.');
+          throw new Error('Use a unique recipe ID with lowercase letters, numbers and hyphens.');
         }
         dto.recipe_slug = slug;
       }
