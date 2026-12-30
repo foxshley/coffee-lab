@@ -84,7 +84,7 @@ An empty database does not restore previous recipes. Keep backups on a separate
 device or storage service.
 The container target runs the server-backed app and database.
 OAuth MCP tunnel setup and public access are not configured for these targets.
-For a static deployment, see the [offline web app guide](../docs/public-edition.md).
+For a static deployment, see the [offline web app guide](../docs/offline-web-app.md).
 For a read-only server demonstration, see the [demo guide](demo/README.md).
 
 ## Remote Linux or AWS EC2

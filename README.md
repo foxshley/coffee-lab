@@ -30,7 +30,7 @@ npm run build:public --prefix assets
 ```
 
 Publish `assets/public-dist` on an HTTPS static host.
-See the [offline web app guide](docs/public-edition.md).
+See the [offline web app guide](docs/offline-web-app.md).
 
 ## Development
 
