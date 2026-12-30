@@ -59,7 +59,12 @@ for (const file of staticFiles) await cp(resolve(source, file), resolve(output, 
 // optional typography themes remain available without a connection.
 const fontDirectory = resolve(assets, '../priv/static/fonts');
 const fontFiles = (await readdir(fontDirectory, { withFileTypes: true }))
-  .filter((file) => file.isFile() && /\.(woff2|txt)$/.test(file.name))
+  // Phoenix also writes digested font copies here when building the private
+  // edition. Only include the original font assets in the standalone bundle.
+  .filter(
+    (file) =>
+      file.isFile() && /\.(woff2|txt)$/.test(file.name) && !/-[a-f0-9]{32}\./.test(file.name)
+  )
   .map((file) => 'fonts/' + file.name)
   .sort();
 

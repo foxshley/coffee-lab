@@ -14,19 +14,25 @@
   let { fields = $bindable(), draft }: { fields: ModelFields; draft: EditorDraft } = $props();
 
   interface ModelGroup {
+    id: string;
     label: string;
+    unit: string;
     description: string;
     keys: WaterParameter[];
   }
 
   const groups: ModelGroup[] = [
     {
+      id: 'flow',
       label: 'Flow',
+      unit: 'g/s',
       description: 'Assumed speed applies only to pours without recorded duration or rate.',
       keys: ['assumed_pour_rate_g_s']
     },
     {
+      id: 'resistance',
       label: 'Resistance',
+      unit: 'g/s/cm',
       description: 'Bed, filter and outlet assumptions determine how water drains.',
       keys: [
         'drain_conductance_g_s_per_cm',
@@ -36,12 +42,16 @@
       ]
     },
     {
+      id: 'retention',
       label: 'Retention',
+      unit: 'g/g',
       description: 'Water held by the coffee grounds before drainage.',
       keys: ['retention_g_per_g']
     },
     {
+      id: 'agitation',
       label: 'Agitation',
+      unit: 'fraction',
       description:
         'Zero changes only the animation. A positive value increases bed resistance for swirl and stir pours.',
       keys: ['agitation_resistance_delta']
@@ -49,7 +59,9 @@
   ];
 
   const advanced: ModelGroup = {
+    id: 'geometry',
     label: 'Geometry and replay',
+    unit: 'cm²',
     description:
       'Assumptions for bed geometry, water and the simulation endpoint. Grinder settings are not particle-size measurements.',
     keys: [
@@ -73,7 +85,7 @@
 
 {#snippet group(group: ModelGroup)}
   <fieldset class="model-group">
-    <legend>{group.label}</legend>
+    <legend class="sr-only">{group.label}</legend>
     <p class="brew-help">{group.description}</p>
 
     {#each group.keys as key (key)}
@@ -112,6 +124,26 @@
   </fieldset>
 {/snippet}
 
+{#snippet groupDisclosure(section: ModelGroup)}
+  {@const manual = section.keys.filter((key) => fields[key] != null).length}
+  {@const primary = effective[section.keys[0]]}
+  <details
+    class="model-group-panel"
+    id={section.id === 'geometry' ? 'brew-model-advanced' : undefined}
+    data-model-group={section.id}
+  >
+    <summary class="model-group-summary">
+      <span>
+        <strong>{section.label}</strong>
+        <small>{display(primary.value)} {section.unit} · {primary.source}</small>
+      </span>
+      <span class="model-mode-label">{manual ? `${manual} custom` : 'Auto'}</span>
+      <span class="model-chevron" aria-hidden="true"></span>
+    </summary>
+    {@render group(section)}
+  </details>
+{/snippet}
+
 <details class="brew-details" id="brew-model-settings" name="brew-tools">
   <summary>Model</summary>
 
@@ -134,10 +166,7 @@
         Restore Auto
       </button>
     </div>
-    <p class="brew-help">
-      Blank fields follow the displayed estimate or model default. Enter a value only to override
-      it.
-    </p>
+    <p class="brew-help">Expand any group to inspect or override its assumptions.</p>
 
     {#if manualConductance}
       <p class="model-notice" role="status">
@@ -146,14 +175,11 @@
       </p>
     {/if}
 
-    {#each groups as section (section.label)}
-      {@render group(section)}
-    {/each}
-
-    <details class="model-advanced" id="brew-model-advanced">
-      <summary>Advanced geometry and replay</summary>
-      {@render group(advanced)}
-    </details>
+    <div class="model-groups">
+      {#each [...groups, advanced] as section (section.id)}
+        {@render groupDisclosure(section)}
+      {/each}
+    </div>
 
     <p class="brew-help">
       The server affects visuals only. These estimates are not calibrated to actual equipment.
@@ -177,8 +203,8 @@
     display: grid;
     gap: var(--brew-space-sm);
     min-width: 0;
-    margin: var(--brew-space-lg) 0 0;
-    padding: 0;
+    margin: 0;
+    padding: var(--brew-space-md);
     border: 0;
   }
 
@@ -207,15 +233,59 @@
     font-size: 0.75rem;
   }
 
-  .model-advanced {
-    margin-top: var(--brew-space-lg);
-    border-top: 1px solid var(--brew-line);
-    padding-top: var(--brew-space-md);
+  .model-groups {
+    display: grid;
+    gap: var(--brew-space-sm);
   }
 
-  .model-advanced summary {
+  .model-group-panel {
+    border: 1px solid var(--brew-line);
+    border-radius: var(--brew-radius-field);
+    background: var(--brew-card);
+  }
+
+  .model-group-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--brew-space-sm);
+    min-height: var(--brew-control-height);
+    padding: var(--brew-space-md);
     cursor: pointer;
+    list-style: none;
     color: var(--brew-ink);
+  }
+
+  .model-group-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .model-group-summary > span:first-child {
+    display: grid;
+    min-width: 0;
+    gap: var(--brew-space-xs);
+  }
+
+  .model-group-summary small,
+  .model-mode-label {
+    font-size: 0.75rem;
+    color: var(--brew-soft);
+  }
+
+  .model-chevron {
+    width: 7px;
+    height: 7px;
+    border-right: 1px solid var(--brew-soft);
+    border-bottom: 1px solid var(--brew-soft);
+    transform: rotate(45deg);
+  }
+
+  .model-group-panel[open] .model-chevron {
+    transform: rotate(225deg);
+  }
+
+  .model-group-panel[open] .model-group {
+    border-top: 1px solid var(--brew-line);
   }
 
   .model-notice {

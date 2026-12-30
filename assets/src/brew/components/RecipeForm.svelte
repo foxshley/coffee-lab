@@ -219,6 +219,8 @@
           inputmode="decimal"
           maxlength="40"
           placeholder="—"
+          disabled={!draft.grinder.trim()}
+          title={!draft.grinder.trim() ? 'Choose a grinder in Gear' : undefined}
           bind:value={draft.grindSetting}
         />
         {#if draft.grindSetting && compactGrindUnit}
