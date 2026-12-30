@@ -141,10 +141,29 @@ if config_env() == :prod do
 
     maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
-    config :coffee_lab, CoffeeLab.Repo,
-      url: database_url,
-      pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
-      socket_options: maybe_ipv6
+    repo_options =
+      if web_mode == "cloud" do
+        # Never allow connection-string options to override verified TLS.
+        uri = URI.parse(database_url)
+
+        unless uri.scheme in ["postgres", "postgresql"] and
+                 is_binary(uri.host) and is_binary(uri.userinfo) and
+                 is_binary(uri.path) and uri.path != "/" and is_nil(uri.fragment) do
+          raise "Cloud mode requires a PostgreSQL connection URL"
+        end
+
+        [url: URI.to_string(%{uri | query: nil}), ssl: true, channel_binding: :require]
+      else
+        [url: database_url]
+      end
+
+    config :coffee_lab,
+           CoffeeLab.Repo,
+           repo_options ++
+             [
+               pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
+               socket_options: maybe_ipv6
+             ]
   end
 
   # The secret key base is used to sign/encrypt cookies and other secrets.
@@ -203,6 +222,22 @@ if config_env() == :prod do
 
         {{:owner_proxy, origin, uri.host, login}, [host: uri.host, port: 443, scheme: "https"],
          [origin]}
+
+      "cloud" ->
+        host = System.get_env("RENDER_EXTERNAL_HOSTNAME") || ""
+        origin = "https://#{host}"
+        digest = System.get_env("COFFEE_LAB_WEB_PASSWORD_SHA256") || ""
+
+        unless Regex.match?(~r/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com\z/, host) and
+                 Regex.match?(~r/\A[0-9a-f]{64}\z/, digest) do
+          raise "Cloud mode requires a canonical Render hostname and an owner password hash"
+        end
+
+        if System.get_env("COFFEE_LAB_LOCAL_MCP") == "1" do
+          raise "Cloud MCP requires separate explicit configuration"
+        end
+
+        {{:cloud, origin, host, digest}, [host: host, port: 443, scheme: "https"], [origin]}
 
       "demo" ->
         origin = System.get_env("COFFEE_LAB_WEB_ORIGIN") || ""

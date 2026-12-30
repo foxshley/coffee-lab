@@ -6,13 +6,14 @@ defmodule CoffeeLabWeb.OwnerAccess do
   """
   import Plug.Conn
   import Phoenix.LiveView, only: [attach_hook: 4, redirect: 2]
-  alias CoffeeLabWeb.Endpoint
+  alias CoffeeLabWeb.{CloudAccess, Endpoint}
 
   @behaviour Plug
   @marker "coffee_lab_owner"
   @demo_marker "coffee_lab_demo"
   @salt "coffee-lab:web-owner:v1"
   @demo_salt "coffee-lab:web-demo:v1"
+  @cloud_salt "coffee-lab:web-cloud:v1"
   @max_age 8 * 60 * 60
 
   def mode, do: Application.get_env(:coffee_lab, :web_access, :development)
@@ -22,7 +23,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
       :development ->
         []
 
-      access when access == :local or elem(access, 0) in [:owner_proxy, :demo] ->
+      access when access == :local or elem(access, 0) in [:owner_proxy, :demo, :cloud] ->
         if Application.fetch_env!(:coffee_lab, Endpoint)[:server] do
           raise "Production must use the web front-door listener, not a direct Phoenix server"
         end
@@ -30,9 +31,11 @@ defmodule CoffeeLabWeb.OwnerAccess do
         if Application.get_env(:coffee_lab, :web_listener_enabled, false) do
           port = Application.fetch_env!(:coffee_lab, :web_listener_port)
 
+          ip = if match?({:cloud, _, _, _}, access), do: {0, 0, 0, 0}, else: {127, 0, 0, 1}
+
           [
             Supervisor.child_spec(
-              {Bandit, plug: {__MODULE__, :front_door}, ip: {127, 0, 0, 1}, port: port},
+              {Bandit, plug: {__MODULE__, :front_door}, ip: ip, port: port},
               id: CoffeeLabWeb.OwnerAccess.Listener
             )
           ]
@@ -61,7 +64,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   def call(conn, :put_owner_session) do
     case mode() do
-      access when elem(access, 0) in [:owner_proxy, :demo] ->
+      access when elem(access, 0) in [:owner_proxy, :demo, :cloud] ->
         if conn.private[:coffee_lab_web_verified] == verified_scope(access) do
           marker = marker_key(access)
 
@@ -80,6 +83,13 @@ defmodule CoffeeLabWeb.OwnerAccess do
   end
 
   @doc false
+  def authorize_request(conn, {:cloud, _, _, _} = access) do
+    case CloudAccess.authorize(conn, access) do
+      %Plug.Conn{halted: true} = rejected -> rejected
+      authorized -> put_private(authorized, :coffee_lab_web_verified, verified_scope(access))
+    end
+  end
+
   def authorize_request(conn, {:owner_proxy, origin, host, login} = access) do
     if not CoffeeLab.Recipes.public_demo?() and
          loopback?(conn) and conn.scheme == :http and conn.host == host and
@@ -174,13 +184,18 @@ defmodule CoffeeLabWeb.OwnerAccess do
   defp scope({:owner_proxy, origin, _host, login}),
     do: :crypto.hash(:sha256, :erlang.term_to_binary({origin, login}))
 
+  defp scope({:cloud, origin, _host, digest}),
+    do: :crypto.hash(:sha256, :erlang.term_to_binary({:cloud, origin, digest}))
+
   defp scope({:demo, origin, _host, _port}),
     do: :crypto.hash(:sha256, :erlang.term_to_binary({:demo, origin}))
 
   defp marker_key({:demo, _, _, _}), do: @demo_marker
   defp marker_key({:owner_proxy, _, _, _}), do: @marker
+  defp marker_key({:cloud, _, _, _}), do: @marker
   defp marker_salt({:demo, _, _, _}), do: @demo_salt
   defp marker_salt({:owner_proxy, _, _, _}), do: @salt
+  defp marker_salt({:cloud, _, _, _}), do: @cloud_salt
 
   defp verified_scope(:local), do: :local
   defp verified_scope(:development), do: :development
@@ -203,7 +218,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   def on_mount(:ensure_owner, _params, session, socket) do
     case mode() do
-      access when elem(access, 0) in [:owner_proxy, :demo] ->
+      access when elem(access, 0) in [:owner_proxy, :demo, :cloud] ->
         token = session[marker_key(access)]
 
         if valid_marker?(token, access) do
@@ -229,7 +244,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
   # door. A changed configuration or expired token can never authorize events.
   defp continuing_owner(socket, token) do
     case mode() do
-      access when elem(access, 0) in [:owner_proxy, :demo] ->
+      access when elem(access, 0) in [:owner_proxy, :demo, :cloud] ->
         if valid_marker?(token, access),
           do: {:cont, socket},
           else: {:halt, redirect(socket, to: "/")}

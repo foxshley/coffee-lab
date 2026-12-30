@@ -1,7 +1,7 @@
 defmodule CoffeeLabWeb.OwnerRuntimeConfigTest do
   use ExUnit.Case, async: false
 
-  @keys ~w(DATABASE_URL SECRET_KEY_BASE PHX_HOST PHX_SERVER PORT COFFEE_LAB_LAN_IP COFFEE_LAB_WEB_MODE COFFEE_LAB_WEB_ORIGIN COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_PORT COFFEE_LAB_MCP_TOKEN DNS_CLUSTER_QUERY)
+  @keys ~w(DATABASE_URL SECRET_KEY_BASE PHX_HOST PHX_SERVER PORT COFFEE_LAB_LAN_IP COFFEE_LAB_WEB_MODE COFFEE_LAB_WEB_ORIGIN COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_PORT COFFEE_LAB_MCP_TOKEN DNS_CLUSTER_QUERY RENDER_EXTERNAL_HOSTNAME COFFEE_LAB_WEB_PASSWORD_SHA256)
 
   setup do
     original = Map.new(@keys, &{&1, System.get_env(&1)})
@@ -64,6 +64,28 @@ defmodule CoffeeLabWeb.OwnerRuntimeConfigTest do
 
     assert cfg[CoffeeLabWeb.Endpoint][:check_origin] == [origin]
     refute cfg[CoffeeLabWeb.Endpoint][:server]
+  end
+
+  test "cloud requires owner credentials, canonical host and verified database TLS" do
+    System.put_env("COFFEE_LAB_WEB_MODE", "cloud")
+    System.put_env("DATABASE_URL", "postgresql://user:pass@db.example.invalid/db?ssl=false")
+    assert_raise RuntimeError, ~r/canonical Render/, fn -> config() end
+
+    System.put_env("RENDER_EXTERNAL_HOSTNAME", "coffee-lab-example.onrender.com")
+    System.put_env("COFFEE_LAB_WEB_PASSWORD_SHA256", String.duplicate("a", 64))
+    cfg = config()
+    assert cfg[CoffeeLab.Repo][:ssl] == true
+    assert cfg[CoffeeLab.Repo][:channel_binding] == :require
+    refute String.contains?(cfg[CoffeeLab.Repo][:url], "?")
+
+    assert cfg[CoffeeLabWeb.Endpoint][:check_origin] == [
+             "https://coffee-lab-example.onrender.com"
+           ]
+
+    refute cfg[CoffeeLabWeb.Endpoint][:server]
+
+    System.put_env("COFFEE_LAB_LOCAL_MCP", "1")
+    assert_raise RuntimeError, ~r/Cloud MCP requires/, fn -> config() end
   end
 
   test "demo is explicitly no-DB/no-MCP and only allows supported Funnel origins" do

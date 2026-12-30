@@ -28,6 +28,7 @@ FILES = (
     "priv/static/fonts/geist-sans-v1.9.2.woff2",
     "priv/static/fonts/geist-OFL.txt",
     "deploy/build/Dockerfile",
+    "deploy/build/start-cloud.sh",
     ".dockerignore",
 )
 TREES = {

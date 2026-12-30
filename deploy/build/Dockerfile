@@ -76,6 +76,7 @@ RUN groupadd --system --gid 10001 coffee-lab \
 
 COPY --from=build /src/_build/prod/rel/coffee_lab /opt/coffee-lab
 WORKDIR /opt/coffee-lab
+COPY --chmod=755 deploy/build/start-cloud.sh /opt/coffee-lab/bin/start-cloud
 ENV HOME=/var/lib/coffee-lab \
     RELEASE_TMP=/var/lib/coffee-lab \
     RELEASE_DISTRIBUTION=none \
