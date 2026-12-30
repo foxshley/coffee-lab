@@ -11,7 +11,8 @@
   import { grinderSettingUnit } from '../domain/equipment';
   import ModelSettings from './ModelSettings.svelte';
   import TemplatePicker from './TemplatePicker.svelte';
-  import { scaleDraftPours, waterMismatch, type EditorDraft } from '../state/editor';
+  import { scaleDraftPours, type EditorDraft } from '../state/editor';
+  import { feedbackForDraft, type ValidationIssue } from '../state/validation-feedback';
 
   interface Props {
     draft: EditorDraft;
@@ -26,7 +27,7 @@
     canUpdate?: boolean;
     hidden: boolean;
     saveState: SaveState;
-    error: string;
+    error: ValidationIssue | null;
     onError: (message: string) => void;
     onStart: () => void;
     onSave: (newSlug?: string) => void;
@@ -52,14 +53,14 @@
   }: Props = $props();
 
   let form: HTMLFormElement;
-  let warning: HTMLParagraphElement;
+  let warning: HTMLElement;
   let startButton: HTMLButtonElement;
-  let mismatch = $derived(waterMismatch(draft));
+  let feedback = $derived(feedbackForDraft(draft, fields, error));
+  let repair = $derived(feedback?.kind === 'water-mismatch' ? feedback : null);
   let grindUnit = $derived(grinderSettingUnit(draft.grinder, draft.grindUnit));
   let compactGrindUnit = $derived(
     grindUnit === 'S5 Pro dial' ? 'dial' : grindUnit.length <= 6 ? grindUnit : ''
   );
-  let message = $derived(error || mismatch);
 
   onMount(() => mountInspectorNavigation(form));
 
@@ -108,7 +109,7 @@
     if (!validForm()) return;
 
     onStart();
-    if (mismatch) void focusWarning();
+    if (feedback) void focusWarning();
   }
 
   function save(asNew: boolean) {
@@ -178,8 +179,8 @@
           min="0.000001"
           max="5000"
           step="0.000001"
-          aria-invalid={mismatch ? 'true' : undefined}
-          aria-describedby={mismatch ? 'brew-error' : undefined}
+          aria-invalid={repair ? 'true' : undefined}
+          aria-describedby={repair ? 'brew-error' : undefined}
           bind:value={draft.water}
           required
         />
@@ -243,22 +244,45 @@
     </button>
   </div>
 
-  <div id="brew-validation" class="brew-validation" hidden={!message}>
+  <div id="brew-validation" class="brew-validation" hidden={!feedback}>
     <div class="brew-validation-copy">
       <span class="brew-validation-icon" aria-hidden="true">!</span>
-      <p
+      <div
         id="brew-error"
-        class="brew-error"
+        class="brew-validation-message"
         role="alert"
+        aria-atomic="true"
         tabindex="-1"
-        hidden={!message}
+        hidden={!feedback}
         bind:this={warning}
       >
-        {message}
-      </p>
+        {#if feedback?.kind === 'water-mismatch'}
+          <strong class="brew-validation-title">
+            {feedback.difference} <span class="brew-validation-unit">g</span>
+            {feedback.direction}
+          </strong>
+          <span class="brew-validation-detail">
+            {feedback.scheduled} g scheduled · {feedback.target} g target
+          </span>
+        {:else if feedback}
+          <strong class="brew-validation-title">Check recipe</strong>
+          <span class="brew-validation-detail">{feedback.message}</span>
+        {/if}
+      </div>
     </div>
-    <div id="brew-water-actions" class="brew-validation-actions" hidden={!mismatch}>
-      <button id="brew-rescale-pours" type="button" onclick={scalePours}>Scale pours</button>
+    <div id="brew-water-actions" class="brew-validation-actions" hidden={!repair}>
+      <button id="brew-rescale-pours" type="button" onclick={scalePours}>
+        Scale to {repair?.target} g
+        <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">
+          <path
+            d="M3 10h13m-5-5 5 5-5 5"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
       <button id="brew-edit-pours" type="button" onclick={editPours}>Edit pours</button>
     </div>
   </div>

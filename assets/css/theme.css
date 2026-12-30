@@ -95,6 +95,17 @@
   --brew-selected: #303030;
   --brew-primary-hover: #ffffff;
   --brew-danger-ink: #f0b7b7;
+
+  /* Warm warning feedback, distinct from neutral information and success. */
+  --brew-warning-surface: #251f16;
+  --brew-warning-accent: #d9ad68;
+  --brew-warning-copy: #d6c9b6;
+  --brew-warning-highlight: #d9ad6814;
+  --brew-warning-action-bg: #d9ad68;
+  --brew-warning-action-ink: #20180d;
+  --brew-warning-action-hover: #e8be7e;
+  --brew-warning-action-active: #c89a55;
+  --brew-warning-ghost-hover: #d9ad681f;
   --brew-highlight: #ffffff0a;
   --brew-highlight-strong: #ffffff0c;
   --brew-studio-background: radial-gradient(ellipse at 50% 38%, #303030, #151515 52%, #0a0a0a 86%);

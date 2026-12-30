@@ -16,6 +16,7 @@
   import SimulationCanvas from './components/SimulationCanvas.svelte';
   import { editableRecipe, validateDraft, type EditorDraft } from './state/editor';
   import { draftFingerprint } from './state/draft-fingerprint';
+  import { validationIssue, type ValidationIssue } from './state/validation-feedback';
   import { createRecipeIdentity } from './state/recipe-identity';
   import DraftLeaveDialog from './components/DraftLeaveDialog.svelte';
   import { modelFields, modelOverrides, type ModelFields } from './state/model-settings';
@@ -54,7 +55,7 @@
   let loadStatus = $state('Loading recipe…');
   let loadFailed = $state(false);
   let loaded = $state(false);
-  let error = $state('');
+  let error = $state<ValidationIssue | null>(null);
   let saveState = $state.raw<SaveState>({ pending: false, message: '' });
   let baselineFingerprint = $state('');
   let hasSavedRevision = $state(false);
@@ -117,7 +118,7 @@
     draft = editableRecipe(value);
     fields = restored;
     baselineFingerprint = draftFingerprint(draft, fields);
-    error = '';
+    error = null;
   }
 
   async function loadRecipe() {
@@ -169,7 +170,7 @@
       const model = createWaterSimulation(value, modelOverrides(fields));
       validateResolvedSchedule(model.pours);
 
-      error = '';
+      error = null;
       simulation = model;
       replayRecipe = value;
       clock = new PlaybackClock(model.duration_s);
@@ -180,7 +181,7 @@
       void tick().then(() => scene?.wake());
       focus('brew-play');
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : 'This pour schedule could not be simulated.';
+      error = validationIssue(cause);
       focus('brew-error');
     }
   }
@@ -450,7 +451,7 @@
       {saveState}
       {error}
       hidden={Boolean(simulation)}
-      onError={(message) => (error = message)}
+      onError={(message) => (error = message ? { kind: 'recipe', message } : null)}
       onStart={startPlayback}
       onSave={handleSave}
     />

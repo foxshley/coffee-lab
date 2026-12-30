@@ -640,6 +640,189 @@ try {
     }
   }
 
+  // Verify the repair is explicit, prioritizes active errors and fits in the
+  // dock without disguising a different blocker as a water mismatch.
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+    [1280, 850]
+  ]) {
+    await call('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      mobile: width < 1000,
+      deviceScaleFactor: 1
+    });
+    const label = width + 'x' + height;
+    const firstPour = '#brew-pour-list .pour-step:first-child [data-pour="grams"]';
+    const title = () =>
+      evaluate(
+        "document.querySelector('.brew-validation-title').textContent.trim().replace(/\\s+/g, ' ')"
+      );
+    const detail = () =>
+      evaluate(
+        "document.querySelector('.brew-validation-detail').textContent.trim().replace(/\\s+/g, ' ')"
+      );
+    const actionsHidden = () => evaluate("document.querySelector('#brew-water-actions').hidden");
+    const alertHidden = () => evaluate("document.querySelector('#brew-validation').hidden");
+    const amounts = () =>
+      evaluate(
+        "Array.from(document.querySelectorAll('[data-pour=grams]'), input => input.valueAsNumber)"
+      );
+    await screenshot(label + '-before-warning');
+
+    const original = await amounts();
+    await click('#brew-pour-details > summary');
+    await fill(firstPour, String(original[0] - 25));
+    await click('#brew-pour-details .inspector-close');
+
+    assert.equal(await title(), '25 g short');
+    assert.equal(await detail(), '225 g scheduled · 250 g target');
+    assert.equal(await actionsHidden(), false);
+    assert.equal(
+      await evaluate("document.querySelector('#brew_water_g').getAttribute('aria-invalid')"),
+      'true'
+    );
+    assert.equal(
+      await evaluate("document.querySelector('#brew-error').getAttribute('role')"),
+      'alert'
+    );
+    assert.match(
+      await evaluate("document.querySelector('#brew-rescale-pours').textContent"),
+      /Scale to 250 g/
+    );
+    await click('#brew-start');
+    await until(() => evaluate("document.activeElement.id === 'brew-error'"), 'focus mismatch');
+
+    const metrics = await evaluate(`(() => {
+      const alert = document.querySelector('#brew-validation');
+      const dock = document.querySelector('.brew-dock');
+      const repair = document.querySelector('#brew-rescale-pours');
+      const edit = document.querySelector('#brew-edit-pours');
+      const bounds = alert.getBoundingClientRect();
+      const dockBounds = dock.getBoundingClientRect();
+      const fit = item => {
+        const b = item.getBoundingClientRect();
+        return b.height >= 44 && b.left >= bounds.left - 1 && b.right <= bounds.right + 1
+          && b.bottom <= bounds.bottom + 1 && item.scrollWidth <= item.clientWidth + 1;
+      };
+      const channels = color => color.slice(color.indexOf('(') + 1, -1).split(',').map(Number);
+      const lum = color => channels(color).slice(0,3).map(n => {
+        const x = n / 255;
+        return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4;
+      }).reduce((sum,n,i) => sum + n * [.2126,.7152,.0722][i], 0);
+      const contrast = (a,b) => {
+        const values = [lum(a),lum(b)].sort((x,y) => x-y);
+        return (values[1]+.05)/(values[0]+.05);
+      };
+      const alertStyle = getComputedStyle(alert);
+      const primary = getComputedStyle(repair);
+      const secondary = getComputedStyle(edit);
+      return {
+        fits: bounds.left >= dockBounds.left && bounds.right <= dockBounds.right && fit(repair) && fit(edit),
+        primaryContrast: contrast(primary.color, primary.backgroundColor),
+        secondaryContrast: contrast(secondary.color, alertStyle.backgroundColor),
+        headingContrast: contrast(getComputedStyle(document.querySelector('.brew-validation-title')).color, alertStyle.backgroundColor),
+        textContrast: contrast(getComputedStyle(document.querySelector('.brew-validation-detail')).color, alertStyle.backgroundColor),
+        primaryFill: primary.backgroundColor,
+        secondaryFill: secondary.backgroundColor,
+        primaryWeight: primary.fontWeight,
+        secondaryWeight: secondary.fontWeight,
+        rule: parseFloat(alertStyle.borderInlineStartWidth),
+        enclosing: parseFloat(alertStyle.borderTopWidth) + parseFloat(alertStyle.borderRightWidth)
+      };
+    })()`);
+    assert.ok(metrics.fits, label + ' alert and actions fit');
+    for (const contrast of [
+      metrics.primaryContrast,
+      metrics.secondaryContrast,
+      metrics.headingContrast,
+      metrics.textContrast
+    ]) {
+      assert.ok(contrast >= 4.5, label + ' warning text contrast');
+    }
+    assert.notEqual(metrics.primaryFill, metrics.secondaryFill);
+    assert.equal(metrics.primaryWeight, '600');
+    assert.equal(metrics.secondaryWeight, '500');
+    assert.ok(metrics.rule > 0);
+    assert.equal(metrics.enclosing, 0);
+    await screenshot(label + '-warning-short');
+
+    await click('#brew-edit-pours');
+    await until(
+      () =>
+        evaluate(
+          "document.querySelector('#brew-pour-details').open && document.activeElement.matches('[data-pour=grams]')"
+        ),
+      'edit pours focus'
+    );
+    await click('#brew-pour-details .inspector-close');
+    assert.equal(await title(), '25 g short');
+    assert.equal(await actionsHidden(), false);
+
+    if (width === 1280) {
+      await fill('#brew_coffee_g', '0');
+      assert.equal(await title(), 'Check recipe');
+      assert.equal(await actionsHidden(), true);
+      await click('#brew-start');
+      assert.match(await detail(), /Dose/);
+      assert.equal(await actionsHidden(), true);
+      await screenshot(label + '-warning-invalid');
+      await fill('#brew_coffee_g', '15');
+      assert.equal(await title(), '25 g short');
+
+      await click('#brew-pour-details > summary');
+      await fill('#brew-pour-list .pour-step:nth-child(2) [data-pour=start]', '0');
+      await click('#brew-pour-details .inspector-close');
+      assert.equal(await title(), 'Check recipe');
+      assert.match(await detail(), /Pour 2 must start after pour 1/);
+      assert.equal(await actionsHidden(), true);
+      await click('#brew-pour-details > summary');
+      await fill('#brew-pour-list .pour-step:nth-child(2) [data-pour=start]', '40');
+      await click('#brew-pour-details .inspector-close');
+      assert.equal(await title(), '25 g short');
+    }
+
+    await click('#brew-rescale-pours');
+    assert.equal(
+      (await amounts()).reduce((sum, n) => sum + Math.round(n * 1e6), 0),
+      250e6
+    );
+    assert.equal(await alertHidden(), true);
+    await fill('#brew_water_g', '225');
+    assert.equal(await title(), '25 g over target');
+    assert.equal(await detail(), '250 g scheduled · 225 g target');
+    await screenshot(label + '-warning-over');
+
+    await click('#brew-rescale-pours');
+    assert.equal(
+      (await amounts()).reduce((sum, n) => sum + Math.round(n * 1e6), 0),
+      225e6
+    );
+    assert.equal(await alertHidden(), true);
+
+    // Restore the actual reference recipe independently of scaling round-off.
+    await fill('#brew_water_g', '250');
+    await click('#brew-pour-details > summary');
+    for (const [index, value] of original.entries()) {
+      await fill(
+        `#brew-pour-list .pour-step:nth-child(${index + 1}) [data-pour=grams]`,
+        String(value)
+      );
+    }
+    await click('#brew-pour-details .inspector-close');
+    assert.equal(await alertHidden(), true);
+    if (width === 1280) {
+      await fill('#brew_water_g', '250.000001');
+      assert.equal(await title(), '0.000001 g short');
+      await fill('#brew_water_g', '249.999999');
+      assert.equal(await title(), '0.000001 g over target');
+      await fill('#brew_water_g', '250');
+      assert.equal(await alertHidden(), true);
+    }
+  }
+
   await fill('#brew_title', 'Unsaved title');
   await click('a[href="#recipes"]');
   await until(() => loaded('#brew-leave-dialog[open]'), 'leave decision');
