@@ -275,6 +275,16 @@ try {
       await evaluate("!!document.querySelector('#brew-start').closest('[inert]')"),
       false
     );
+    const actionFits = await evaluate(`(() => {
+      const button = document.querySelector('#brew-start');
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const content = range.getBoundingClientRect();
+      const bounds = button.getBoundingClientRect();
+      return content.left >= bounds.left && content.right <= bounds.right
+        && button.scrollWidth <= button.clientWidth + 1;
+    })()`);
+    assert.ok(actionFits, label + ' full action label visible');
     await screenshot(label + '-setup');
 
     await click('#brew-start');
