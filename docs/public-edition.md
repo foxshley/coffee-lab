@@ -1,9 +1,9 @@
-# Public edition
+# Offline web app
 
-Coffee Lab can run as a standalone web app with no backend, account or database.
+Coffee Lab can run offline as a web app with no backend, account or database.
 The studio, templates, recipe validation, water model and real brew timer are
-shared with the Phoenix edition. Recipes and their revisions are stored in the
-browser. Brew logs remain a feature of the server edition.
+shared with the server-backed app. Recipes and their revisions are stored in the
+browser. Brew logs require a backend.
 
 ## Build
 
@@ -19,7 +19,7 @@ A service worker caches the generated app, stylesheet, font and install icons
 after the first successful visit. Local testing on loopback also supports
 service workers.
 
-Use a separate origin from the authenticated Phoenix edition. The public build
+Use a separate origin from the authenticated server-backed app. The offline build
 does not require server credentials and contains only generic starting templates.
 
 ## Storage

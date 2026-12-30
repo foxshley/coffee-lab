@@ -47,7 +47,7 @@ Refreshing the page through Serve renews it.
 Changes to owner or origin require restarting with the updated configuration.
 The MCP listener is a separate loopback listener with its own OAuth authorization and is not exposed by the web proxy.
 
-## Hosted private app
+## Hosted server-backed app
 
 Cloud mode is for Render with an external PostgreSQL database. The web
 service serves a public HTTPS hostname, but requires owner authentication

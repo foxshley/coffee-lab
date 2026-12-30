@@ -1,14 +1,14 @@
 # Coffee Lab
 
-A self-hosted coffee recipe manager built with Phoenix, LiveView, PostgreSQL
-and Three.js.
+A coffee recipe manager built with Phoenix, LiveView, PostgreSQL and Three.js.
+Run it with a backend or as an offline web app.
 
 - Recipe library with revision comparison and equipment presets
 - Interactive 3D and lightweight 2D pour-over simulation
 - Brew timer with cumulative pour targets, tasting notes and measured extraction yield
 - MCP tools for reading and saving recipes
 
-## Deployment
+## Server-backed web app
 
 Interactive deployment:
 
@@ -19,7 +19,7 @@ python3 setup.py
 Targets: Raspberry Pi, local Docker and remote Linux over SSH.
 See the [deployment guide](deploy/README.md) for requirements and configuration.
 
-## Standalone public edition
+## Offline web app
 
 The offline web app stores recipe revisions in the browser. It uses the shared
 brewing studio without a server, account or database.
@@ -30,7 +30,7 @@ npm run build:public --prefix assets
 ```
 
 Publish `assets/public-dist` on an HTTPS static host.
-See the [public edition guide](docs/public-edition.md).
+See the [offline web app guide](docs/public-edition.md).
 
 ## Development
 
@@ -97,7 +97,7 @@ The simulation does not predict TDS.
 - `lib/coffee_lab_web/live/`: LiveView interfaces.
 - `assets/src/brew/`: recipe editor, playback, water model and rendering.
 - `assets/src/timer/`: actual brew timer and log recovery.
-- `assets/src/public/`: standalone offline edition and browser storage.
+- `assets/src/public/`: offline web app and browser storage.
 - `lib/coffee_lab/mcp/`: MCP tools and authorization, disabled by default.
 
 ## Tests
@@ -138,4 +138,4 @@ See [local MCP](docs/mcp-local.md).
 - [Build for ARM64](deploy/build/README.md)
 - [Install on a Raspberry Pi](deploy/pi/README.md)
 - [Deployment, upgrades and recovery](docs/deployment-runbook.md)
-- [Private web access and demo isolation](docs/web-access.md)
+- [Web access and demo isolation](docs/web-access.md)

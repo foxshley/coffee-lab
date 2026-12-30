@@ -82,9 +82,10 @@ python3 setup.py --target docker --recover-empty
 
 An empty database does not restore previous recipes. Keep backups on a separate
 device or storage service.
-The initial container target supports the private web app and database.
+The container target runs the server-backed app and database.
 OAuth MCP tunnel setup and public access are not configured for these targets.
-For anonymous access, use the separate [public demo](demo/README.md).
+For a static deployment, see the [offline web app guide](../docs/public-edition.md).
+For a read-only server demonstration, see the [demo guide](demo/README.md).
 
 ## Remote Linux or AWS EC2
 
