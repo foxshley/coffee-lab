@@ -42,6 +42,32 @@ defmodule CoffeeLabWeb.CloudAccessTest do
     assert gate(request("/_health")).status == 200
   end
 
+  test "hosted MCP transport has no header-based identity bypass" do
+    previous = Application.get_env(:coffee_lab, :cloud_mcp_enabled)
+
+    on_exit(fn ->
+      if is_nil(previous),
+        do: Application.delete_env(:coffee_lab, :cloud_mcp_enabled),
+        else: Application.put_env(:coffee_lab, :cloud_mcp_enabled, previous)
+    end)
+
+    Application.put_env(:coffee_lab, :cloud_mcp_enabled, false)
+    assert gate(request("/mcp")).status == 401
+    refute CoffeeLab.MCP.Router.trusted_transport?(request("/mcp"))
+
+    Application.put_env(:coffee_lab, :cloud_mcp_enabled, true)
+    assert CoffeeLab.MCP.Router.trusted_transport?(request("/mcp"))
+
+    refute CoffeeLab.MCP.Router.trusted_transport?(
+             delete_req_header(request("/mcp"), "x-forwarded-proto")
+           )
+
+    refute CoffeeLab.MCP.Router.trusted_transport?(%{request("/mcp") | host: "attacker.invalid"})
+
+    assert CoffeeLab.MCP.Auth.transport_metadata_url() ==
+             @origin <> "/.well-known/oauth-protected-resource/mcp"
+  end
+
   test "canonical origin and HTTPS are mandatory, even for correct credentials" do
     conn = request("/brew") |> login()
     assert gate(delete_req_header(conn, "x-forwarded-proto")).status == 403

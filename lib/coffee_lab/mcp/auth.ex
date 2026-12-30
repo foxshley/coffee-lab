@@ -8,8 +8,9 @@ defmodule CoffeeLab.MCP.Auth do
   def config! do
     case System.get_env("COFFEE_LAB_MCP_AUTH_MODE", "dev") do
       "dev" ->
-        unless Application.get_env(:coffee_lab, :mcp_dev_token_allowed, false) and
-                 CoffeeLab.MCP.Local.valid_token?(System.get_env("COFFEE_LAB_MCP_TOKEN")) do
+        unless not CoffeeLab.MCP.Listener.cloud_enabled?() and
+                 Application.get_env(:coffee_lab, :mcp_dev_token_allowed, false) and
+                 CoffeeLab.MCP.Listener.valid_token?(System.get_env("COFFEE_LAB_MCP_TOKEN")) do
           raise "Local dev MCP requires an allowed environment and a 64-character hexadecimal token"
         end
 
@@ -56,8 +57,14 @@ defmodule CoffeeLab.MCP.Auth do
   def transport_metadata_path, do: "/.well-known/oauth-protected-resource/mcp"
 
   def transport_metadata_url do
-    port = String.to_integer(System.get_env("COFFEE_LAB_MCP_PORT", "4317"))
-    "http://127.0.0.1:#{port}#{transport_metadata_path()}"
+    case CoffeeLabWeb.OwnerAccess.mode() do
+      {:cloud, origin, _host, _digest} ->
+        origin <> transport_metadata_path()
+
+      _ ->
+        port = String.to_integer(System.get_env("COFFEE_LAB_MCP_PORT", "4317"))
+        "http://127.0.0.1:#{port}#{transport_metadata_path()}"
+    end
   end
 
   defp required!(name) do

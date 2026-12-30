@@ -20,7 +20,7 @@ defmodule CoffeeLab.Application do
           # {CoffeeLab.Worker, arg},
           # Start to serve requests, typically the last entry
           CoffeeLabWeb.Endpoint
-        ] ++ CoffeeLabWeb.OwnerAccess.children() ++ CoffeeLab.MCP.Local.children()
+        ] ++ CoffeeLab.MCP.Listener.children() ++ CoffeeLabWeb.OwnerAccess.children()
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
@@ -35,6 +35,7 @@ defmodule CoffeeLab.Application do
 
       unless Application.get_env(:coffee_lab, :start_repo, true) == false and
                Application.get_env(:coffee_lab, :local_mcp_enabled, false) == false and
+               not CoffeeLab.MCP.Listener.cloud_enabled?() and
                Application.get_env(:coffee_lab, :dev_routes) == false and
                endpoint[:code_reloader] == false and endpoint[:debug_errors] == false do
         raise "Unsafe LAN preview configuration; use the documented fixture-only Mix command"
@@ -51,6 +52,7 @@ defmodule CoffeeLab.Application do
                match?({:demo, _, _, _}, CoffeeLabWeb.OwnerAccess.mode()) and
                Application.get_env(:coffee_lab, :start_repo, true) == false and
                Application.get_env(:coffee_lab, :local_mcp_enabled, false) == false and
+               not CoffeeLab.MCP.Listener.cloud_enabled?() and
                Application.get_env(:coffee_lab, :mcp_dev_token_allowed, false) == false and
                is_nil(Application.get_env(:coffee_lab, :dns_cluster_query)) and
                Application.get_env(:coffee_lab, :dev_routes, false) == false and

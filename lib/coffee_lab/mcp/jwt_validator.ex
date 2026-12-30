@@ -60,8 +60,8 @@ defmodule CoffeeLab.MCP.DevToken do
     token = System.get_env("COFFEE_LAB_MCP_TOKEN")
 
     if Application.get_env(:coffee_lab, :mcp_dev_token_allowed, false) and
-         CoffeeLab.MCP.Local.valid_token?(token) and
-         CoffeeLab.MCP.Local.valid_token?(candidate) and
+         CoffeeLab.MCP.Listener.valid_token?(token) and
+         CoffeeLab.MCP.Listener.valid_token?(candidate) and
          Plug.Crypto.secure_compare(token, candidate) do
       {:ok,
        %{"sub" => "local-dev", "aud" => config.resource, "scope" => "recipes:read recipes:write"}}

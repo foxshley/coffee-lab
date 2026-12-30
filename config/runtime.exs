@@ -108,6 +108,10 @@ end
 
 if config_env() == :prod do
   web_mode = System.get_env("COFFEE_LAB_WEB_MODE", "local")
+  cloud_mcp = System.get_env("COFFEE_LAB_CLOUD_MCP") == "1"
+
+  if cloud_mcp and web_mode != "cloud", do: raise("Cloud MCP requires cloud web mode")
+  config :coffee_lab, :cloud_mcp_enabled, cloud_mcp
 
   if web_mode == "demo" do
     # A separate public BEAM never receives private storage, MCP, owner or
@@ -118,6 +122,7 @@ if config_env() == :prod do
           "DATABASE_URL",
           "COFFEE_LAB_WEB_OWNER_LOGIN",
           "COFFEE_LAB_LOCAL_MCP",
+          "COFFEE_LAB_CLOUD_MCP",
           "DNS_CLUSTER_QUERY",
           "PHX_HOST"
         ] or String.starts_with?(key, "COFFEE_LAB_MCP_")
@@ -235,6 +240,12 @@ if config_env() == :prod do
 
         if System.get_env("COFFEE_LAB_LOCAL_MCP") == "1" do
           raise "Cloud MCP requires separate explicit configuration"
+        end
+
+        if cloud_mcp and
+             (System.get_env("COFFEE_LAB_MCP_AUTH_MODE") != "oauth" or
+                System.get_env("COFFEE_LAB_MCP_RESOURCE") != origin <> "/mcp") do
+          raise "Cloud MCP requires OAuth and the canonical hosted resource URL"
         end
 
         {{:cloud, origin, host, digest}, [host: host, port: 443, scheme: "https"], [origin]}

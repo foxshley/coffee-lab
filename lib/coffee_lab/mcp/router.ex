@@ -21,8 +21,8 @@ defmodule CoffeeLab.MCP.Router do
     config = Supervisor.get_authorization_config(CoffeeLab.MCP.Server)
 
     cond do
-      conn.remote_ip != {127, 0, 0, 1} or conn.host not in ["127.0.0.1", "localhost"] ->
-        conn |> send_resp(403, "Loopback only") |> halt()
+      not trusted_transport?(conn) ->
+        conn |> send_resp(403, "Forbidden transport") |> halt()
 
       get_req_header(conn, "origin") != [] ->
         conn |> send_resp(403, "Browser origins are not accepted") |> halt()
@@ -47,6 +47,20 @@ defmodule CoffeeLab.MCP.Router do
 
       true ->
         authorize(conn, config)
+    end
+  end
+
+  # A cloud request still needs a signed owner token. Proxy headers only
+  # establish the transport and never authenticate a caller or grant scopes.
+  @doc false
+  def trusted_transport?(conn) do
+    case CoffeeLabWeb.OwnerAccess.mode() do
+      {:cloud, _origin, host, _digest} ->
+        CoffeeLab.MCP.Listener.cloud_enabled?() and conn.host == host and
+          get_req_header(conn, "x-forwarded-proto") == ["https"]
+
+      _ ->
+        conn.remote_ip == {127, 0, 0, 1} and conn.host in ["127.0.0.1", "localhost"]
     end
   end
 

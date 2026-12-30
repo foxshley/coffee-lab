@@ -50,9 +50,13 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   @impl Plug
   def call(conn, :front_door) do
-    case authorize_request(conn, mode()) do
-      %Plug.Conn{halted: true} = rejected -> rejected
-      authorized -> Endpoint.call(authorized, Endpoint.init([]))
+    if hosted_mcp_request?(conn, mode()) do
+      CoffeeLab.MCP.Router.call(conn, CoffeeLab.MCP.Router.init([]))
+    else
+      case authorize_request(conn, mode()) do
+        %Plug.Conn{halted: true} = rejected -> rejected
+        authorized -> Endpoint.call(authorized, Endpoint.init([]))
+      end
     end
   end
 
@@ -81,6 +85,17 @@ defmodule CoffeeLabWeb.OwnerAccess do
         conn
     end
   end
+
+  defp hosted_mcp_request?(conn, {:cloud, _, _, _}) do
+    CoffeeLab.MCP.Listener.cloud_enabled?() and
+      conn.request_path in [
+        "/mcp",
+        "/.well-known/oauth-protected-resource",
+        CoffeeLab.MCP.Auth.transport_metadata_path()
+      ]
+  end
+
+  defp hosted_mcp_request?(_, _), do: false
 
   @doc false
   def authorize_request(conn, {:cloud, _, _, _} = access) do
