@@ -31,10 +31,10 @@
 </script>
 
 <label class="brew-field-label">
-  {label} (min:sec)
+  {label} <span class="inspector-unit">(min:sec)</span>
   <input
     {id}
-    class="brew-input"
+    class="brew-input inspector-reading"
     value={text}
     type="text"
     pattern="(?:[0-5]?[0-9]:[0-5][0-9]|60:00)"

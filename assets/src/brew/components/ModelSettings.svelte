@@ -77,13 +77,27 @@
   let effective = $derived(effectiveModelSettings(draft, fields));
   let manualConductance = $derived(fields.drain_conductance_g_s_per_cm != null);
 
-  function summaryValue(section: ModelGroup): string {
+  function summaryValue(section: ModelGroup) {
     const value = effective[section.keys[0]].value;
     if (section.id === 'agitation' && value != null) {
-      return value === 0 ? 'Visual only' : `${display(value * 100)}% greater bed resistance`;
+      return value === 0
+        ? { value: null, unit: 'Visual only' }
+        : { value: display(value * 100), unit: '% greater bed resistance' };
     }
 
-    return `${display(value)} ${section.unit}`;
+    return { value: display(value), unit: section.unit };
+  }
+
+  function fieldLabel(key: WaterParameter) {
+    const label = modelLabels[key];
+    const split = label.lastIndexOf(' (');
+
+    return split < 0
+      ? { name: label, unit: '' }
+      : {
+          name: label.slice(0, split),
+          unit: label.slice(split + 1)
+        };
   }
 
   function overrideLabel(section: ModelGroup) {
@@ -103,9 +117,11 @@
     <p class="brew-help">{group.description}</p>
 
     {#each group.keys as key (key)}
+      {const label = $derived(fieldLabel(key))}
       <div class="model-field">
         <label class="brew-field-label">
-          {modelLabels[key]}
+          {label.name}
+          {#if label.unit}<span class="inspector-unit">{label.unit}</span>{/if}
           <input
             data-model-param={key}
             class="brew-input"
@@ -119,8 +135,9 @@
           />
         </label>
         <div class="model-source">
-          <small id={`brew-model-source-${key}`}>
-            {effective[key].source} · {display(effective[key].value)}
+          <small class="inspector-meta" id={`brew-model-source-${key}`}>
+            {effective[key].source} ·
+            <span class="inspector-reading">{display(effective[key].value)}</span>
           </small>
           {#if fields[key] != null}
             <button
@@ -139,6 +156,7 @@
 {/snippet}
 
 {#snippet groupDisclosure(section: ModelGroup)}
+  {const reading = $derived(summaryValue(section))}
   <details
     class="model-group-panel"
     id={section.id === 'geometry' ? 'brew-model-advanced' : undefined}
@@ -146,12 +164,18 @@
   >
     <summary class="model-group-summary">
       <span>
-        <strong>{section.label}</strong>
-        <small>
-          {summaryValue(section)} · {effective[section.keys[0]].source}
+        <strong class="inspector-section-title">{section.label}</strong>
+        <small class="model-reading">
+          {#if reading.value !== null}
+            <span class="inspector-reading">{reading.value}</span>
+            <span class="inspector-unit">{reading.unit}</span>
+          {:else}
+            <span class="inspector-meta">{reading.unit}</span>
+          {/if}
+          <span class="inspector-meta"> · {effective[section.keys[0]].source}</span>
         </small>
       </span>
-      <span class="model-mode-label">{overrideLabel(section)}</span>
+      <span class="model-mode-label inspector-meta">{overrideLabel(section)}</span>
       <span class="model-chevron" aria-hidden="true"></span>
     </summary>
     {@render group(section)}
@@ -168,7 +192,7 @@
     />
 
     <div class="model-status">
-      <strong id="brew-model-mode">
+      <strong class="inspector-value" id="brew-model-mode">
         {overrides ? `Custom · ${overrides} override${overrides === 1 ? '' : 's'}` : 'Auto'}
       </strong>
       <button
@@ -208,25 +232,18 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--brew-space-sm);
-    padding: var(--brew-space-sm) var(--brew-space-md);
+    padding: var(--brew-space-sm);
     border: 1px solid var(--brew-line-strong);
     border-radius: var(--brew-radius-panel);
   }
 
   .model-group {
     display: grid;
-    gap: var(--brew-space-sm);
+    gap: var(--brew-space-lg);
     min-width: 0;
     margin: 0;
-    padding: var(--brew-space-md);
+    padding: var(--brew-space-sm);
     border: 0;
-  }
-
-  .model-group legend {
-    padding: 0;
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: var(--brew-ink);
   }
 
   .model-group p {
@@ -244,7 +261,14 @@
 
   .model-auto {
     padding: var(--brew-space-xs) var(--brew-space-sm);
-    font-size: 0.75rem;
+  }
+
+  .model-status + .brew-help {
+    margin-block: var(--brew-space-sm) var(--brew-space-lg);
+  }
+
+  .model-groups + .brew-help {
+    margin-top: var(--brew-space-lg);
   }
 
   .model-groups {
@@ -264,7 +288,7 @@
     align-items: center;
     gap: var(--brew-space-sm);
     min-height: var(--brew-control-height);
-    padding: var(--brew-space-md);
+    padding: var(--brew-space-sm);
     cursor: pointer;
     list-style: none;
     color: var(--brew-ink);
@@ -280,10 +304,8 @@
     gap: var(--brew-space-xs);
   }
 
-  .model-group-summary small,
-  .model-mode-label {
-    font-size: 0.75rem;
-    color: var(--brew-soft);
+  .model-reading {
+    overflow-wrap: anywhere;
   }
 
   .model-chevron {

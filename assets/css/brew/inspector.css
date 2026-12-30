@@ -17,6 +17,86 @@
   scrollbar-width: thin;
 }
 
+/* Shared roles cover all five editors. Feature components choose their
+   layout and use these roles for values, labels and technical readings. */
+#brew-studio .brew-inspector {
+  font: var(--brew-inspector-copy-type);
+  color: var(--brew-ink);
+}
+
+.brew-inspector p {
+  margin-block: 0;
+}
+
+#brew-studio .brew-inspector :is(p, .brew-help, .inspector-copy) {
+  font: var(--brew-inspector-copy-type);
+  color: var(--brew-soft);
+  overflow-wrap: anywhere;
+}
+
+#brew-studio .brew-inspector :is(h3, .inspector-section-title) {
+  margin: 0;
+  font: var(--brew-inspector-section-type);
+  color: var(--brew-ink);
+  overflow-wrap: anywhere;
+}
+
+#brew-studio .brew-inspector :is(.brew-field-label, .inspector-label) {
+  font: var(--brew-inspector-label-type);
+  color: var(--brew-soft);
+  overflow-wrap: anywhere;
+}
+
+#brew-studio .brew-inspector :is(button, summary) {
+  font: var(--brew-inspector-action-type);
+  min-height: var(--brew-control-height);
+}
+
+#brew-studio .brew-inspector summary span {
+  margin-left: 0;
+}
+
+#brew-studio .brew-inspector :is(button, summary, .brew-input) {
+  min-width: 0;
+}
+
+#brew-studio .brew-inspector :is(.brew-input, .inspector-value) {
+  font: var(--brew-inspector-value-type);
+  color: var(--brew-ink);
+  overflow-wrap: anywhere;
+}
+
+#brew-studio .brew-inspector .brew-input {
+  min-height: var(--brew-control-height);
+  padding: var(--brew-space-sm) var(--brew-space-md);
+  border-color: var(--brew-inspector-field-line);
+}
+
+#brew-studio .brew-inspector :is(input[type='number'], .inspector-reading, .inspector-total) {
+  font: var(--brew-inspector-reading-type);
+  font-variant-numeric: tabular-nums;
+  color: var(--brew-inspector-reading-ink, var(--brew-ink));
+  overflow-wrap: anywhere;
+}
+
+#brew-studio .brew-inspector :is(.inspector-unit, .inspector-meta) {
+  font: var(--brew-inspector-unit-type);
+  color: var(--brew-soft);
+}
+
+#brew-studio .brew-inspector .brew-field-label .brew-input {
+  margin-top: var(--brew-space-xs);
+}
+
+#brew-studio .brew-inspector .brew-input::placeholder {
+  font: inherit;
+  color: var(--brew-soft);
+}
+
+#brew-studio .brew-inspector .brew-input:focus-visible {
+  border-color: var(--brew-accent);
+}
+
 .inspector-heading {
   position: sticky;
   top: 0;
@@ -24,94 +104,71 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--brew-space-md);
-  padding: 18px 0 14px;
-  margin-bottom: 18px;
+  gap: var(--brew-space-lg);
+  padding: var(--brew-space-lg) 0 var(--brew-space-lg);
+  margin-bottom: var(--brew-space-lg);
   border-bottom: 1px solid var(--brew-line);
   background: var(--brew-surface);
 }
 
-.inspector-heading h2 {
+#brew-studio .brew-inspector .inspector-heading h2 {
   margin: 0;
-  color: var(--brew-ink);
-  font-size: 1.2rem;
-  font-weight: var(--brew-type-section-title-weight);
+  font: var(--brew-inspector-title-type);
   letter-spacing: -0.025em;
+  color: var(--brew-ink);
 }
 
-.inspector-heading p {
-  font-size: 0.85rem;
-  margin: 5px 0 0;
+#brew-studio .brew-inspector .inspector-heading p {
+  margin-top: var(--brew-space-xs);
 }
 
-#brew-studio .inspector-close {
-  flex: 0 0 44px;
-  width: 44px;
-  min-height: var(--brew-control-height);
+#brew-studio .brew-inspector .inspector-close {
+  flex: 0 0 var(--brew-control-height);
+  width: var(--brew-control-height);
   padding: 0;
-  border-color: transparent;
-  background: var(--brew-highlight);
   font-size: 1.5rem;
   line-height: 1;
+  border-color: transparent;
+  background: var(--brew-highlight);
 }
 
 .inspector-section {
   display: grid;
-  gap: var(--brew-space-md);
-  margin-bottom: 22px;
+  gap: var(--brew-space-lg);
 }
 
 .inspector-section + .inspector-section {
+  margin-top: var(--brew-space-2xl);
+  padding-top: var(--brew-space-lg);
   border-top: 1px solid var(--brew-line);
-  padding-top: 20px;
 }
 
-.inspector-section h3 {
-  color: var(--brew-ink);
-  font-size: 0.92rem;
-  font-weight: 570;
-}
-
-.inspector-total {
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--brew-type-page-title-weight);
-}
-
-.equipment-field,
-.brew-inspector .brew-grid {
+.brew-inspector .brew-grid,
+.brew-inspector .brew-pour-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 10px;
-}
-
-.equipment-field {
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr);
-}
-
-.brew-inspector .brew-pour-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--brew-space-sm);
 }
 
 .brew-inspector .brew-pour-row {
-  padding: 12px;
-  margin-bottom: 12px;
+  padding: var(--brew-space-lg);
+  margin-bottom: var(--brew-space-sm);
 }
 
 .brew-inspector .brew-actions {
   flex-wrap: wrap;
   align-items: flex-end;
+  gap: var(--brew-space-sm);
+  margin-top: 0;
 }
 
 .brew-inspector .brew-actions > .brew-field-label {
   flex: 1 1 100%;
 }
 
-.brew-inspector p,
-.brew-inspector .brew-help {
-  font-size: 0.85rem;
-  line-height: 1.45;
+#brew-studio .brew-inspector .brew-remove {
+  min-width: var(--brew-control-height);
 }
 
 @media (max-width: 759px) {
@@ -156,8 +213,8 @@
   }
 
   .brew-inspector .inspector-heading {
-    padding-block: 6px;
-    margin-bottom: 8px;
+    padding-block: var(--brew-space-sm);
+    margin-bottom: var(--brew-space-sm);
     align-items: center;
   }
 }

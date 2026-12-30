@@ -36,11 +36,9 @@
 
   function patternPreview(key: string, water: number | null) {
     try {
-      return templateSchedule(key, water ?? NaN)
-        .map((pour) => `${pour.start_s}s · ${pour.grams}g`)
-        .join(' / ');
+      return templateSchedule(key, water ?? NaN);
     } catch {
-      return 'Enter a valid water target to preview the pours.';
+      return null;
     }
   }
 
@@ -89,7 +87,7 @@
 
 {#snippet selection()}
   <div class="template-selection">
-    <h3>{selected?.recipe.title ?? pattern?.[1]}</h3>
+    <h3 class="inspector-value">{selected?.recipe.title ?? pattern?.[1]}</h3>
     <p>
       {selected
         ? 'This loads the complete recipe, including its model assumptions.'
@@ -147,11 +145,21 @@
           aria-pressed={template === key}
           onclick={() => select(key)}
         >
-          <strong>{recipe.title}{key === 'reference-recipe' ? ' · Reference' : ''}</strong>
-          <span>{recipe.equipment.dripper.model} · {recipe.pours.length} pours</span>
+          <strong class="inspector-value">
+            {recipe.title}{key === 'reference-recipe' ? ' · Reference' : ''}
+          </strong>
+          <span class="inspector-copy">
+            {recipe.equipment.dripper.model} · {recipe.pours.length} pours
+          </span>
           <span class="template-facts">
-            {recipe.coffee_g} g / {recipe.water_g} g · {ratio(recipe.coffee_g, recipe.water_g)} · {recipe.temp_c}
-            °C
+            <span class="inspector-reading">{recipe.coffee_g}</span>
+            <span class="inspector-unit">g /</span>
+            <span class="inspector-reading">{recipe.water_g}</span>
+            <span class="inspector-unit">g ·</span>
+            <span class="inspector-reading">{ratio(recipe.coffee_g, recipe.water_g)}</span>
+            <span class="inspector-unit">·</span>
+            <span class="inspector-reading">{recipe.temp_c}</span>
+            <span class="inspector-unit">°C</span>
           </span>
         </button>
         {#if template === key}
@@ -166,6 +174,7 @@
         Keep the batch size, equipment and model. Replace pours and clear the target drawdown.
       </p>
       {#each POUR_TEMPLATES as [key, label] (key)}
+        {const preview = $derived(patternPreview(key, draft.water))}
         <button
           type="button"
           class="template-card"
@@ -173,12 +182,32 @@
           aria-pressed={template === key}
           onclick={() => select(key)}
         >
-          <strong>{label}</strong>
-          <span>{draft.dripper} · {key === 'single-pour' ? 1 : 3} pours</span>
-          <span class="template-facts">
-            {draft.coffee ?? '—'} g / {draft.water ?? '—'} g · {ratio(draft.coffee, draft.water)}
+          <strong class="inspector-value">{label}</strong>
+          <span class="inspector-copy">
+            {draft.dripper} · {key === 'single-pour' ? 1 : 3} pours
           </span>
-          <span>{patternPreview(key, draft.water)}</span>
+          <span class="template-facts">
+            <span class="inspector-reading">{draft.coffee ?? '—'}</span>
+            <span class="inspector-unit">g /</span>
+            <span class="inspector-reading">{draft.water ?? '—'}</span>
+            <span class="inspector-unit">g ·</span>
+            <span class="inspector-reading">{ratio(draft.coffee, draft.water)}</span>
+          </span>
+          {#if preview}
+            <span class="template-facts">
+              {#each preview as pour, index}
+                {#if index > 0}<span class="inspector-unit"> / </span>{/if}
+                <span class="inspector-reading">{pour.start_s}</span><span class="inspector-unit">
+                  s ·
+                </span>
+                <span class="inspector-reading">{pour.grams}</span><span class="inspector-unit">
+                  g
+                </span>
+              {/each}
+            </span>
+          {:else}
+            <span class="inspector-copy">Enter a valid water target to preview the pours.</span>
+          {/if}
         </button>
         {#if template === key}
           {@render selection()}
@@ -195,32 +224,19 @@
   .template-group {
     display: grid;
     gap: var(--brew-space-sm);
-    margin-bottom: var(--brew-space-lg);
-  }
-
-  .template-group h3,
-  .template-selection h3 {
-    margin: 0;
-    color: var(--brew-ink);
-    font-size: 0.95rem;
+    margin-bottom: var(--brew-space-2xl);
   }
 
   .template-card {
     display: grid;
     justify-items: start;
     gap: var(--brew-space-xs);
-    padding: var(--brew-space-md);
+    padding: var(--brew-space-sm);
     text-align: left;
     border: 1px solid var(--brew-line);
     border-radius: var(--brew-radius-panel);
     background: var(--brew-card);
     color: var(--brew-soft);
-    font-family: var(--brew-font-primary);
-  }
-
-  .template-card strong {
-    color: var(--brew-ink);
-    font-size: 0.95rem;
   }
 
   .template-card[aria-pressed='true'] {
@@ -228,22 +244,14 @@
     box-shadow: inset 0 0 0 1px var(--brew-ink);
   }
 
-  .template-card > span {
-    font-size: 0.8rem;
-    font-weight: 400;
-    color: var(--brew-soft);
-  }
-
-  .template-card .template-facts {
-    font-family: var(--brew-font-instrument);
-    font-size: 1.05rem;
-    color: var(--brew-ink);
+  .template-facts {
+    overflow-wrap: anywhere;
   }
 
   .template-selection {
     display: grid;
     gap: var(--brew-space-sm);
-    padding: var(--brew-space-md);
+    padding: var(--brew-space-sm);
     border: 1px solid var(--brew-line-strong);
     border-radius: var(--brew-radius-panel);
   }

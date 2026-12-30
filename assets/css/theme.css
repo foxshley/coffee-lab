@@ -51,6 +51,17 @@
   --brew-type-stat-weight: 500;
   --brew-type-measure-weight: 500;
 
+  /* Inspector typography: readable names and prose, compact technical labels
+     and tabular readings. These roles are independent of the dock and timer. */
+  --brew-inspector-title-type: 600 1.375rem / 1.2 var(--brew-font-heading);
+  --brew-inspector-section-type: 600 1.0625rem / 1.25 var(--brew-font-barlow);
+  --brew-inspector-label-type: 500 0.9375rem / 1.25 var(--brew-font-barlow);
+  --brew-inspector-value-type: 500 1rem / 1.3 var(--brew-font-primary);
+  --brew-inspector-reading-type: 500 1.1875rem / 1.2 var(--brew-font-instrument);
+  --brew-inspector-copy-type: 400 0.8375rem / 1.5 var(--brew-font-primary);
+  --brew-inspector-unit-type: 400 0.8125rem / 1.3 var(--brew-font-unit);
+  --brew-inspector-action-type: 500 0.875rem / 1.3 var(--brew-font-primary);
+
   /* Palette */
   --brew-ink: #f3f3f3;
   --brew-soft: #bdbdbd;
@@ -62,6 +73,7 @@
   --brew-line: #ffffff20;
   --brew-line-strong: #ffffff46;
   --brew-field-line: #ffffff48;
+  --brew-inspector-field-line: #ffffff66;
   --brew-surface: #1a1a1a;
   --brew-hover: #333333;
   --brew-inset: #0e0e0e;

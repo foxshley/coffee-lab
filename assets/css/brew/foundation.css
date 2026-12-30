@@ -5,7 +5,8 @@
   font-family: var(--brew-font-primary);
 }
 
-:is(#brew-studio, .brew-library) :is(h1, h2, h3, #brew-fallback p) {
+:is(#brew-studio, .brew-library) :is(h1, h2, h3),
+#brew-studio #brew-fallback p {
   font-family: var(--brew-font-heading);
 }
 

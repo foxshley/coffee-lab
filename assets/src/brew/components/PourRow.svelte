@@ -13,17 +13,9 @@
 
   let { pour = $bindable(), index, expanded, onToggle, removable, onRemove }: Props = $props();
 
-  const timingLabels: Record<TimingMode, string> = {
-    unknown: 'Timing',
-    duration: 'Duration (s)',
-    rate: 'Rate (g/s)'
-  };
-
   let companion = $derived(companionTiming(pour));
   let timingSummary = $derived(
-    pour.timing === 'unknown'
-      ? 'Timing unspecified'
-      : `${displayQuantity(pour.value)} ${pour.timing === 'rate' ? 'g/s' : 's'}`
+    pour.timing === 'unknown' ? 'Timing unspecified' : displayQuantity(pour.value)
   );
   let invalidTiming = $derived(
     pour.timing !== 'unknown' &&
@@ -45,15 +37,22 @@
     aria-controls="pour-edit-{pour.id}"
     onclick={onToggle}
   >
-    <span class="step-index">{String(index + 1).padStart(2, '0')}</span>
-    <span class="step-title">Pour {index + 1}</span>
-    <span class="step-timing">{timingSummary}</span>
+    <span class="step-index inspector-reading">{String(index + 1).padStart(2, '0')}</span>
+    <span class="step-title inspector-section-title">Pour {index + 1}</span>
+    <span class="step-timing">
+      {#if pour.timing === 'unknown'}
+        <span class="inspector-meta">{timingSummary}</span>
+      {:else}
+        <span class="inspector-reading">{timingSummary}</span>
+        <span class="inspector-unit">{pour.timing === 'rate' ? 'g/s' : 's'}</span>
+      {/if}
+    </span>
     <span class="step-arrow" aria-hidden="true">{showDetails ? '⌃' : '⌄'}</span>
   </button>
 
   <div class="step-amounts">
     <label class="brew-field-label">
-      Start (s)
+      Start <span class="inspector-unit">(s)</span>
       <input
         class="brew-input"
         data-pour="start"
@@ -67,7 +66,7 @@
     </label>
 
     <label class="brew-field-label">
-      Amount (g)
+      Amount <span class="inspector-unit">(g)</span>
       <input
         class="brew-input"
         data-pour="grams"
@@ -101,7 +100,10 @@
     {:else}
       <div class="timing-values">
         <label class="brew-field-label">
-          <span data-pour-unit>{timingLabels[pour.timing]}</span>
+          <span data-pour-unit>
+            {pour.timing === 'rate' ? 'Rate' : 'Duration'}
+            <span class="inspector-unit">{pour.timing === 'rate' ? '(g/s)' : '(s)'}</span>
+          </span>
           <input
             class="brew-input"
             data-pour="value"
@@ -115,9 +117,11 @@
         </label>
 
         <div class="companion">
-          <span>{companion.label}</span>
-          <output data-pour-calculated>{displayQuantity(companion.value)}</output>
-          <small>{companion.recorded ? 'Recorded' : 'Calculated'}</small>
+          <span class="inspector-label">{companion.label}</span>
+          <output class="inspector-reading" data-pour-calculated>
+            {displayQuantity(companion.value)}
+          </output>
+          <small class="inspector-meta">{companion.recorded ? 'Recorded' : 'Calculated'}</small>
         </div>
       </div>
     {/if}
@@ -178,17 +182,11 @@
     aspect-ratio: 1;
     border: 1px solid var(--brew-line-strong);
     border-radius: 50%;
-    font-family: var(--brew-font-instrument);
-  }
-
-  .step-title {
-    font-weight: var(--brew-type-section-title-weight);
   }
 
   .step-timing {
     text-align: right;
     color: var(--brew-soft);
-    font-size: 0.75rem;
     overflow-wrap: anywhere;
   }
 
@@ -205,13 +203,13 @@
 
   .step-amounts,
   .step-details {
-    padding: 0 var(--brew-space-md) var(--brew-space-md);
+    padding: 0 var(--brew-space-sm) var(--brew-space-sm);
   }
 
   .step-details:not([hidden]) {
     display: grid;
-    gap: var(--brew-space-md);
-    padding-top: var(--brew-space-md);
+    gap: var(--brew-space-sm);
+    padding-top: var(--brew-space-sm);
     border-top: 1px solid var(--brew-line);
   }
 
@@ -221,21 +219,17 @@
     min-width: 0;
     gap: var(--brew-space-xs);
     color: var(--brew-soft);
-    font-size: 0.875rem;
   }
 
   .companion output {
     min-height: var(--brew-control-height);
     padding: var(--brew-space-sm);
     border: 1px solid var(--brew-line);
+    background: var(--brew-highlight);
     border-radius: var(--brew-radius-field);
     color: var(--brew-ink);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
-  }
-
-  .companion small {
-    font-size: 0.75rem;
   }
 
   .pour-step .remove-step {

@@ -93,7 +93,9 @@
         {/if}
         {#if kind === 'grinder' && draft.grinder}
           {#if grinderProfile}
-            <p class="brew-help grinder-unit">Grind scale: {unit}</p>
+            <p class="brew-help grinder-unit">
+              Grind scale: <span class="inspector-unit">{unit}</span>
+            </p>
             {#if unitConflict}
               <div class="equipment-warning" role="status">
                 <p>
@@ -155,22 +157,21 @@
 
 <style>
   .gear-fields {
-    gap: 12px;
-    margin-bottom: 10px;
+    gap: var(--brew-space-lg);
   }
 
   .grinder-unit,
   .profile-note {
-    margin-top: -8px;
+    margin-top: calc(-1 * var(--brew-space-sm));
   }
 
   .equipment-warning {
     display: grid;
-    gap: 8px;
+    gap: var(--brew-space-sm);
     border-left: 2px solid var(--brew-active-line);
     background: var(--brew-highlight);
     border-radius: var(--brew-radius-field);
-    padding: 10px 12px;
+    padding: var(--brew-space-sm);
   }
 
   .equipment-warning p {

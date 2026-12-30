@@ -17,20 +17,24 @@
     <div class="inspector-section">
       <div id="brew-pour-summary" class="water-budget" aria-live="polite">
         <div>
-          <span>Target</span>
-          <strong>{displayQuantity(budget.target)} <small>g</small></strong>
+          <span class="inspector-label">Target</span>
+          <strong class="inspector-reading">
+            {displayQuantity(budget.target)} <small class="inspector-unit">g</small>
+          </strong>
         </div>
         <div>
-          <span>Scheduled</span>
-          <strong>{displayQuantity(budget.scheduled)} <small>g</small></strong>
+          <span class="inspector-label">Scheduled</span>
+          <strong class="inspector-reading">
+            {displayQuantity(budget.scheduled)} <small class="inspector-unit">g</small>
+          </strong>
         </div>
         <div class={{ over: budget.remaining != null && budget.remaining < 0 }}>
-          <span>
+          <span class="inspector-label">
             {budget.remaining != null && budget.remaining < 0 ? 'Over target' : 'Remaining'}
           </span>
-          <strong>
+          <strong class="inspector-reading">
             {displayQuantity(budget.remaining == null ? null : Math.abs(budget.remaining))}
-            <small>g</small>
+            <small class="inspector-unit">g</small>
           </strong>
         </div>
       </div>
@@ -53,7 +57,7 @@
   .water-budget {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding: var(--brew-space-md) 0;
+    padding: var(--brew-space-sm) 0;
     gap: var(--brew-space-sm);
     background: var(--brew-inset);
     border: 1px solid var(--brew-line);
@@ -72,24 +76,12 @@
     border-left: 1px solid var(--brew-line);
   }
 
-  .water-budget span {
-    color: var(--brew-soft);
-    font-size: var(--brew-type-measure-label-size);
-  }
-
   .water-budget strong {
-    font: var(--brew-type-reading-weight) var(--brew-type-reading-size-small)
-      var(--brew-font-instrument);
     overflow-wrap: anywhere;
     text-align: center;
   }
 
-  .water-budget small {
-    font: var(--brew-type-unit-scale) var(--brew-font-unit);
-    color: var(--brew-soft);
-  }
-
-  .water-budget .over strong {
-    color: var(--brew-danger-ink);
+  .water-budget .over {
+    --brew-inspector-reading-ink: var(--brew-danger-ink);
   }
 </style>

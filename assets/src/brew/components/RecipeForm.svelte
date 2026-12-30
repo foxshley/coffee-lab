@@ -274,89 +274,121 @@
 
       <section class="brew-detail-body brew-inspector" aria-label="Save recipe">
         <InspectorHeading title={canSave ? 'Save recipe' : 'Preview'} />
-        <label class="brew-field-label">
-          Recipe name
-          <input
-            id="brew_title"
-            class="brew-input"
-            maxlength="120"
-            bind:value={draft.title}
-            required
-          />
-        </label>
-
-        <p id="brew-current-revision" hidden={!canSave || !canUpdate}>
-          Saved revision {recipe.revision}
-        </p>
-        {#if canSave}
-          <p id="brew-draft-note">
-            {localLibrary
-              ? 'Recipes are stored on this device. Backups are available in the library.'
-              : 'Recipes are stored in your library.'}
-          </p>
-        {/if}
-        <p id="brew-save-hint">
-          {canSave
-            ? canUpdate
-              ? 'Save a new version to keep the recipe history, or create a separate recipe.'
-              : 'Name your recipe. A unique ID is assigned automatically.'
-            : 'Preview this recipe and adjust the brew. Changes stay in this session.'}
-        </p>
-
-        <details id="brew-save-advanced" hidden={!canSave}>
-          <summary>Advanced recipe ID</summary>
+        <div class="inspector-section save-fields">
           <label class="brew-field-label">
-            New recipe ID (optional)
+            Recipe name
             <input
-              id="brew-new-slug"
+              id="brew_title"
               class="brew-input"
-              type="text"
-              maxlength="80"
-              placeholder="Automatic"
-              bind:value={slug}
-              disabled={!canSave}
+              maxlength="120"
+              bind:value={draft.title}
+              required
             />
           </label>
-          <p class="brew-help">
-            Leave blank to generate an ID from the name. Existing IDs are never overwritten.
-          </p>
-        </details>
 
-        <div class="brew-actions" hidden={!canSave}>
-          <button
-            type="button"
-            class="brew-primary"
-            id="brew-save-new"
-            disabled={!canSave || saveState.pending}
-            onclick={() => save(true)}
-          >
-            Save new recipe
-          </button>
-          <button
-            type="button"
-            id="brew-save-revision"
-            hidden={!canUpdate}
-            disabled={!canSave || !canUpdate || saveState.pending}
-            onclick={() => save(false)}
-          >
-            Save new version
-          </button>
-        </div>
-        <p id="brew-save-status" role="status">
-          {saveState.message}
-          {#if saveState.saved}
-            <a
-              data-phx-link={localLibrary ? undefined : 'redirect'}
-              data-phx-link-state={localLibrary ? undefined : 'push'}
-              href={localLibrary
-                ? '#recipes'
-                : `/recipes/${encodeURIComponent(saveState.saved.recipe_slug)}?revision=${saveState.saved.revision}`}
+          <div class="save-context">
+            <p id="brew-current-revision" hidden={!canSave || !canUpdate}>
+              Saved revision {recipe.revision}
+            </p>
+            {#if canSave}
+              <p id="brew-draft-note">
+                {localLibrary
+                  ? 'Recipes are stored on this device. Backups are available in the library.'
+                  : 'Recipes are stored in your library.'}
+              </p>
+            {/if}
+            <p id="brew-save-hint">
+              {canSave
+                ? canUpdate
+                  ? 'Save a new version to keep the recipe history, or create a separate recipe.'
+                  : 'Name your recipe. A unique ID is assigned automatically.'
+                : 'Preview this recipe and adjust the brew. Changes stay in this session.'}
+            </p>
+          </div>
+
+          <details id="brew-save-advanced" hidden={!canSave}>
+            <summary>Advanced recipe ID</summary>
+            <label class="brew-field-label">
+              New recipe ID (optional)
+              <input
+                id="brew-new-slug"
+                class="brew-input"
+                type="text"
+                maxlength="80"
+                placeholder="Automatic"
+                bind:value={slug}
+                disabled={!canSave}
+              />
+            </label>
+            <p class="brew-help">
+              Leave blank to generate an ID from the name. Existing IDs are never overwritten.
+            </p>
+          </details>
+
+          <div class="brew-actions" hidden={!canSave}>
+            <button
+              type="button"
+              class="brew-primary"
+              id="brew-save-new"
+              disabled={!canSave || saveState.pending}
+              onclick={() => save(true)}
             >
-              View saved history ↗
-            </a>
-          {/if}
-        </p>
+              Save new recipe
+            </button>
+            <button
+              type="button"
+              id="brew-save-revision"
+              hidden={!canUpdate}
+              disabled={!canSave || !canUpdate || saveState.pending}
+              onclick={() => save(false)}
+            >
+              Save new version
+            </button>
+          </div>
+          <p id="brew-save-status" role="status">
+            {saveState.message}
+            {#if saveState.saved}
+              <a
+                data-phx-link={localLibrary ? undefined : 'redirect'}
+                data-phx-link-state={localLibrary ? undefined : 'push'}
+                href={localLibrary
+                  ? '#recipes'
+                  : `/recipes/${encodeURIComponent(saveState.saved.recipe_slug)}?revision=${saveState.saved.revision}`}
+              >
+                View saved history ↗
+              </a>
+            {/if}
+          </p>
+        </div>
       </section>
     </details>
   </div>
 </form>
+
+<style>
+  .save-context {
+    display: grid;
+    gap: var(--brew-space-sm);
+  }
+
+  #brew-save-advanced {
+    border: 1px solid var(--brew-line);
+    border-radius: var(--brew-radius-field);
+    padding-inline: var(--brew-space-sm);
+  }
+
+  #brew-save-advanced summary {
+    display: list-item;
+    align-content: center;
+    padding-block: var(--brew-space-sm);
+    cursor: pointer;
+  }
+
+  #brew-save-advanced[open] {
+    padding-bottom: var(--brew-space-sm);
+  }
+
+  #brew-save-advanced .brew-help {
+    margin-top: var(--brew-space-sm);
+  }
+</style>

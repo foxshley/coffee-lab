@@ -367,6 +367,59 @@ try {
         ),
         name + ' inspector fits horizontally'
       );
+      const roles = await evaluate(`(() => {
+        const panel = document.querySelector('${panel}');
+        const style = selector => {
+          const item = panel.querySelector(selector);
+          if (!item) return null;
+          const computed = getComputedStyle(item);
+          return { family: computed.fontFamily, size: parseFloat(computed.fontSize),
+            weight: Number(computed.fontWeight), height: item.getBoundingClientRect().height };
+        };
+        return {
+          title: style('.inspector-heading h2'),
+          label: style('.brew-field-label'),
+          reading: style('input[type=number], .inspector-reading'),
+          name: style('.inspector-value'),
+          button: style('.inspector-close'),
+          sections: Array.from(panel.querySelectorAll('h3:not(.inspector-value), .inspector-section-title'),
+            item => {
+              const computed = getComputedStyle(item);
+              return { family: computed.fontFamily, size: parseFloat(computed.fontSize),
+                weight: Number(computed.fontWeight) };
+            })
+        };
+      })()`);
+      assert.match(roles.title.family, /Geist/);
+      assert.equal(roles.title.weight, 600);
+      assert.ok(roles.title.size >= 21 && roles.title.size <= 22);
+      for (const section of roles.sections) {
+        assert.match(section.family, /Barlow Condensed/);
+        assert.ok(section.size >= 16 && section.size <= 17);
+        assert.equal(section.weight, 600);
+      }
+      assert.match(roles.button.family, /Geist/);
+      assert.ok(roles.button.height >= 44);
+      if (roles.label) {
+        assert.match(roles.label.family, /Barlow Condensed/);
+        assert.equal(roles.label.weight, 500);
+      }
+      if (roles.reading) {
+        assert.match(roles.reading.family, /Barlow Condensed/);
+        assert.ok(roles.reading.size >= 18 && roles.reading.size <= 20);
+        assert.equal(roles.reading.weight, 500);
+      }
+      if (roles.name) {
+        assert.match(roles.name.family, /Geist/);
+        assert.ok(roles.name.size >= 15 && roles.name.size <= 16);
+      }
+
+      assert.ok(
+        await evaluate(`Array.from(document.querySelectorAll('${panel} button, ${panel} summary, ${panel} .brew-input'))
+          .filter(item => item.getBoundingClientRect().height > 0).every(item => item.getBoundingClientRect().height >= 44)`),
+        name + ' inspector controls keep 44px hit targets'
+      );
+
       await screenshot(width + 'x' + height + '-' + name);
       if (name === 'templates') {
         assert.equal(
@@ -381,6 +434,12 @@ try {
         assert.equal(await evaluate(`document.querySelector('${flow}').open`), false);
         await click(flow + ' > summary');
         assert.equal(await evaluate(`document.querySelector('${flow}').open`), true);
+        assert.ok(
+          await evaluate(
+            `(() => { const e = document.querySelector('${panel}'); return e.scrollWidth <= e.clientWidth + 1; })()`
+          ),
+          'expanded model fits horizontally'
+        );
         await screenshot(width + 'x' + height + '-model-expanded');
         await click(flow + ' > summary');
       }
@@ -389,6 +448,12 @@ try {
         await click(picker + ' [data-selected-model]');
         await evaluate(
           `document.querySelector('${picker} [data-selected-model]').scrollIntoView({block: 'start'})`
+        );
+        assert.ok(
+          await evaluate(
+            `(() => { const e = document.querySelector('${panel}'); return e.scrollWidth <= e.clientWidth + 1; })()`
+          ),
+          'expanded gear picker fits horizontally'
         );
         await screenshot(width + 'x' + height + '-equipment-options');
         await click(picker + ' [data-selected-model]');

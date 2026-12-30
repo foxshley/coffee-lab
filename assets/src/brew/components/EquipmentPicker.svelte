@@ -111,7 +111,7 @@
     }}
   >
     <summary
-      class="brew-input"
+      class="brew-input inspector-value"
       aria-labelledby="gear-{kind}-label gear-{kind}-value"
       data-selected-model={selected}
       bind:this={summary}
@@ -156,13 +156,13 @@
             aria-pressed={selected === option.model}
             onclick={() => choose(option)}
           >
-            <span>{option.model}</span>
+            <span class="inspector-value">{option.model}</span>
             {#if selected === option.model}
-              <small>Selected ✓</small>
+              <small class="inspector-meta">Selected ✓</small>
             {:else if option.fit === 'suggested'}
-              <small>Suggested</small>
+              <small class="inspector-meta">Suggested</small>
             {:else if option.fit === 'different-shape'}
-              <small>Different shape</small>
+              <small class="inspector-meta">Different shape</small>
             {/if}
           </button>
         {/each}
@@ -212,7 +212,7 @@
 <style>
   .equipment-picker {
     display: grid;
-    gap: 4px;
+    gap: var(--brew-space-xs);
     min-width: 0;
   }
 
@@ -224,12 +224,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
-    min-height: var(--brew-control-height);
-    padding: 8px 12px;
-    font-family: var(--brew-font-primary);
-    font-size: 0.94rem;
-    font-weight: 500;
+    gap: var(--brew-space-sm);
     overflow-wrap: anywhere;
     cursor: pointer;
     list-style: none;
@@ -262,9 +257,9 @@
 
   .picker-body {
     display: grid;
-    gap: 8px;
-    margin-top: 6px;
-    padding: 10px;
+    gap: var(--brew-space-sm);
+    margin-top: var(--brew-space-sm);
+    padding: var(--brew-space-sm);
     border: 1px solid var(--brew-line-strong);
     border-radius: var(--brew-radius-field);
     background: var(--brew-inset);
@@ -272,7 +267,7 @@
 
   .picker-results {
     display: grid;
-    gap: 4px;
+    gap: var(--brew-space-xs);
     max-height: 260px;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -285,7 +280,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: var(--brew-space-sm);
     text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -294,6 +289,5 @@
   .picker-results button small {
     flex-shrink: 0;
     color: var(--brew-soft);
-    font-size: 0.7rem;
   }
 </style>
