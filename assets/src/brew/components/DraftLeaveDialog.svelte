@@ -8,13 +8,24 @@
     pending: boolean;
     error: string;
     initialSlug: string;
+    title: string;
     onSave: (slug?: string) => void;
     onDiscard: () => void;
     onStay: () => void;
   }
 
-  let { dirty, canSave, canUpdate, pending, error, initialSlug, onSave, onDiscard, onStay }: Props =
-    $props();
+  let {
+    dirty,
+    canSave,
+    canUpdate,
+    pending,
+    error,
+    initialSlug,
+    title = $bindable(),
+    onSave,
+    onDiscard,
+    onStay
+  }: Props = $props();
   let slug = $state(untrack(() => initialSlug));
   let saveAsNew = $state(untrack(() => !canUpdate || Boolean(initialSlug)));
   let dialog: HTMLDialogElement;
@@ -58,6 +69,19 @@
   </p>
 
   <form onsubmit={save}>
+    {#if dirty && canSave}
+      <label class="brew-field-label">
+        Recipe name
+        <input
+          id="brew-leave-name"
+          class="brew-input"
+          maxlength="120"
+          required
+          disabled={pending}
+          bind:value={title}
+        />
+      </label>
+    {/if}
     {#if dirty && canSave && canUpdate}
       <label class="leave-mode">
         <input type="checkbox" bind:checked={saveAsNew} disabled={pending} />
@@ -65,19 +89,22 @@
       </label>
     {/if}
     {#if dirty && canSave && saveAsNew}
-      <label class="brew-field-label">
-        New recipe ID
-        <input
-          id="brew-leave-slug"
-          class="brew-input"
-          maxlength="80"
-          pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-          placeholder="e.g. morning-bloom"
-          required
-          disabled={pending}
-          bind:value={slug}
-        />
-      </label>
+      <p>A unique ID is generated from the name.</p>
+      <details open={Boolean(initialSlug)}>
+        <summary>Advanced recipe ID</summary>
+        <label class="brew-field-label">
+          New recipe ID (optional)
+          <input
+            id="brew-leave-slug"
+            class="brew-input"
+            maxlength="80"
+            pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+            placeholder="Automatic"
+            disabled={pending}
+            bind:value={slug}
+          />
+        </label>
+      </details>
     {/if}
 
     {#if error}

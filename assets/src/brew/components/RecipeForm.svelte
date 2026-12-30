@@ -15,6 +15,8 @@
   interface Props {
     draft: EditorDraft;
     fields: ModelFields;
+    slug: string;
+    dirty: boolean;
     recipe: Recipe;
     reference: Recipe;
     catalog: Catalog;
@@ -32,6 +34,8 @@
   let {
     draft = $bindable(),
     fields = $bindable(),
+    slug = $bindable(),
+    dirty,
     recipe,
     reference,
     catalog,
@@ -49,7 +53,6 @@
   let form: HTMLFormElement;
   let warning: HTMLParagraphElement;
   let startButton: HTMLButtonElement;
-  let slug = $state('');
   let mismatch = $derived(waterMismatch(draft));
   let message = $derived(error || mismatch);
 
@@ -63,6 +66,8 @@
   // Native validity checks retain browser input constraints. Recipe-level
   // rules live in the typed editor and do not inspect DOM values.
   function validForm(): boolean {
+    const name = form.querySelector<HTMLInputElement>('#brew_title');
+    name?.setCustomValidity(draft.title.trim() ? '' : 'Enter a recipe name.');
     const invalid = form.querySelector<HTMLInputElement | HTMLSelectElement>(
       'input:invalid, select:invalid'
     );
@@ -70,7 +75,14 @@
 
     const details = invalid.closest('details');
     if (details) {
-      details.open = true;
+      // A model field can be inside an advanced section and its enclosing inspector.
+      for (
+        let panel: HTMLDetailsElement | null = details;
+        panel;
+        panel = panel.parentElement?.closest('details') ?? null
+      ) {
+        panel.open = true;
+      }
     } else {
       const open = form.querySelector<HTMLDetailsElement>('.brew-tool-rail > details[open]');
       if (open) open.open = false;
@@ -194,7 +206,7 @@
         <input
           id="brew_grind_setting"
           name="brew[grind_setting]"
-          aria-label="Grind setting"
+          aria-label={draft.grindUnit ? `Grind setting (${draft.grindUnit})` : 'Grind setting'}
           type="text"
           inputmode="decimal"
           maxlength="40"
@@ -202,7 +214,7 @@
           bind:value={draft.grindSetting}
         />
       </span>
-      <span class="brew-measure-label">Grind</span>
+      <span class="brew-measure-label">Grind{draft.grindUnit ? ` · ${draft.grindUnit}` : ''}</span>
     </label>
   </div>
 
@@ -239,43 +251,63 @@
   </div>
 
   <div class="brew-tool-rail">
-    <TemplatePicker bind:draft {reference} />
+    <TemplatePicker bind:draft bind:fields {reference} {dirty} />
     <EquipmentFields bind:draft {catalog} />
     <PourSettings bind:draft />
-    <ModelSettings bind:fields />
+    <ModelSettings bind:fields {draft} />
 
     <details class="brew-details" id="brew-save-details" name="brew-tools">
       <summary>{canSave ? 'Save' : 'Preview'}</summary>
 
       <section class="brew-detail-body brew-inspector" aria-label="Save recipe">
         <InspectorHeading title={canSave ? 'Save recipe' : 'Preview'} />
-        <p id="brew-current-revision" hidden={!canSave || !canUpdate}>Revision {recipe.revision}</p>
+        <label class="brew-field-label">
+          Recipe name
+          <input
+            id="brew_title"
+            class="brew-input"
+            maxlength="120"
+            bind:value={draft.title}
+            required
+          />
+        </label>
+
+        <p id="brew-current-revision" hidden={!canSave || !canUpdate}>
+          Saved revision {recipe.revision}
+        </p>
         {#if canSave}
           <p id="brew-draft-note">
             {localLibrary
-              ? 'Recipes are stored in this browser. Export a backup from the library.'
-              : "Save when you're happy with your recipe. Earlier versions and their settings are kept."}
+              ? 'Recipes are stored on this device. Backups are available in the library.'
+              : 'Recipes are stored in your library.'}
           </p>
         {/if}
         <p id="brew-save-hint">
           {canSave
             ? canUpdate
-              ? 'Update this recipe or save a separate recipe.'
-              : 'Choose an ID to save this recipe.'
-            : 'Try any recipe and adjust the brew. Changes stay in this session.'}
+              ? 'Save a new version to keep the recipe history, or create a separate recipe.'
+              : 'Name your recipe. A unique ID is assigned automatically.'
+            : 'Preview this recipe and adjust the brew. Changes stay in this session.'}
         </p>
-        <label class="brew-field-label" hidden={!canSave}>
-          New recipe ID
-          <input
-            id="brew-new-slug"
-            class="brew-input"
-            type="text"
-            maxlength="80"
-            placeholder="e.g. morning-bloom"
-            bind:value={slug}
-            disabled={!canSave}
-          />
-        </label>
+
+        <details id="brew-save-advanced" hidden={!canSave}>
+          <summary>Advanced recipe ID</summary>
+          <label class="brew-field-label">
+            New recipe ID (optional)
+            <input
+              id="brew-new-slug"
+              class="brew-input"
+              type="text"
+              maxlength="80"
+              placeholder="Automatic"
+              bind:value={slug}
+              disabled={!canSave}
+            />
+          </label>
+          <p class="brew-help">
+            Leave blank to generate an ID from the name. Existing IDs are never overwritten.
+          </p>
+        </details>
 
         <div class="brew-actions" hidden={!canSave}>
           <button

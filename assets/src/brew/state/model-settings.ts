@@ -1,4 +1,7 @@
-import type { Recipe, WaterOverrides, WaterParameter } from '../domain/recipe';
+import type { Recipe, WaterOverrides, WaterParameter, WaterParameters } from '../domain/recipe';
+import { equipmentAssumptions } from '../domain/equipment';
+import { hydraulicInputs } from '../simulation/hydraulics';
+import type { EditorDraft } from './editor';
 import {
   DEFAULT_WATER_PARAMETERS,
   WATER_PARAMETER_BOUNDS,
@@ -23,18 +26,12 @@ export const modelLabels = {
 export const modelKeys = Object.keys(modelLabels) as WaterParameter[];
 // Svelte number inputs emit null when cleared. Undefined means an absent override key.
 export type ModelFields = Partial<Record<WaterParameter, number | null>>;
-export const autoParameters = new Set<WaterParameter>([
-  'effective_area_cm2',
-  'drain_conductance_g_s_per_cm'
-]);
-
 export function modelFields(snapshot: Recipe['simulation_snapshot'] = null): ModelFields {
   const stored = restoreSimulationSnapshot(snapshot);
   if (stored !== null) return { ...stored };
 
-  return Object.fromEntries(
-    modelKeys.map((key) => [key, autoParameters.has(key) ? null : DEFAULT_WATER_PARAMETERS[key]])
-  );
+  // An absent override follows the model. Existing snapshots retain explicit defaults.
+  return {};
 }
 
 export function modelOverrides(fields: ModelFields): WaterOverrides {
@@ -50,4 +47,64 @@ export function modelOverrides(fields: ModelFields): WaterOverrides {
   }
 
   return overrides;
+}
+
+export interface EffectiveSetting {
+  value: number | null;
+  source: 'Override' | 'Equipment assumption' | 'Hydraulic estimate' | 'Model default';
+}
+
+/** Show assumptions without running the replay or requiring a complete pour schedule. */
+export function effectiveModelSettings(
+  draft: EditorDraft,
+  fields: ModelFields
+): Record<WaterParameter, EffectiveSetting> {
+  const equipment = {
+    dripper: { model: draft.dripper },
+    filter: draft.filter ? { model: draft.filter } : null
+  };
+  const parameters: WaterParameters = {
+    ...DEFAULT_WATER_PARAMETERS,
+    effective_area_cm2: equipmentAssumptions(equipment).areaCm2
+  };
+  const sources = {} as Record<WaterParameter, EffectiveSetting>;
+  let valid = true;
+
+  for (const key of modelKeys) {
+    const override = fields[key];
+    if (override == null) {
+      sources[key] = {
+        value: parameters[key],
+        source: key === 'effective_area_cm2' ? 'Equipment assumption' : 'Model default'
+      };
+      continue;
+    }
+
+    const [min, max] = WATER_PARAMETER_BOUNDS[key];
+    const inRange = Number.isFinite(override) && override >= min && override <= max;
+    sources[key] = { value: inRange ? override : null, source: 'Override' };
+    if (inRange) parameters[key] = override;
+    else valid = false;
+  }
+
+  if (fields.drain_conductance_g_s_per_cm == null) {
+    const dose = draft.coffee;
+    const temperature = draft.temperature;
+    const value =
+      valid &&
+      dose != null &&
+      Number.isFinite(dose) &&
+      dose > 0 &&
+      temperature != null &&
+      temperature >= 0 &&
+      temperature <= 100
+        ? hydraulicInputs(
+            { coffee_g: dose, water_g: 0, temp_c: temperature, equipment, pours: [] },
+            parameters
+          ).conductance()
+        : null;
+    sources.drain_conductance_g_s_per_cm = { value, source: 'Hydraulic estimate' };
+  }
+
+  return sources;
 }

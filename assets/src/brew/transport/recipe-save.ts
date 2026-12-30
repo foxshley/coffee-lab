@@ -1,4 +1,5 @@
 import type { Recipe } from '../domain/recipe';
+import { requestId } from '../domain/request-id';
 
 export interface SaveRequest {
   request_id: string;
@@ -30,7 +31,7 @@ export function createRecipeSaver(
   notify: (state: SaveState) => void,
   options: { timeoutMs: number; requestId: () => string } = {
     timeoutMs: REPLY_TIMEOUT_MS,
-    requestId: () => crypto.randomUUID()
+    requestId
   }
 ) {
   let previous: { signature: string; id: string } | undefined;

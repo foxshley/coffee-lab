@@ -1,29 +1,139 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import InspectorHeading from './InspectorHeading.svelte';
   import type { Recipe } from '../domain/recipe';
-  import { FULL_RECIPE_TEMPLATES, POUR_TEMPLATES, recipeTemplate } from '../domain/templates';
-  import { applyPourPattern, editableRecipe, type EditorDraft } from '../state/editor';
+  import {
+    FULL_RECIPE_TEMPLATES,
+    POUR_TEMPLATES,
+    recipeTemplate,
+    templateSchedule
+  } from '../domain/templates';
+  import { draftFingerprint } from '../state/draft-fingerprint';
+  import type { EditorDraft } from '../state/editor';
+  import type { ModelFields } from '../state/model-settings';
+  import { planTemplate } from '../state/template-plan';
 
-  let { draft = $bindable(), reference }: { draft: EditorDraft; reference: Recipe } = $props();
+  let {
+    draft = $bindable(),
+    fields = $bindable(),
+    reference,
+    dirty
+  }: {
+    draft: EditorDraft;
+    fields: ModelFields;
+    reference: Recipe;
+    dirty: boolean;
+  } = $props();
+
   let template = $state('');
   let status = $state('');
+  let confirming = $state(false);
+  let cancelButton = $state<HTMLButtonElement>();
+  let applyButton = $state<HTMLButtonElement>();
 
-  function apply() {
+  const completeRecipes = $derived([
+    { key: 'reference-recipe', recipe: reference },
+    ...FULL_RECIPE_TEMPLATES.map(([key]) => ({ key, recipe: recipeTemplate(key)! }))
+  ]);
+  const selected = $derived(completeRecipes.find(({ key }) => key === template));
+  const pattern = $derived(POUR_TEMPLATES.find(([key]) => key === template));
+
+  function ratio(dose: number | null, water: number | null) {
+    return dose && water && dose > 0 && water > 0 ? `1:${Number((water / dose).toFixed(1))}` : '—';
+  }
+
+  function patternPreview(key: string, water: number | null) {
     try {
-      const starter = template === 'reference-recipe' ? reference : recipeTemplate(template);
+      return templateSchedule(key, water ?? NaN)
+        .map((pour) => `${pour.start_s}s · ${pour.grams}g`)
+        .join(' / ');
+    } catch {
+      return 'Enter a valid water target to preview the pours.';
+    }
+  }
 
-      if (starter) {
-        draft = editableRecipe(starter);
-        status = 'Complete recipe loaded. Adjust the grind setting and equipment for your beans.';
-      } else {
-        applyPourPattern(draft, template);
-        status = 'Pour pattern applied; dose and water unchanged.';
+  function select(key: string) {
+    template = key;
+    confirming = false;
+    status = '';
+  }
+
+  async function cancel() {
+    confirming = false;
+    await tick();
+    applyButton?.focus();
+  }
+
+  function apply(confirmed = false) {
+    try {
+      const plan = planTemplate(template, draft, fields, reference);
+      if (draftFingerprint(plan.draft, plan.fields) === draftFingerprint(draft, fields)) {
+        confirming = false;
+        status = 'This template is already applied.';
+        return;
       }
+
+      if (dirty && !confirmed) {
+        confirming = true;
+        void tick().then(() => cancelButton?.focus());
+        return;
+      }
+
+      // Do not replace the saved revision identity or the editor's clean baseline.
+      draft = plan.draft;
+      fields = plan.fields;
+      confirming = false;
+      status =
+        plan.kind === 'complete'
+          ? 'Recipe and model settings loaded. Adjust for your beans.'
+          : 'Pour pattern loaded. Batch size, equipment and model settings are unchanged.';
+      void tick().then(() => applyButton?.focus());
     } catch (error) {
+      confirming = false;
       status = error instanceof Error ? error.message : 'Could not apply the template.';
     }
   }
 </script>
+
+{#snippet selection()}
+  <div class="template-selection">
+    <h3>{selected?.recipe.title ?? pattern?.[1]}</h3>
+    <p>
+      {selected
+        ? 'This loads the complete recipe, including its model assumptions.'
+        : 'This replaces the current pour schedule and drawdown target only.'}
+    </p>
+
+    {#if confirming}
+      <p id="brew-template-warning" role="status">
+        Unsaved edits in these fields will be replaced. Saved recipes are not changed.
+      </p>
+      <div class="brew-actions">
+        <button type="button" id="brew-cancel-template" bind:this={cancelButton} onclick={cancel}>
+          Keep edits
+        </button>
+        <button
+          type="button"
+          class="brew-primary"
+          id="brew-confirm-template"
+          onclick={() => apply(true)}
+        >
+          Replace edits
+        </button>
+      </div>
+    {:else}
+      <button
+        type="button"
+        id="brew-apply-template"
+        class="brew-primary"
+        bind:this={applyButton}
+        onclick={() => apply()}
+      >
+        Apply template
+      </button>
+    {/if}
+  </div>
+{/snippet}
 
 <details id="brew-templates" class="brew-details" name="brew-tools">
   <summary>Templates</summary>
@@ -31,39 +141,117 @@
   <section class="brew-detail-body brew-inspector" aria-label="Templates">
     <InspectorHeading
       title="Templates"
-      description="Start from a complete recipe or a pour pattern."
+      description="Start from a recipe or try a different pour pattern."
     />
-    <div class="brew-actions">
-      <label class="brew-field-label">
-        Starting point
-        <select id="brew-template" class="brew-input" bind:value={template}>
-          <option value="">Choose template</option>
-          <optgroup label="Complete recipes">
-            <option value="reference-recipe">
-              {reference.title} · {reference.equipment.dripper.model} · {reference.coffee_g} g / {reference.water_g}
-              g
-            </option>
-            {#each FULL_RECIPE_TEMPLATES as [key, label]}
-              <option value={key}>{label}</option>
-            {/each}
-          </optgroup>
-          <optgroup label="Pour patterns (keep current dose and water)">
-            {#each POUR_TEMPLATES as [key, label]}
-              <option value={key}>{label}</option>
-            {/each}
-          </optgroup>
-        </select>
-      </label>
 
-      <button type="button" id="brew-apply-template" disabled={!template} onclick={apply}>
-        Apply template
-      </button>
+    <div class="template-group" role="group" aria-label="Complete recipes">
+      <h3>Complete recipes</h3>
+      <p class="brew-help">Replace dose, equipment, pours and model settings.</p>
+      {#each completeRecipes as { key, recipe } (key)}
+        <button
+          type="button"
+          class="template-card"
+          data-template={key}
+          aria-pressed={template === key}
+          onclick={() => select(key)}
+        >
+          <strong>{recipe.title}</strong>
+          <span>{recipe.equipment.dripper.model} · {recipe.pours.length} pours</span>
+          <span class="template-facts">
+            {recipe.coffee_g} g / {recipe.water_g} g · {ratio(recipe.coffee_g, recipe.water_g)} · {recipe.temp_c}
+            °C
+          </span>
+        </button>
+        {#if template === key}
+          {@render selection()}
+        {/if}
+      {/each}
     </div>
 
-    <p class="brew-help">
-      Choose a complete recipe or apply a pour pattern to your current dose and water. Adjust the
-      grind to suit your beans. These are recipe guides, not measured brews.
-    </p>
+    <div class="template-group" role="group" aria-label="Pour patterns">
+      <h3>Pour patterns</h3>
+      <p class="brew-help">
+        Keep the batch size, equipment and model. Replace pours and clear the target drawdown.
+      </p>
+      {#each POUR_TEMPLATES as [key, label] (key)}
+        <button
+          type="button"
+          class="template-card"
+          data-template={key}
+          aria-pressed={template === key}
+          onclick={() => select(key)}
+        >
+          <strong>{label}</strong>
+          <span>{draft.dripper} · {key === 'single-pour' ? 1 : 3} pours</span>
+          <span class="template-facts">
+            {draft.coffee ?? '—'} g / {draft.water ?? '—'} g · {ratio(draft.coffee, draft.water)}
+          </span>
+          <span>{patternPreview(key, draft.water)}</span>
+        </button>
+        {#if template === key}
+          {@render selection()}
+        {/if}
+      {/each}
+    </div>
+
     <p id="brew-template-status" role="status">{status}</p>
+    <p class="brew-help">Templates are starting points, not measured brews.</p>
   </section>
 </details>
+
+<style>
+  .template-group {
+    display: grid;
+    gap: var(--brew-space-sm);
+    margin-bottom: var(--brew-space-lg);
+  }
+
+  .template-group h3,
+  .template-selection h3 {
+    margin: 0;
+    color: var(--brew-ink);
+    font-size: 0.95rem;
+  }
+
+  .template-card {
+    display: grid;
+    justify-items: start;
+    gap: var(--brew-space-xs);
+    padding: var(--brew-space-md);
+    text-align: left;
+    border: 1px solid var(--brew-line);
+    border-radius: var(--brew-radius-panel);
+    background: var(--brew-card);
+    color: var(--brew-soft);
+    font-family: var(--brew-font-primary);
+  }
+
+  .template-card strong {
+    color: var(--brew-ink);
+    font-size: 0.95rem;
+  }
+
+  .template-card[aria-pressed='true'] {
+    border-color: var(--brew-ink);
+    box-shadow: inset 0 0 0 1px var(--brew-ink);
+  }
+
+  .template-facts {
+    font-family: var(--brew-font-instrument);
+    font-size: 1.05rem;
+    color: var(--brew-ink);
+  }
+
+  .template-selection {
+    display: grid;
+    gap: var(--brew-space-sm);
+    padding: var(--brew-space-md);
+    border: 1px solid var(--brew-line-strong);
+    border-radius: var(--brew-radius-panel);
+  }
+
+  .template-selection p,
+  .template-group p {
+    margin: 0;
+  }
+</style>

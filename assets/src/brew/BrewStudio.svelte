@@ -16,6 +16,7 @@
   import SimulationCanvas from './components/SimulationCanvas.svelte';
   import { editableRecipe, validateDraft, type EditorDraft } from './state/editor';
   import { draftFingerprint } from './state/draft-fingerprint';
+  import { createRecipeIdentity } from './state/recipe-identity';
   import DraftLeaveDialog from './components/DraftLeaveDialog.svelte';
   import { modelFields, modelOverrides, type ModelFields } from './state/model-settings';
   import { PlaybackClock } from './state/playback';
@@ -63,6 +64,8 @@
   let navigationSaving = false;
   let navigationError = $state('');
   let navigationSlug = $state('');
+  let slug = $state('');
+  const newIdentity = createRecipeIdentity();
 
   // Keep numerical models and frame snapshots outside deep UI reactivity.
   // The only per-frame values published to Svelte are playback display values.
@@ -92,6 +95,8 @@
     (result) => {
       if (result.saved) {
         hasSavedRevision = true;
+        slug = '';
+        newIdentity.clear();
         applyRecipe(result.saved);
         resetPlayback();
       }
@@ -217,12 +222,12 @@
       const expected = newSlug === undefined ? recipe.revision : 0;
 
       if (newSlug !== undefined) {
-        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newSlug) || newSlug.length > 80) {
-          focus('brew-new-slug');
+        const identity = newSlug || newIdentity.forTitle(value.title);
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(identity) || identity.length > 80) {
           throw new Error('Use a unique recipe ID with lowercase letters, numbers and hyphens.');
         }
 
-        value.recipe_slug = newSlug;
+        value.recipe_slug = identity;
       }
 
       saver.save(parseRecipe(value), expected);
@@ -243,8 +248,7 @@
 
     pendingNavigation = resume;
     navigationError = '';
-    const enteredSlug =
-      document.querySelector<HTMLInputElement>('#brew-new-slug')?.value.trim() ?? '';
+    const enteredSlug = slug.trim();
     navigationSlug = enteredSlug === recipe.recipe_slug && editableRevision ? '' : enteredSlug;
     return true;
   }
@@ -435,6 +439,8 @@
     <RecipeForm
       bind:draft
       bind:fields
+      bind:slug
+      {dirty}
       {recipe}
       {reference}
       {catalog}
@@ -477,6 +483,7 @@
     pending={saveState.pending}
     error={navigationError}
     initialSlug={navigationSlug}
+    bind:title={draft.title}
     onSave={saveAndLeave}
     onDiscard={discard}
     onStay={stay}
