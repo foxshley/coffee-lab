@@ -8,6 +8,7 @@ import {
 } from './physics.mjs';
 import { formatTime, replayState, REPLAY_SPEED, validateResolvedSchedule } from './replay.mjs';
 import { createScene } from './scene.mjs';
+import { shouldDrawFrame, shouldContinueRendering } from './frame-pacing.mjs';
 import { mountCalibrationPanel } from './calibration-panel.mjs';
 
 /**
@@ -227,20 +228,37 @@ function mountStudio(root, saveRecipe) {
   function renderLoop(now) {
     raf = 0;
     if (document.hidden || signal.aborted) return;
-    const shouldAnimate =
-      running || (!controls.canvas.hidden && (!simulation || now < settleUntil));
-    const frameGap = controls.canvas.hidden ? 100 : running ? 15 : 30;
-    if (now - lastDraw >= frameGap) {
+    // WebGL motion follows the display refresh, including camera-only changes.
+    // The static step guide needs only periodic updates during playback.
+    if (shouldDrawFrame(!controls.canvas.hidden, now - lastDraw)) {
       lastDraw = now;
       renderFrame(now);
     }
-    if (shouldAnimate) raf = requestAnimationFrame(renderLoop);
+
+    if (
+      shouldContinueRendering({
+        running,
+        webglVisible: !controls.canvas.hidden,
+        idleOrbit: !simulation && cameraMode === 'auto',
+        settling: now < settleUntil
+      })
+    ) {
+      raf = requestAnimationFrame(renderLoop);
+    }
   }
 
   function wakeCamera(now = performance.now()) {
     settleUntil = now + 1100;
-    renderFrame(now);
+
+    if (controls.canvas.hidden) {
+      renderFrame(now);
+      lastDraw = now;
+    }
+
+    // Coalesce changes into one frame instead of drawing in click handlers.
+    // A stationary camera can sleep until the next interaction.
     if (!raf && !document.hidden && (running || !controls.canvas.hidden)) {
+      renderer?.resetClock();
       raf = requestAnimationFrame(renderLoop);
     }
   }
@@ -501,6 +519,7 @@ function mountStudio(root, saveRecipe) {
       renderFrame();
       setRunning(false);
     } else if (!document.hidden) {
+      renderer?.resetClock();
       wakeCamera();
     }
   });

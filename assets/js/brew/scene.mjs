@@ -201,7 +201,7 @@ export function createScene(canvas) {
   let lastWidth = 0,
     lastHeight = 0,
     smoothedPose = null,
-    lastTime = 0,
+    lastTime = null,
     aimOffset = null;
   function draw(state) {
     if (disposed) return;
@@ -220,7 +220,7 @@ export function createScene(canvas) {
     // Mobile keeps the cheaper Fresnel-based dielectric approximation.
     switchEquipment(profile, width >= 800);
     const now = performance.now();
-    const elapsed = lastTime ? (now - lastTime) / 1000 : 0;
+    const elapsed = lastTime === null ? 0 : (now - lastTime) / 1000;
     lastTime = now;
     smoothedPose = easeCameraPose(smoothedPose, cameraPose(state), elapsed);
     const framing = frameCamera(smoothedPose, width / height);
@@ -249,5 +249,9 @@ export function createScene(canvas) {
     renderer.render(scene, camera);
     return liquid.displayCapped;
   }
-  return { draw, dispose, backend: 'webgl' };
+  function resetClock() {
+    lastTime = null;
+  }
+
+  return { draw, dispose, resetClock, backend: 'webgl' };
 }

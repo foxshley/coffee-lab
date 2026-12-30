@@ -3,6 +3,7 @@
  * Start Phoenix on loopback, then:
  * node test/browser/brew_studio_smoke.mjs http://127.0.0.1:4000
  * CHROME_BIN and optional BREW_SCREENSHOT_DIR can override local paths.
+ * Set BREW_HARDWARE_GL=1 to test the host GPU instead of SwiftShader.
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -44,8 +45,9 @@ const chrome = spawn(
     '--no-first-run',
     '--disable-extensions',
     '--disable-background-networking',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
+    ...(process.env.BREW_HARDWARE_GL === '1'
+      ? []
+      : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     'about:blank'
   ],
   { stdio: 'ignore' }
