@@ -1,3 +1,5 @@
+import { EQUIPMENT_PRESETS, knownPreset } from './equipment';
+
 export interface CatalogItem {
   model: string;
   unit?: string | null;
@@ -35,4 +37,54 @@ export function parseCatalog(value: unknown): Catalog {
   }
 
   return catalog;
+}
+
+export interface PickerOption {
+  id: string;
+  model: string;
+  unit?: string;
+}
+
+function labelKey(label: string): string {
+  return label.trim().normalize('NFC').toLowerCase();
+}
+
+/**
+ * Built-in model IDs and canonical names define the selection boundary.
+ * Distinct catalog names remain user-defined entries, not guessed aliases.
+ */
+export function equipmentOptions(kind: CatalogKind, items: CatalogItem[]): PickerOption[] {
+  const options: PickerOption[] = [...EQUIPMENT_PRESETS[kind]];
+  const seen = new Set(options.map(({ model }) => labelKey(model)));
+
+  for (const { model, unit } of items) {
+    const name = model.trim();
+    const key = labelKey(name);
+    if (!name || knownPreset(kind, name) || seen.has(key)) continue;
+
+    seen.add(key);
+    options.push({
+      id: `catalog:${kind}:${encodeURIComponent(key)}`,
+      model: name,
+      ...(unit?.trim() ? { unit: unit.trim() } : {})
+    });
+  }
+
+  return options;
+}
+
+export function beanOptions(beans: string[]): PickerOption[] {
+  const options: PickerOption[] = [];
+  const seen = new Set<string>();
+
+  for (const bean of beans) {
+    const model = bean.trim();
+    const key = labelKey(model);
+    if (!model || seen.has(key)) continue;
+
+    seen.add(key);
+    options.push({ id: 'bean:' + encodeURIComponent(key), model });
+  }
+
+  return options;
 }

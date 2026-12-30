@@ -51,21 +51,65 @@ export function resolveDripperId(name: unknown): DripperId | null {
   return null;
 }
 
+export type GearKind = 'grinder' | 'dripper' | 'filter' | 'server';
+
 export interface EquipmentPreset {
+  id: string;
   model: string;
-  unit?: string | null;
+  unit?: string;
 }
 
-export const EQUIPMENT_PRESETS: Readonly<
-  Record<'grinder' | 'dripper' | 'filter' | 'server', readonly EquipmentPreset[]>
-> = Object.freeze({
-  grinder: Object.freeze([{ model: 'Timemore S5 Pro', unit: 'S5 Pro dial' }]),
-  dripper: Object.freeze(Object.values(drippers).map(({ model }) => ({ model }))),
-  filter: Object.freeze(Object.keys(filters).map((model) => ({ model }))),
-  server: Object.freeze(
-    ['Glass carafe', 'Glass beaker', 'Ceramic server'].map((model) => ({ model }))
-  )
-});
+const filterIds: Record<FilterName, string> = {
+  'Wave 155 paper': 'wave-155',
+  'Hario V60 paper': 'v60-paper',
+  'CAFEC T-90': 'cafec-t90',
+  'CAFEC T-92': 'cafec-t92',
+  'CAFEC Deep 27 paper': 'deep27-paper'
+};
+
+/** Stable selection IDs never replace the recorded model names in recipe v1. */
+export const EQUIPMENT_PRESETS: Readonly<Record<GearKind, readonly EquipmentPreset[]>> =
+  Object.freeze({
+    grinder: Object.freeze([
+      { id: 'grinder:s5-pro', model: 'Timemore S5 Pro', unit: 'S5 Pro dial' }
+    ]),
+    dripper: Object.freeze(
+      Object.entries(drippers).map(([id, { model }]) => ({ id: 'dripper:' + id, model }))
+    ),
+    filter: Object.freeze(
+      Object.entries(filterIds).map(([model, id]) => ({ id: 'filter:' + id, model }))
+    ),
+    server: Object.freeze([
+      { id: 'server:carafe', model: 'Glass carafe' },
+      { id: 'server:beaker', model: 'Glass beaker' },
+      { id: 'server:ceramic', model: 'Ceramic server' }
+    ])
+  });
+
+export function knownPreset(kind: GearKind, model: unknown): EquipmentPreset | undefined {
+  return EQUIPMENT_PRESETS[kind].find((preset) => key(preset.model) === key(model));
+}
+
+/** A recorded unit describes that particular setting. Never relabel it on load. */
+export function grinderSettingUnit(model: string, recordedUnit: string): string {
+  return recordedUnit.trim() ? recordedUnit : (knownPreset('grinder', model)?.unit ?? '');
+}
+
+export type FilterCompatibility = 'suggested' | 'different-shape' | 'unknown';
+
+export function filterCompatibility(dripper: unknown, filter: unknown): FilterCompatibility {
+  const family = resolveDripperId(dripper);
+  const paper = item(filters, filter);
+
+  if (!family || !paper) return 'unknown';
+  return recommendedFilters(dripper).includes(paper) ? 'suggested' : 'different-shape';
+}
+
+/** Match the existing solver's family fallback without claiming a calibration. */
+export function dripperProfileName(model: string): string | undefined {
+  const id = resolveDripperId(model);
+  return id === null ? undefined : drippers[id].model;
+}
 
 export function equipmentAssumptions(equipment?: Equipment | null) {
   const id = resolveDripperId(equipment?.dripper?.model);

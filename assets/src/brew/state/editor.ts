@@ -1,6 +1,7 @@
 import type { Agitation, Equipment, Pour, Recipe, RecipeData } from '../domain/recipe';
 import { SCHEMA_VERSION, exactMassTotal, quantity, validateSchedule } from '../domain/validation';
 import { scalePourAmounts, templateSchedule } from '../domain/templates';
+import { grinderSettingUnit } from '../domain/equipment';
 
 export type TimingMode = 'unknown' | 'duration' | 'rate';
 
@@ -130,26 +131,43 @@ export class DraftValidationError extends Error {
 }
 
 function readEquipment(draft: EditorDraft): Equipment {
-  const model = draft.grinder.trim();
+  // The picker stores canonical names only for explicit known-model selections.
+  // Unchanged legacy labels are part of the recipe snapshot.
+  const recordedName = (name: string) => (name.trim() ? name : '');
+  const model = recordedName(draft.grinder);
   const setting = draft.grindSetting.trim();
-  const unit = draft.grindUnit.trim();
-  const dripper = draft.dripper.trim();
-  const filter = draft.filter.trim();
-  const server = draft.server.trim();
+  const unit = grinderSettingUnit(model, draft.grindUnit);
+  const dripper = recordedName(draft.dripper);
+  const filter = recordedName(draft.filter);
+  const server = recordedName(draft.server);
 
   if (!dripper) throw new DraftValidationError('Enter the dripper model.', 'dripper');
-  if ((!model && (setting || unit)) || Boolean(setting) !== Boolean(unit)) {
-    throw new DraftValidationError(
-      'Use a grinder model, setting and unit together, or leave the setting and unit blank.',
-      'grinder'
-    );
+  if (!model && (setting || unit)) {
+    throw new DraftValidationError('Choose a grinder before entering its setting.', 'grinder');
   }
 
-  if (setting) quantity(Number(setting), 'grind_setting');
+  if (setting && !unit) {
+    throw new DraftValidationError('Enter the unit used by this grinder setting.', 'grindUnit');
+  }
+
+  if (setting) {
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(setting)) {
+      throw new DraftValidationError('Enter a numeric grind setting.', 'grindSetting');
+    }
+
+    try {
+      quantity(Number(setting), 'grind_setting');
+    } catch (error) {
+      throw new DraftValidationError(
+        error instanceof Error ? error.message : 'Check the grind setting.',
+        'grindSetting'
+      );
+    }
+  }
 
   return {
     grinder: model
-      ? { model, setting: setting ? Number(setting) : null, unit: unit || null }
+      ? { model, setting: setting ? Number(setting) : null, unit: setting ? unit : null }
       : null,
     dripper: { model: dripper },
     filter: filter ? { model: filter } : null,
