@@ -142,6 +142,22 @@ try {
       input.value = ${JSON.stringify(value)};
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
+  async function customBean(name) {
+    const picker = '[data-equipment-picker="bean"]';
+    await evaluate("document.querySelector('#brew-draft-details').open = true");
+    await click(picker + ' [data-selected-model]');
+    await click(picker + ' [data-picker-custom]');
+    await until(() => loaded(picker + ' [data-custom-model]'), 'custom bean input');
+    await fill(picker + ' [data-custom-model]', name);
+    await click(picker + ' [data-apply-custom]');
+    assert.equal(
+      await evaluate(
+        `document.querySelector('${picker} [data-selected-model]').dataset.selectedModel`
+      ),
+      name
+    );
+    await click('#brew-draft-details .inspector-close');
+  }
   const ready = () => evaluate("!!document.querySelector('#brew-start:not([disabled])')");
   const loaded = (selector) => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
   const screenshot = async (name) => {
@@ -322,6 +338,46 @@ try {
     await until(() => evaluate("!document.querySelector('#brew-playback')"), label + ' reset');
   }
 
+  // Capture each inspector in the two most constrained common layouts
+  // and verify the shared focus/scroll boundary stays intact.
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [1280, 850]
+  ]) {
+    await call('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      mobile: width < 1000,
+      deviceScaleFactor: 1
+    });
+    for (const [name, id] of [
+      ['equipment', 'brew-draft-details'],
+      ['templates', 'brew-templates'],
+      ['pours', 'brew-pour-details'],
+      ['model', 'brew-model-settings'],
+      ['save', 'brew-save-details']
+    ]) {
+      const panel = '#' + id + ' .brew-inspector';
+      await click('#' + id + ' > summary');
+      await until(() => evaluate(`document.querySelector('#${id}').open`), name + ' inspector');
+      assert.ok(
+        await evaluate(
+          `(() => { const e = document.querySelector('${panel}'); return e.scrollWidth <= e.clientWidth + 1; })()`
+        ),
+        name + ' inspector fits horizontally'
+      );
+      await screenshot(width + 'x' + height + '-' + name);
+      if (name === 'equipment') {
+        const picker = '[data-equipment-picker="dripper"]';
+        await click(picker + ' [data-selected-model]');
+        await screenshot(width + 'x' + height + '-equipment-options');
+      }
+      await click('#' + id + ' .inspector-close');
+      await until(() => evaluate(`!document.querySelector('#${id}').open`), name + ' closed');
+    }
+  }
+
   await fill('#brew_title', 'Unsaved title');
   await click('a[href="#recipes"]');
   await until(() => loaded('#brew-leave-dialog[open]'), 'leave decision');
@@ -402,8 +458,9 @@ try {
   }
 
   // New recipe save-and-leave uses the ID explicitly entered in the save panel.
-  await fill('#brew_bean', 'Guard browser test');
+  await customBean('Guard browser test');
   await evaluate("document.querySelector('#brew-save-details').open=true");
+  await evaluate("document.querySelector('#brew-save-advanced').open = true");
   await fill('#brew-new-slug', 'offline-test');
   await click('#brew-real-timer');
   await until(() => loaded('#brew-leave-dialog[open]'), 'save before timer');
@@ -526,7 +583,7 @@ try {
   );
   await evaluate('delete document.documentElement.dataset.coffeeTheme');
 
-  await fill('#brew_bean', 'Offline revision update');
+  await customBean('Offline revision update');
   await click('#brew-real-timer');
   await until(() => loaded('#brew-leave-dialog[open]'), 'offline update decision');
   await click('#brew-leave-save');
@@ -616,6 +673,24 @@ try {
     "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Confirm delete').click()"
   );
   await until(() => evaluate("!document.querySelector('.library-card')"), 'offline deletion');
+  // Test the new human-readable Save flow with no manually entered ID.
+  await click('a[href="#brew"]');
+  await until(ready, 'reference after deletion');
+  await evaluate("document.querySelector('#brew-save-details').open = true");
+  await fill('#brew_title', 'Café Test');
+  assert.equal(await evaluate("document.querySelector('#brew-new-slug').value"), '');
+  await click('#brew-save-new');
+  await until(
+    () =>
+      evaluate("document.querySelector('#brew-save-status').textContent.includes('revision 1')"),
+    'automatic recipe identity saved offline'
+  );
+  const stored = await evaluate(
+    "JSON.parse(localStorage.getItem('coffee-lab.public.recipes.v1')).recipes[0]"
+  );
+  assert.equal(stored.title, 'Café Test');
+  assert.match(stored.recipe_slug, /^cafe-test-[a-z0-9]+$/);
+  assert.ok(stored.recipe_slug.length <= 80);
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);
 

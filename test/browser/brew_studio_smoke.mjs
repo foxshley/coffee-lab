@@ -355,8 +355,45 @@ try {
   })()`,
       true
     );
-  const dripperPreset = '[data-catalog-field="dripper"]';
-  const serverPreset = '[data-catalog-field="server"]';
+  const picker = (kind) => `[data-equipment-picker="${kind}"]`;
+  const selectedModel = (kind) =>
+    evaluate(
+      `document.querySelector('${picker(kind)} [data-selected-model]').dataset.selectedModel`
+    );
+  async function openPicker(kind) {
+    await evaluate("document.querySelector('#brew-draft-details').open = true");
+    await click(picker(kind) + ' [data-selected-model]');
+    await until(
+      () => evaluate(`document.querySelector('${picker(kind)} details').open`),
+      kind + ' picker'
+    );
+  }
+  async function chooseEquipment(kind, model) {
+    await openPicker(kind);
+    await fill(picker(kind) + ' [data-picker-search]', model);
+    await click(picker(kind) + ' button[data-model=' + JSON.stringify(model) + ']');
+    assert.equal(await selectedModel(kind), model);
+  }
+  async function customEquipment(kind, model) {
+    await openPicker(kind);
+    await click(picker(kind) + ' [data-picker-custom]');
+    await until(
+      () => evaluate(`!!document.querySelector('${picker(kind)} [data-custom-model]')`),
+      'custom equipment input'
+    );
+    await fill(picker(kind) + ' [data-custom-model]', model);
+    await click(picker(kind) + ' [data-apply-custom]');
+    assert.equal(await selectedModel(kind), model);
+  }
+  async function applyTemplate(key) {
+    await evaluate("document.querySelector('#brew-templates').open = true");
+    await click('button[data-template=' + JSON.stringify(key) + ']');
+    await click('#brew-apply-template');
+    if (await evaluate("!!document.querySelector('#brew-confirm-template')")) {
+      await click('#brew-confirm-template');
+    }
+  }
+
   await evaluate(`document.querySelector('#brew-draft-details').open=true`);
   await until(
     () =>
@@ -373,7 +410,7 @@ try {
     ['CAFEC Deep 27', 'deep27'],
     ['UD71', 'ud71']
   ]) {
-    await choose(dripperPreset, label);
+    await chooseEquipment('dripper', label);
     await until(
       () =>
         evaluate(
@@ -382,7 +419,7 @@ try {
       `render ${label}`
     );
 
-    assert.equal(await evaluate(`document.querySelector('#brew_dripper_model').value`), label);
+    assert.equal(await selectedModel('dripper'), label);
     assert.equal(await shot('#brew-scene'), true);
   }
 
@@ -391,7 +428,7 @@ try {
     ['Ceramic server', 'ceramic'],
     ['Glass carafe', 'carafe']
   ]) {
-    await choose(serverPreset, label);
+    await chooseEquipment('server', label);
     await until(
       () =>
         evaluate(
@@ -400,11 +437,20 @@ try {
       `render ${label}`
     );
 
-    assert.equal(await evaluate(`document.querySelector('#brew_server_model').value`), label);
+    assert.equal(await selectedModel('server'), label);
   }
 
-  await choose(dripperPreset, 'Hario V60');
-  await choose(serverPreset, 'Glass beaker');
+  // The Origami supports both paper shapes. Selection follows the actual model,
+  // not a second text field.
+  await chooseEquipment('dripper', 'Origami ReWork');
+  await chooseEquipment('filter', 'Hario V60 paper');
+  await chooseEquipment('filter', 'Wave 155 paper');
+  await openPicker('filter');
+  await click(picker('filter') + ' [data-picker-none]');
+  assert.equal(await selectedModel('filter'), '');
+  await chooseEquipment('dripper', 'Hario V60');
+  await chooseEquipment('server', 'Glass beaker');
+  await snapshot('brew-equipment-picker');
   await evaluate(`document.querySelector('#brew-draft-details').open=false`);
   await sleep(600);
   await snapshot('brew-v60-beaker');
@@ -424,6 +470,37 @@ try {
   await until(() => shot('#brew-scene'), 'return to 3D');
   await evaluate(`document.querySelector('#brew-templates').open=true`);
 
+  // Full starters reset previously entered overrides, but pattern-only edits
+  // preserve them. A cancelled replacement retains the pending draft.
+  await evaluate("document.querySelector('#brew-model-settings').open = true");
+  await fill('[data-model-param="assumed_pour_rate_g_s"]', '7.25');
+  await applyTemplate('single-pour');
+  assert.equal(
+    await evaluate("document.querySelector('[data-model-param=assumed_pour_rate_g_s]').value"),
+    '7.25'
+  );
+  await click('button[data-template="v60-daily"]');
+  await click('#brew-apply-template');
+  await until(
+    () => evaluate("!!document.querySelector('#brew-template-warning')"),
+    'template replacement confirmation'
+  );
+  await click('#brew-cancel-template');
+  assert.equal(
+    await evaluate("document.querySelector('[data-model-param=assumed_pour_rate_g_s]').value"),
+    '7.25'
+  );
+  await applyTemplate('v60-daily');
+  assert.equal(
+    await evaluate("document.querySelector('[data-model-param=assumed_pour_rate_g_s]').value"),
+    ''
+  );
+  assert.equal(
+    await evaluate("document.querySelector('#brew-model-mode').textContent.trim()"),
+    'Auto'
+  );
+  await snapshot('brew-template-cards');
+
   const starters = [
     ['deep27-small', 8, 120, 'CAFEC Deep 27', 3],
     ['ud71-balanced', 10, 160, 'UD71', 3],
@@ -434,28 +511,25 @@ try {
   ];
 
   for (const [key, dose, water, dripper, pourCount] of starters) {
-    await choose('#brew-template', key);
-    await click('#brew-apply-template');
+    await applyTemplate(key);
 
     assert.deepEqual(
       await evaluate(
-        `(() => {const $=s=>document.querySelector(s);return [$('#brew_coffee_g').valueAsNumber,$('#brew_water_g').valueAsNumber,$('#brew_dripper_model').value,$('#brew-pour-list').children.length];})()`
+        `(() => {const $=s=>document.querySelector(s);return [$('#brew_coffee_g').valueAsNumber,$('#brew_water_g').valueAsNumber,$('[data-equipment-picker="dripper"] [data-selected-model]').dataset.selectedModel,$('#brew-pour-list').children.length];})()`
       ),
       [dose, water, dripper, pourCount]
     );
     assert.equal(await shot('#brew-error'), false);
   }
 
-  await choose('#brew-template', 'v60-daily');
-  await click('#brew-apply-template');
+  await applyTemplate('v60-daily');
+  await click('#brew-templates .inspector-close');
   await click('#brew-start');
   await until(() => shot('#brew-playback'), 'independent complete recipe starts');
   await click('#brew-reset');
   await evaluate(`document.querySelector('#brew-templates').open=true`);
-  await choose('#brew-template', 'reference-recipe');
-  await click('#brew-apply-template');
-  await choose('#brew-template', 'single-pour');
-  await click('#brew-apply-template');
+  await applyTemplate('reference-recipe');
+  await applyTemplate('single-pour');
 
   assert.deepEqual(
     await evaluate(
@@ -464,25 +538,24 @@ try {
     [1, '90']
   );
 
-  await choose('#brew-template', 'bloom-two-pours');
-  await click('#brew-apply-template');
+  await applyTemplate('bloom-two-pours');
 
   assert.equal(await evaluate(`document.querySelector('#brew-pour-list').children.length`), 3);
 
-  await choose('#brew-template', 'reference-recipe');
-  await click('#brew-apply-template');
+  await applyTemplate('reference-recipe');
 
-  assert.equal(await evaluate(`document.querySelector('#brew_dripper_model').value`), 'UD71');
-  assert.equal(await evaluate(`document.querySelector('#brew_server_model').value`), '');
+  assert.equal(await selectedModel('dripper'), 'UD71');
+  assert.equal(await selectedModel('server'), '');
 
   await evaluate(`document.querySelector('#brew-templates').open=false`);
 
   if (process.env.BREW_TEST_SAVE === '1') {
-    await choose(dripperPreset, 'Hario V60');
-    await choose(serverPreset, 'Glass beaker');
+    await chooseEquipment('dripper', 'Hario V60');
+    await chooseEquipment('server', 'Glass beaker');
 
     const slug = `browser-test-${Date.now()}`;
     await evaluate(`document.querySelector('#brew-save-details').open = true`);
+    await evaluate("document.querySelector('#brew-save-advanced').open = true");
     await fill('#brew-new-slug', slug);
     await fill('[data-model-param="assumed_pour_rate_g_s"]', '7.25');
     await fill('[data-model-param="drain_conductance_g_s_per_cm"]', '0.8');
@@ -572,14 +645,8 @@ try {
     await until(ready, 'historic studio loaded');
 
     assert.equal(await evaluate(`document.querySelector('#brew_title').value`), 'Sweet & Silky');
-    assert.equal(
-      await evaluate(`document.querySelector('#brew_dripper_model').value`),
-      'Hario V60'
-    );
-    assert.equal(
-      await evaluate(`document.querySelector('#brew_server_model').value`),
-      'Glass beaker'
-    );
+    assert.equal(await selectedModel('dripper'), 'Hario V60');
+    assert.equal(await selectedModel('server'), 'Glass beaker');
     assert.equal(
       await evaluate(`document.querySelector('[data-model-param="assumed_pour_rate_g_s"]').value`),
       '7.25'
@@ -599,6 +666,7 @@ try {
       () => evaluate(`document.querySelector('#brew-scene').dataset.serverProfile === 'beaker'`),
       'saved equipment rendered'
     );
+    await evaluate("document.querySelector('#brew-save-details').open = true");
     await click('#brew-save-revision');
     await until(
       () =>
@@ -662,11 +730,9 @@ try {
       );
       await call('Page.navigate', { url: new URL(`/brew/${slug}/2`, origin).href });
       await until(ready, 'studio with catalog presets');
-      await evaluate(
-        `(() => { const select = document.querySelector('[data-catalog-field="bean"]'); select.value = ${JSON.stringify(preset)}; select.dispatchEvent(new Event('change', {bubbles:true})); })()`
-      );
-
-      assert.equal(await evaluate(`document.querySelector('#brew_bean').value`), preset);
+      await chooseEquipment('bean', preset);
+      await click('#brew-draft-details .inspector-close');
+      assert.equal(await selectedModel('bean'), preset);
 
       await call('Page.navigate', { url: new URL(`/timer/${slug}/2`, origin).href });
       await until(
@@ -861,11 +927,18 @@ try {
 
   await click('#brew-pour-details .inspector-close');
   await evaluate("document.querySelector('#brew-draft-details').open=true");
-  await fill('#brew_grinder_model', 'My test grinder');
+  await customEquipment('grinder', 'My test grinder');
   await click('#brew-draft-details .inspector-close');
   await evaluate("document.querySelector('#brew-pour-details').open=true");
+  await click('#brew-pour-list fieldset:first-child .step-toggle');
   await fill('#brew-pour-list fieldset:first-child [data-pour="timing"]', 'rate');
   await fill('#brew-pour-list fieldset:first-child [data-pour="value"]', '4.5');
+  assert.equal(
+    await evaluate(
+      "document.querySelector('#brew-pour-list fieldset:first-child [data-pour-calculated]').textContent"
+    ),
+    '4'
+  );
   await click('#brew-pour-details .inspector-close');
   await click('#brew-start');
   await until(() => shot('#brew-playback'), 'model replay shown');
@@ -966,10 +1039,7 @@ try {
   await snapshot('brew-desktop-overhead');
   await click('#brew-reset');
 
-  assert.equal(
-    await evaluate(`document.querySelector('#brew_grinder_model').value`),
-    'My test grinder'
-  );
+  assert.equal(await selectedModel('grinder'), 'My test grinder');
 
   await size(390, 844, true);
   await call('Page.navigate', { url: endpoint.href });
