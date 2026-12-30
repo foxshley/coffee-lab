@@ -11,13 +11,11 @@ defmodule CoffeeLabWeb.BrewLive do
         {:ok,
          assign(socket,
            page_title: "Brew Studio",
-           brew_form: to_form(%{}, as: :brew),
            selected: selected,
            reference: Recipes.baseline(),
            use_baseline_api: !Map.has_key?(params, "slug"),
            can_save: Recipes.persistence_available?(),
-           beans: Catalog.list_beans(),
-           equipment_presets: Catalog.list_equipment()
+           studio_catalog: studio_catalog()
          )}
 
       :error ->
@@ -55,6 +53,22 @@ defmodule CoffeeLabWeb.BrewLive do
 
   def handle_event("save_recipe", _params, socket),
     do: {:reply, %{ok: false, message: "Invalid save request."}, socket}
+
+  # Send only fields needed by the browser editor, not complete catalog records.
+  defp studio_catalog do
+    equipment = Catalog.list_equipment()
+
+    [:grinder, :dripper, :filter, :server]
+    |> Map.new(fn kind ->
+      items =
+        equipment
+        |> Enum.filter(&(&1.kind == kind))
+        |> Enum.map(&%{model: &1.model, unit: &1.setting_unit})
+
+      {kind, items}
+    end)
+    |> Map.put(:beans, Enum.map(Catalog.list_beans(), & &1.name))
+  end
 
   defp select_recipe(%{"slug" => slug, "revision" => rev}) do
     with {number, ""} when number > 0 <- Integer.parse(rev),

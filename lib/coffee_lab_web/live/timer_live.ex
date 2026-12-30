@@ -13,8 +13,7 @@ defmodule CoffeeLabWeb.TimerLive do
          page_title: "Real brew timer",
          recipe: recipe,
          pour_steps: pour_steps(recipe["pours"]),
-         can_save: Recipes.persistence_available?(),
-         form: to_form(%{}, as: :log)
+         can_save: Recipes.persistence_available?()
        )}
     else
       _ ->

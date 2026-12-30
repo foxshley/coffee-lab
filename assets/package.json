@@ -3,9 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "test": "node --test js/brew/*.test.mjs"
+    "build": "node build.mjs",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "tsx --test \"src/**/*.test.*\"",
+    "format": "prettier --plugin prettier-plugin-svelte --write \"src/**/*.{ts,svelte,mjs}\" build.mjs",
+    "format:check": "prettier --plugin prettier-plugin-svelte --check \"src/**/*.{ts,svelte,mjs}\" build.mjs"
   },
   "dependencies": {
+    "svelte": "5.63.1",
     "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/phoenix": "1.6.8",
+    "@types/three": "0.180.0",
+    "esbuild": "0.28.2",
+    "esbuild-svelte": "0.9.5",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0",
+    "svelte-check": "4.8.2",
+    "tsx": "4.23.18",
+    "typescript": "6.0.3"
   }
 }

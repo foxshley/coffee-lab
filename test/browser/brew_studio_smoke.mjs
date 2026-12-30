@@ -146,6 +146,7 @@ try {
     const input = document.querySelector(${JSON.stringify(selector)});
     input.value = ${JSON.stringify(value)};
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    if (input instanceof HTMLSelectElement) input.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   const snapshot = async (name) => {
     if (!screenshots) return;

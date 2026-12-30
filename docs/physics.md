@@ -12,7 +12,7 @@ The coffee bed first retains water up to an assumed capacity (2 g/g coffee by de
 - The model supports 1–30 pours, up to 7,200 seconds before the last pour ends, and at most 1,800 seconds configurable tail. The target drawdown time remains separate and does not influence the model.
 - Parameters are uncalibrated. Repeat the UD71 recipe and record the pour durations, filter type and fit, surface-clear time and final beverage mass. Compare those readings with the simulation. Do not treat the target 120–150 s or a time from another brew as a measurement.
 
-Test from the project root: `node --test assets/js/brew/physics.test.mjs`.
+Test from the project root: `npm --prefix assets test`.
 
 ## Rendering water motion
 
@@ -82,7 +82,7 @@ separate from recipe facts.
 
 `WATER_PARAMETER_BOUNDS` exposes the bounds from the model. The pure
 `compareWaterObservation(recipe, observations, overrides?)` function in
-`assets/js/brew/calibration.mjs` compares one actually observed brew with
+`assets/src/brew/simulation/calibration.ts` compares one actually observed brew with
 explicit parameters. It requires the complete measured pour schedule:
 start in seconds from the same clock origin, duration in seconds, and
 incremental water mass in grams. The measured total is used for the comparison,
@@ -116,4 +116,4 @@ value is greater than the observed value.
 
 ## Tests
 
-Run `node --test assets/js/brew/physics.test.mjs assets/js/brew/calibration.test.mjs`.
+Run `npm --prefix assets test`.

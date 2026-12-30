@@ -19,6 +19,7 @@ FILES = (
     "assets/package.json",
     "assets/package-lock.json",
     "assets/tsconfig.json",
+    "assets/build.mjs",
     "priv/recipes/ud71_v1.json",
     "priv/recipes/water-model-v2.json",
     "priv/static/favicon.ico",
@@ -34,7 +35,7 @@ TREES = {
     "priv/repo/migrations": {".exs"},
     "priv/gettext": {".po", ".pot"},
     "assets/css": {".css"},
-    "assets/js": {".js", ".mjs"},
+    "assets/src": {".ts", ".svelte", ".mjs"},
     "assets/vendor": {".js"},
 }
 
@@ -49,6 +50,7 @@ def stage(context: Path) -> None:
             if (
                 source.is_file()
                 and source.suffix in suffixes
+                and not source.name.endswith((".test.ts", ".test.mjs"))
                 and not any(part.startswith(".") for part in relative.parts)
             ):
                 files.add(relative)

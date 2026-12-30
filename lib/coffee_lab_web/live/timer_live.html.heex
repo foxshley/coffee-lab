@@ -1,12 +1,5 @@
 <Layouts.app flash={@flash} immersive>
-  <main
-    id="brew-timer"
-    class="brew-library"
-    phx-hook="BrewTimer"
-    phx-update="ignore"
-    data-recipe={Jason.encode!(@recipe)}
-    data-can-save={to_string(@can_save)}
-  >
+  <main id="brew-timer" class="brew-library">
     <nav class="library-nav">
       <.link
         navigate={~p"/recipes/#{@recipe["recipe_slug"]}?revision=#{@recipe["revision"]}"}
@@ -17,6 +10,7 @@
         class="library-button"
       >Open in studio</.link>
     </nav>
+
     <header class="library-heading">
       <p class="brew-eyebrow">ACTUAL BREW · REVISION {@recipe["revision"]}</p>
       <h1>{@recipe["title"]}</h1>
@@ -24,96 +18,43 @@
         {@recipe["coffee_g"]} g coffee · {@recipe["water_g"]} g water · {@recipe["temp_c"]} °C
       </p>
     </header>
-    <section class="library-card timer-card">
-      <p class="brew-eyebrow">ELAPSED TIME · 1×</p>
-      <output id="timer-clock" class="timer-clock">0:00</output>
-      <p id="timer-cue" role="status">Ready to start</p>
-      <div class="library-actions">
-        <button id="timer-toggle" type="button" class="library-button library-primary">Start</button>
-        <button id="timer-reset" type="button" class="library-button">Reset</button>
-        <button id="timer-finish" type="button" class="library-button" disabled>{if @can_save,
-          do: "Finish & log",
-          else: "Finish"}</button>
-      </div>
-      <ol class="timer-steps">
-        <li
-          :for={{{pour, cumulative_water}, index} <- Enum.with_index(@pour_steps)}
-          data-timer-step={index}
-        >
-          <strong>{pour["start_s"]} s · Pour {index + 1}</strong>
-          <span class="block">
-            Add {pour["grams"]} g · {cumulative_water} g total
-          </span>
-          <span :if={pour["agitation"]} class="block">Agitation: {pour["agitation"]}</span>
-        </li>
-      </ol>
-    </section>
-    <p :if={!@can_save} class="library-notice">
-      Follow the pours at your own pace. This preview does not save brew logs.
-    </p>
-    <section id="timer-log" class="library-card timer-log" hidden>
-      <h2>Record your actual brew</h2>
-      <p>
-        Leave measurements blank if you did not take them. Planned dose is not a measured dose. Nothing is saved until you explicitly submit.
-      </p>
-      <.form for={@form} id="timer-form" class="timer-form">
-        <p>
-          Planned recipe dose: {@recipe["coffee_g"]} g. Confirm your actual dose manually if known.
-        </p>
-        <div class="brew-grid">
-          <.input
-            field={@form[:actual_dose_g]}
-            type="number"
-            label="Actual coffee dose (g)"
-            min="0.01"
-            step="any"
-            class="brew-input"
-          />
-          <.input
-            field={@form[:beverage_g]}
-            type="number"
-            label="Beverage mass (g)"
-            min="0.01"
-            step="any"
-            class="brew-input"
-          />
-          <.input
-            field={@form[:tds_percent]}
-            type="number"
-            label="Measured TDS (%)"
-            min="0"
-            max="100"
-            step="any"
-            class="brew-input"
-          />
-          <.input
-            field={@form[:rating]}
-            type="select"
-            label="Rating"
-            options={[{"Unrated", ""} | Enum.map(1..5, &{to_string(&1), &1})]}
-            class="brew-input"
-          />
-        </div>
-        <.input
-          field={@form[:tasting_notes]}
-          type="textarea"
-          label="Tasting notes"
-          maxlength="4000"
-          rows="3"
-          class="brew-input"
-        />
-        <button
-          id="timer-save"
-          class="library-button library-primary"
-          type="submit"
-          disabled={!@can_save}
-        >Save brew log</button>
-      </.form>
-      <p id="timer-log-status" role="status"></p>
-      <.link
-        navigate={~p"/recipes/#{@recipe["recipe_slug"]}?revision=#{@recipe["revision"]}"}
-        class="library-button"
-      >Recipe &amp; log history</.link>
-    </section>
+
+    <div
+      id="brew-timer-interactive"
+      phx-hook="BrewTimer"
+      phx-update="ignore"
+      data-recipe={Jason.encode!(@recipe)}
+      data-pour-steps={
+        Jason.encode!(
+          Enum.map(@pour_steps, fn {pour, cumulative_water} ->
+            Map.put(pour, "cumulative_water", cumulative_water)
+          end)
+        )
+      }
+      data-can-save={to_string(@can_save)}
+      data-history-url={~p"/recipes/#{@recipe["recipe_slug"]}?revision=#{@recipe["revision"]}"}
+    >
+      <section class="library-card timer-card">
+        <p class="brew-eyebrow">BREW GUIDE</p>
+        <p role="status">Enable JavaScript to use the interactive timer.</p>
+        <ol class="timer-steps">
+          <li
+            :for={{{pour, cumulative_water}, index} <- Enum.with_index(@pour_steps)}
+            data-timer-step={index}
+          >
+            <strong>{pour["start_s"]} s · Pour {index + 1}</strong>
+            <span class="block">Add {pour["grams"]} g · {cumulative_water} g total</span>
+            <span :if={pour["agitation"]} class="block">Agitation: {pour["agitation"]}</span>
+          </li>
+        </ol>
+      </section>
+
+      <section id="timer-log" class="library-note">
+        <.link
+          navigate={~p"/recipes/#{@recipe["recipe_slug"]}?revision=#{@recipe["revision"]}"}
+          class="library-button"
+        >Recipe &amp; log history</.link>
+      </section>
+    </div>
   </main>
 </Layouts.app>

@@ -15,7 +15,10 @@ class BuildReleaseTest(unittest.TestCase):
             context.mkdir()
             for name in build_release.FILES + (
                 "lib/example.ex",
-                "assets/js/example.mjs",
+                "assets/src/example.ts",
+                "assets/src/example.svelte",
+                "assets/src/example.test.mjs",
+                "assets/js/legacy.mjs",
                 "priv/repo/migrations/example.exs",
                 ".env",
                 ".env.tunnel-profiles/private.yaml",
@@ -39,7 +42,8 @@ class BuildReleaseTest(unittest.TestCase):
                 set(build_release.FILES)
                 | {
                     "lib/example.ex",
-                    "assets/js/example.mjs",
+                    "assets/src/example.ts",
+                    "assets/src/example.svelte",
                     "priv/repo/migrations/example.exs",
                 },
             )

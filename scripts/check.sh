@@ -10,7 +10,8 @@ case "${1:-}" in
     mix format --check-formatted
     uvx --from ruff==0.11.13 ruff check setup.py deploy scripts
     uvx --from ruff==0.11.13 ruff format --check setup.py deploy scripts
-    prettier --check assets/js/app.js 'assets/js/brew/*.mjs' assets/css/brew.css 'test/browser/*.mjs'
+    npm --prefix assets run format:check
+    prettier --check assets/css/brew.css 'test/browser/*.mjs'
     shfmt -i 2 -ci -d scripts/check.sh scripts/start_preview.sh deploy/pi/mcp-ready.sh deploy/docker/init-db.sh
     exit 0
     ;;
@@ -37,6 +38,7 @@ esac
 mix format --check-formatted
 mix compile --warnings-as-errors
 mix test
+npm --prefix assets run check
 npm --prefix assets test
 python3 -m unittest discover -s scripts -p 'test_*.py' -v
 python3 -m unittest discover -s deploy/build -p 'test_*.py' -v

@@ -29,7 +29,7 @@ config :coffee_lab, CoffeeLabWeb.Endpoint,
     if(lan_preview?,
       do: [],
       else: [
-        esbuild: {Esbuild, :install_and_run, [:coffee_lab, ~w(--sourcemap=inline --watch)]},
+        node: ["build.mjs", "--watch", cd: Path.expand("../assets", __DIR__)],
         tailwind: {Tailwind, :install_and_run, [:coffee_lab, ~w(--watch)]}
       ]
     )

@@ -36,6 +36,7 @@ COPY config/runtime.exs config/
 COPY lib/ lib/
 COPY priv/ priv/
 COPY assets/ assets/
+COPY --from=npm /usr/local/bin/node /usr/local/bin/node
 COPY --from=npm /src/assets/node_modules assets/node_modules
 
 # Validate the release layout and remove the generated cookie before archiving.

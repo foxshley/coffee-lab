@@ -82,7 +82,8 @@ The simulation does not predict TDS.
 - `lib/coffee_lab/`: domain logic, validation and persistence.
 - `priv/recipes/`: reference data and water-model parameters.
 - `lib/coffee_lab_web/live/`: LiveView interfaces.
-- `assets/js/brew/`: simulation, rendering and playback.
+- `assets/src/brew/`: recipe editor, playback, water model and rendering.
+- `assets/src/timer/`: actual brew timer and log recovery.
 - `lib/coffee_lab/mcp/`: MCP tools and authorization, disabled by default.
 
 ## Tests

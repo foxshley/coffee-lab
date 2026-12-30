@@ -133,10 +133,11 @@ defmodule CoffeeLabWeb.PublicDemoTest do
     assert {:ok, view, html} = live(conn)
     assert html =~ "Everyday V60"
     assert has_element?(view, "#brew-phase", "Everyday V60")
-    assert has_element?(view, "#brew-save-details summary", "Preview")
-    assert has_element?(view, "#brew-save-details label[hidden] #brew-new-slug")
-    assert has_element?(view, "#brew-save-details div[hidden] #brew-save-new")
-    assert has_element?(view, "#brew-save-hint", "Changes stay in this session")
+    # The client owns the editor. SSR publishes only a read-only baseline,
+    # and the server still rejects forged save events independently of the UI.
+    assert has_element?(view, "#brew-studio[data-can-save=false]")
+    refute has_element?(view, "#brew-save-new")
+    refute has_element?(view, "#brew-new-slug")
     refute html =~ "Public Pour-over"
     refute html =~ "sweet-and-silky"
 

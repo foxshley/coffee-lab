@@ -13,7 +13,7 @@ Use the repository's formatters rather than personal indentation preferences.
 | --- | --- |
 | Python | Ruff, 4 spaces, 100-column target |
 | Elixir and HEEx | Mix formatter |
-| JavaScript | Prettier, 2 spaces, single quotes, 100-column target |
+| TypeScript | Prettier, 2 spaces, single quotes, 100-column target |
 | CSS | Prettier, 2 spaces |
 | Shell | shfmt, 2 spaces |
 
@@ -48,7 +48,7 @@ def brew_ratio(coffee_g: float, water_g: float) -> float:
 
 - Use names that describe the value's purpose. Prefer `expected_revision` over
   `rev` and `drain_rate_g_s` over `x`.
-- Use snake_case for Python and Elixir, and camelCase for JavaScript internal
+- Use snake_case for Python and Elixir, and camelCase for TypeScript internal
   names. Keep existing wire-format keys such as `coffee_g` when crossing
   the application boundary. In Elixir, predicates end in `?`.
 - Give Boolean values names that read naturally in a condition, such as
@@ -105,7 +105,8 @@ temporary test evidence in the ignored `docs/_archive/` directory.
 | `lib/coffee_lab/` | Domain rules, persistence, revisions and brew measurements |
 | `lib/coffee_lab_web/` | HTTP, LiveView and presentation |
 | `lib/coffee_lab/mcp/` | MCP transport, tool definitions and authorization |
-| `assets/js/brew/` | Draft editing, water model, rendering and playback |
+| `assets/src/brew/` | Studio, recipe contracts, water simulation and rendering |
+| `assets/src/timer/` | Actual brew timer and log recovery |
 | `deploy/` | Configuration, deployment targets and host operations |
 
 Keep Coffee Lab a modular monolith. HTTP, LiveView and MCP share the same
@@ -118,11 +119,16 @@ component or existing context before adding new layers. Introduce an abstraction
 when it removes real duplication or makes a contract easier to test, not because
 another design pattern might be useful later.
 
-Keep browser modules focused: the studio hook coordinates playback and the
-editor, while draft fields, pour rows and recipe saves have their own modules.
-The water solver is independent of 2D and 3D rendering. The 3D scene composes
-vessels, materials, coffee surfaces and pour motion rather than defining all of
-them in the scene itself.
+LiveView owns recipe persistence and authorization. The studio and timer mount
+Svelte components in separate client-owned regions. Keep UI markup in Svelte
+components and editable data in typed state, never in DOM attributes. Hooks
+translate server events and unmount the components on navigation.
+
+The water solver is independent of the browser and both renderers. Renderer
+modules own canvas resources and animation scheduling, but do not alter the
+recipe or playback clock. Keep explicit units and model assumptions in the
+domain and simulation modules. Check TypeScript and Svelte with
+`npm --prefix assets run check`.
 
 Make invalid states explicit. A saved revision is immutable. A stale revision
 number is a conflict, not permission to overwrite it. An unmeasured TDS value
