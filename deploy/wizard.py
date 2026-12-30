@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
+from deploy.errors import RECOVERY_REQUIRED_EXIT
 from deploy.terminal_process import TerminalOperation
 
 STEAM = (
@@ -51,9 +52,15 @@ ACTIONS = (
     ),
     Option("exit", "Cancel", "Return without making changes"),
 )
+RECOVERY_ACTIONS = (
+    Option("recover-restore", "Restore database backup", "Recover a missing volume and start"),
+    Option("recover-empty", "Initialize empty database", "Create a blank replacement and start"),
+    Option("exit", "Cancel", "Keep the current deployment unchanged"),
+)
 CONTAINER_ACTIONS = (
     *ACTIONS[:-1],
     Option("stop", "Stop deployment", "Keep the volume and credentials"),
+    *RECOVERY_ACTIONS[:-1],
     ACTIONS[-1],
 )
 
@@ -404,6 +411,10 @@ def draw_review(
         note = "Installs host packages only. No app deployment or login."
     elif action == "stop":
         note = "Stops this deployment. Database and credentials are kept."
+    elif action == "recover-empty":
+        note = "Missing volume only. Creates an empty database, not a restore."
+    elif action == "recover-restore":
+        note = "Missing volume only. Restores the chosen backup before starting."
     else:
         note = "No cloud resources or public ports."
     put(window, height - 5, margin, note, normal | curses.A_DIM)
@@ -426,6 +437,8 @@ def draw_review(
 def review(window, selection: Selection, fields: Sequence[Field], colors) -> str:
     set_cursor(False)
     selected = 0 if selection.action == "check" else 1
+    if selection.action == "recover-empty":
+        selected = 2
     choices = ("proceed", "edit", "cancel")
 
     while True:
@@ -537,6 +550,14 @@ def run_operation(window, selection: Selection, command: list[str], colors) -> s
     try:
         while True:
             operation.poll()
+            if (
+                operation.complete
+                and operation.cancelled_at is None
+                and operation.returncode == RECOVERY_REQUIRED_EXIT
+                and selection.target in ("docker", "ssh")
+                and selection.action in ("start", "install", "check")
+            ):
+                return "recover"
             offset = draw_operation(window, operation, selection, offset, confirm_cancel, colors)
             try:
                 key = read_key(window)
@@ -567,6 +588,43 @@ def run_operation(window, selection: Selection, command: list[str], colors) -> s
                 offset = 0
     finally:
         operation.close()
+
+
+def recover_in_place(window, selection: Selection, fields_for, validate, command_for, colors):
+    """Keep the target and port from the blocked operation during recovery."""
+
+    while True:
+        action = graphical_picker(
+            window, "Database recovery required", RECOVERY_ACTIONS, colors, back=True
+        )
+        if action in ("exit", "back"):
+            return "back"
+
+        fields = fields_for(selection.target, action)
+        values = {item.key: selection.values.get(item.key, item.initial) for item in fields}
+        backup_fields = tuple(item for item in fields if item.key == "backup")
+        if backup_fields:
+            backup_form = FormState(backup_fields)
+
+            def validate_backup(edited):
+                validate(Selection(selection.target, action, {**values, **edited}))
+
+            edited = edit_form(
+                window, "Restore database backup", backup_form, validate_backup, colors
+            )
+            if edited is None:
+                continue
+            values.update(edited)
+
+        recovery_selection = Selection(selection.target, action, values)
+        validate(recovery_selection)
+        decision = review(window, recovery_selection, fields, colors)
+        if decision == "cancel":
+            return "back"
+        if decision == "proceed":
+            return run_operation(
+                window, recovery_selection, command_for(recovery_selection), colors
+            )
 
 
 def graphical_wizard(
@@ -610,7 +668,12 @@ def graphical_wizard(
                 selected = Selection(target, action, values)
                 decision = review(window, selected, form.fields, colors)
                 if decision == "proceed":
-                    if run_operation(window, selected, command_for(selected), colors) == "exit":
+                    outcome = run_operation(window, selected, command_for(selected), colors)
+                    if outcome == "recover":
+                        outcome = recover_in_place(
+                            window, selected, fields_for, validate, command_for, colors
+                        )
+                    if outcome == "exit":
                         return None
                     break
                 if decision == "cancel":

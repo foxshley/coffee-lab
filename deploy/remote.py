@@ -7,6 +7,8 @@ import shlex
 import subprocess
 from pathlib import PurePosixPath
 
+from deploy.errors import RECOVERY_REQUIRED_EXIT, RecoveryRequired
+
 HOST_PATTERN = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
@@ -29,6 +31,7 @@ def command(
     action: str,
     *,
     with_tailscale: bool = False,
+    backup: str | None = None,
 ) -> list[str]:
     """Quote paths and require a previously trusted SSH host key."""
 
@@ -36,10 +39,14 @@ def command(
     arguments = ["python3", "setup.py", "--target", "docker", "--port", str(port)]
     if state is not None:
         arguments.extend(("--state-dir", state))
-    if action in ("check", "start", "stop", "dependencies"):
+    if action in ("check", "start", "stop", "dependencies", "recover-empty", "recover-restore"):
         arguments.append(f"--{action}")
     if with_tailscale:
         arguments.append("--with-tailscale")
+    if backup is not None:
+        if not PurePosixPath(backup).is_absolute() or any(ord(c) < 32 for c in backup):
+            raise ValueError("Remote backup must be an absolute path")
+        arguments.extend(("--backup", backup))
 
     remote = f"cd {shlex.quote(checkout)} && exec {shlex.join(arguments)}"
     return [
@@ -64,12 +71,21 @@ def deploy(
     action: str,
     *,
     with_tailscale: bool = False,
+    backup: str | None = None,
 ) -> None:
-    subprocess.run(
-        command(host, checkout, state, port, action, with_tailscale=with_tailscale), check=True
-    )
+    try:
+        subprocess.run(
+            command(
+                host, checkout, state, port, action, with_tailscale=with_tailscale, backup=backup
+            ),
+            check=True,
+        )
+    except subprocess.CalledProcessError as error:
+        if error.returncode == RECOVERY_REQUIRED_EXIT:
+            raise RecoveryRequired("The remote database requires recovery") from error
+        raise
 
-    if action == "start":
+    if action in ("start", "recover-empty", "recover-restore"):
         forwarding = shlex.join(
             [
                 "ssh",

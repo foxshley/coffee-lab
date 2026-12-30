@@ -57,18 +57,31 @@ python3 setup.py --target docker --start
 
 Open http://127.0.0.1:4104/brew. The application is available only on the
 trusted host's loopback interface. The database has no published port.
-The generated configuration defaults to `~/.config/coffee-lab/container`,
-outside Git. Docker administrators can inspect container environment variables,
-so use a dedicated trusted engine. Use `--state-dir /absolute/private/path --port 4104` to select
-a different instance. Keep the same state directory and port when restarting.
+Setup manages its configuration and credentials automatically outside Git.
+PostgreSQL data lives in a named Docker volume. Docker administrators can
+inspect container environment variables, so use a trusted engine. Use
+`--state-dir` and `--port` only when deliberately operating a separate instance.
 
 ```sh
 python3 setup.py --target docker --stop
 ```
 
-This preserves the volume and credentials. Setup refuses to adopt or recreate
-a missing database belonging to an established installation. Upgrades, restoring
-an existing Pi database and off-host backups are separate maintenance operations.
+This preserves the volume and credentials. If only the app image is missing,
+setup rebuilds it without replacing the database.
+
+If an established database volume is missing, setup opens the recovery menu
+with **Restore database backup** and **Initialize empty database**. Restoration accepts a trusted
+PostgreSQL custom-format dump. Both operations require the original volume
+to be absent and preserve the existing credentials. Neither overwrites an
+existing database. An interrupted recovery must finish before normal startup.
+
+```sh
+python3 setup.py --target docker --recover-restore --backup /path/to/backup.dump
+python3 setup.py --target docker --recover-empty
+```
+
+An empty database does not restore previous recipes. Keep backups on a separate
+device or storage service.
 The initial container target supports the private web app and database.
 OAuth MCP tunnel setup and public access are not configured for these targets.
 For anonymous access, use the separate [public demo](demo/README.md).

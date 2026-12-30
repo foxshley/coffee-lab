@@ -3,7 +3,6 @@
 import contextlib
 import curses
 import io
-import json
 import os
 import sys
 import tempfile
@@ -76,6 +75,8 @@ class ContainerTest(unittest.TestCase):
 
             with (
                 patch.object(container, "preflight", return_value=container.read_state(settings)),
+                patch.object(container, "database_volume_exists", return_value=True),
+                patch.object(container, "image_exists", return_value=True),
                 patch.object(container, "build_image") as build,
                 patch.object(container, "compose") as compose,
                 contextlib.redirect_stdout(io.StringIO()),
@@ -85,23 +86,65 @@ class ContainerTest(unittest.TestCase):
             build.assert_not_called()
             compose.assert_not_called()
 
+    def test_missing_image_rebuilds_without_reinitializing_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            settings = self.settings(folder)
+            container.mark_ready(settings, container.initialize_state(settings))
+            original = (settings.state / "db.env").read_bytes()
+
+            with (
+                patch.object(container, "check_engine"),
+                patch.object(container, "database_volume_exists", return_value=True),
+                patch.object(container, "image_exists", return_value=False),
+                patch.object(container, "run_docker", return_value=""),
+                patch.object(container, "build_image") as build,
+                patch.object(container, "prepare_database") as prepare,
+                patch.object(container, "compose"),
+                patch.object(container, "verify_web"),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                container.deploy(settings, action="start")
+
+            build.assert_called_once_with(settings)
+            prepare.assert_called_once()
+            self.assertEqual((settings.state / "db.env").read_bytes(), original)
+
     def test_ready_stack_requires_the_existing_database_volume(self):
         with tempfile.TemporaryDirectory() as folder:
             settings = self.settings(folder)
-            container.initialize_state(settings)
-            container.mark_ready(
-                settings, json.loads((settings.state / "manifest.json").read_text())
-            )
+            container.mark_ready(settings, container.initialize_state(settings))
 
             with (
                 patch.object(container, "check_engine"),
                 patch.object(container, "run_docker", return_value="") as docker,
+                self.assertRaisesRegex(ValueError, "Database volume is missing"),
             ):
                 container.preflight(settings)
 
-            docker.assert_any_call(
-                settings, "volume", "inspect", f"{settings.project}_database", capture=True
+            docker.assert_called_once_with(
+                settings,
+                "volume",
+                "ls",
+                "-q",
+                "--filter",
+                f"name={settings.database_volume}",
+                capture=True,
             )
+
+    def test_recovery_marker_blocks_normal_start(self):
+        with tempfile.TemporaryDirectory() as folder:
+            settings = self.settings(folder)
+            container.mark_ready(settings, container.initialize_state(settings))
+            settings.recovery_file.write_text("{}")
+
+            with (
+                patch.object(container, "check_engine"),
+                patch.object(container, "compose") as compose,
+                self.assertRaisesRegex(ValueError, "recovery is incomplete"),
+            ):
+                container.deploy(settings, action="start")
+
+            compose.assert_not_called()
 
     def test_remote_docker_environment_is_not_inherited(self):
         settings = container.ContainerSettings(Path("/tmp/coffee-lab-example").resolve(), 45140)
@@ -167,21 +210,88 @@ class WizardTest(unittest.TestCase):
         with patch.object(wizard, "run", return_value=None):
             self.assertIsNone(cli.interactive(cli.parser()))
 
-    def test_form_edits_in_place_and_keeps_values_when_moving_fields(self):
+    def test_normal_docker_form_manages_state_automatically(self):
         form = wizard.FormState(cli.configuration_fields("docker"))
-        form.handle_key("\x15")
-        for character in "/home/pi/coffee state":
-            form.handle_key(character)
-        form.handle_key("\t")
-
-        self.assertEqual(form.selected, 1)
+        self.assertEqual(form.result(), {"port": "4104"})
         form.handle_key("\x15")
         for character in "45140":
             form.handle_key(character)
         self.assertEqual(form.handle_key("\n"), "review")
-        self.assertEqual(form.result(), {"state_dir": "/home/pi/coffee state", "port": "45140"})
-        form.handle_key(curses.KEY_BTAB)
-        self.assertEqual(form.values[0], "/home/pi/coffee state")
+        self.assertEqual(form.result(), {"port": "45140"})
+
+    def test_recovery_menu_requires_explicit_choice_and_backup_path(self):
+        fields = cli.configuration_fields("docker", "recover-restore")
+        self.assertEqual([field.key for field in fields], ["port", "backup"])
+        selection = wizard.Selection(
+            "docker", "recover-restore", {"port": "4104", "backup": "/tmp/test backup.dump"}
+        )
+        args = cli.parser().parse_args(cli.selection_arguments(selection))
+        self.assertEqual(args.action, "recover-restore")
+        self.assertEqual(args.backup, "/tmp/test backup.dump")
+        self.assertIsNone(args.state_dir)
+
+    def test_contextual_restore_retains_target_and_port(self):
+        selection = wizard.Selection(
+            "ssh",
+            "start",
+            {"host": "pi@example.net", "checkout": "/srv/coffee-lab", "port": "45140"},
+        )
+        with (
+            patch.object(wizard, "graphical_picker", return_value="recover-restore"),
+            patch.object(wizard, "edit_form", return_value={"backup": "/srv/backup.dump"}),
+            patch.object(wizard, "review", return_value="proceed"),
+            patch.object(wizard, "run_operation", return_value="back") as operation,
+        ):
+            outcome = wizard.recover_in_place(
+                None,
+                selection,
+                cli.configuration_fields,
+                cli.validate_selection,
+                cli.selection_arguments,
+                (0, 0, 0),
+            )
+        self.assertEqual(outcome, "back")
+        invoked = operation.call_args.args[1]
+        self.assertEqual(invoked.target, selection.target)
+        self.assertEqual(invoked.action, "recover-restore")
+        self.assertEqual(invoked.values, {**selection.values, "backup": "/srv/backup.dump"})
+
+    def test_contextual_empty_recovery_requires_review_without_reentering_port(self):
+        selection = wizard.Selection("docker", "start", {"port": "45140"})
+        with (
+            patch.object(wizard, "graphical_picker", return_value="recover-empty"),
+            patch.object(wizard, "edit_form") as form,
+            patch.object(wizard, "review", return_value="cancel"),
+            patch.object(wizard, "run_operation") as operation,
+        ):
+            outcome = wizard.recover_in_place(
+                None,
+                selection,
+                cli.configuration_fields,
+                cli.validate_selection,
+                cli.selection_arguments,
+                (0, 0, 0),
+            )
+        self.assertEqual(outcome, "back")
+        form.assert_not_called()
+        operation.assert_not_called()
+
+    def test_missing_database_exit_opens_contextual_recovery_instead_of_result_screen(self):
+        from deploy.errors import RECOVERY_REQUIRED_EXIT
+
+        selection = wizard.Selection("docker", "start", {"port": "4104"})
+        with (
+            patch.object(wizard, "set_cursor"),
+            patch.object(wizard, "draw_operation", return_value=0),
+            patch.object(wizard, "read_key", return_value=None),
+        ):
+            outcome = wizard.run_operation(
+                None,
+                selection,
+                [sys.executable, "-c", f"raise SystemExit({RECOVERY_REQUIRED_EXIT})"],
+                (0, 0, 0),
+            )
+        self.assertEqual(outcome, "recover")
 
     def test_form_supports_cursor_movement_and_deletion(self):
         form = wizard.FormState([wizard.Field("port", "Port", "4104")])

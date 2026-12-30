@@ -9,6 +9,8 @@ from pathlib import Path
 
 from deploy import dependencies, remote, wizard
 from deploy.docker import provision as container
+from deploy.docker import recovery
+from deploy.errors import RECOVERY_REQUIRED_EXIT, RecoveryRequired
 from deploy.pi import provision as pi
 
 
@@ -18,6 +20,7 @@ def parser() -> argparse.ArgumentParser:
     cli.add_argument("--config", type=Path, help="Pi's private setup.toml")
     cli.add_argument("--state-dir", help="private Docker state directory")
     cli.add_argument("--port", type=int, default=container.DEFAULT_PORT, help="loopback web port")
+    cli.add_argument("--backup", help="trusted PostgreSQL custom-format backup file")
     cli.add_argument("--host", help="existing trusted SSH host, e.g. user@server")
     cli.add_argument("--checkout", help="absolute repository path on the remote host")
 
@@ -36,6 +39,20 @@ def parser() -> argparse.ArgumentParser:
     modes.add_argument("--check", action="store_const", const="check", dest="action")
     modes.add_argument("--start", action="store_const", const="start", dest="action")
     modes.add_argument("--stop", action="store_const", const="stop", dest="action")
+    modes.add_argument(
+        "--recover-empty",
+        action="store_const",
+        const="recover-empty",
+        dest="action",
+        help="explicitly initialize a missing database and start",
+    )
+    modes.add_argument(
+        "--recover-restore",
+        action="store_const",
+        const="recover-restore",
+        dest="action",
+        help="restore a backup into a missing database and start",
+    )
     cli.set_defaults(action="install")
 
     return cli
@@ -71,29 +88,22 @@ def configuration_fields(target: str, action: str = "install") -> tuple[wizard.F
                 "config", "Private setup file", str(pi.DEFAULT_SETTINGS), "Root-owned setup.toml"
             ),
         )
+    backup = (
+        (wizard.Field("backup", "Backup file", hint="Trusted PostgreSQL custom-format .dump"),)
+        if action == "recover-restore"
+        else ()
+    )
+
     if target == "docker":
-        return (
-            wizard.Field(
-                "state_dir",
-                "Private state directory",
-                str(container.DEFAULT_STATE),
-                "Outside the repository",
-            ),
-            port,
-        )
+        return (port, *backup)
 
     return (
         wizard.Field("host", "Trusted SSH host", hint="SSH alias or user@hostname"),
         wizard.Field(
             "checkout", "Remote repository path", hint="Absolute path to an existing checkout"
         ),
-        wizard.Field(
-            "state_dir",
-            "Remote private state directory",
-            hint="Blank uses remote default",
-            required=False,
-        ),
         port,
+        *backup,
     )
 
 
@@ -119,9 +129,9 @@ def validate_selection(selection: wizard.Selection) -> None:
         raise ValueError("Choose an unprivileged port other than 4105")
 
     if selection.target == "docker":
-        container.ContainerSettings(Path(values["state_dir"]), port)
+        container.ContainerSettings(container.DEFAULT_STATE, port)
     else:
-        remote.validate(values["host"], values["checkout"], values["state_dir"] or None)
+        remote.validate(values["host"], values["checkout"], values.get("state_dir") or None)
 
 
 def selection_arguments(selection: wizard.Selection) -> list[str]:
@@ -151,6 +161,13 @@ def interactive(cli: argparse.ArgumentParser) -> None:
 def dispatch(args: argparse.Namespace) -> None:
     # Existing command-line Pi invocations remain valid. New targets are explicit.
     target = args.target or "pi"
+
+    if args.backup and args.action != "recover-restore":
+        raise ValueError("--backup requires --recover-restore")
+    if args.action == "recover-restore" and not args.backup:
+        raise ValueError("Choose a trusted PostgreSQL backup with --backup")
+    if target == "pi" and args.action in ("recover-empty", "recover-restore"):
+        raise ValueError("Database recovery is available for Docker deployments only")
 
     if args.with_tailscale and args.action != "dependencies":
         raise ValueError("--with-tailscale requires --dependencies")
@@ -190,12 +207,13 @@ def dispatch(args: argparse.Namespace) -> None:
     if target == "docker":
         if args.host or args.checkout:
             raise ValueError("Choose the SSH target for a remote host")
-        container.deploy(
-            container.ContainerSettings(
-                Path(args.state_dir) if args.state_dir else container.DEFAULT_STATE, args.port
-            ),
-            action=args.action,
+        settings = container.ContainerSettings(
+            Path(args.state_dir) if args.state_dir else container.DEFAULT_STATE, args.port
         )
+        if args.action in ("recover-empty", "recover-restore"):
+            recovery.recover(settings, Path(args.backup) if args.backup else None)
+        else:
+            container.deploy(settings, action=args.action)
         return
 
     if not args.host or not args.checkout:
@@ -203,7 +221,9 @@ def dispatch(args: argparse.Namespace) -> None:
     if not 1024 <= args.port <= 65535 or args.port == container.RELAY_PORT:
         raise ValueError("Choose an unprivileged port other than 4105")
 
-    remote.deploy(args.host, args.checkout, args.state_dir, args.port, args.action)
+    remote.deploy(
+        args.host, args.checkout, args.state_dir, args.port, args.action, backup=args.backup
+    )
 
 
 def main() -> None:
@@ -221,5 +241,7 @@ def main() -> None:
         dispatch(args)
     except (KeyboardInterrupt, EOFError):
         cli.exit(130, "\nCancelled. Active installation data was not removed.\n")
+    except RecoveryRequired as error:
+        cli.exit(RECOVERY_REQUIRED_EXIT, f"Database recovery required: {error}\n")
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         cli.exit(1, f"Setup stopped: {error}\n")

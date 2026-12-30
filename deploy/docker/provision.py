@@ -17,10 +17,12 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
 from deploy.build.build_release import ROOT, stage
+from deploy.errors import RecoveryRequired
 
 COMPOSE = ROOT / "deploy/docker/compose.yaml"
 DEFAULT_STATE = Path.home() / ".config/coffee-lab/container"
@@ -53,6 +55,14 @@ class ContainerSettings:
         return f"coffee-lab-private:{self.project}"
 
     @property
+    def database_volume(self) -> str:
+        return f"{self.project}_database"
+
+    @property
+    def recovery_file(self) -> Path:
+        return self.state / "recovery.json"
+
+    @property
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port}"
 
@@ -75,18 +85,29 @@ def docker_environment(settings: ContainerSettings) -> dict[str, str]:
     return environment
 
 
-def run_docker(settings: ContainerSettings, *args: str, capture: bool = False) -> str:
+def run_docker(
+    settings: ContainerSettings,
+    *args: str,
+    capture: bool = False,
+    input_file: BinaryIO | None = None,
+) -> str:
     completed = subprocess.run(
         ["docker", *args],
         env=docker_environment(settings),
         check=True,
         text=True,
         stdout=subprocess.PIPE if capture else None,
+        stdin=input_file,
     )
     return completed.stdout or ""
 
 
-def compose(settings: ContainerSettings, *args: str, capture: bool = False) -> str:
+def compose(
+    settings: ContainerSettings,
+    *args: str,
+    capture: bool = False,
+    input_file: BinaryIO | None = None,
+) -> str:
     return run_docker(
         settings,
         "compose",
@@ -98,6 +119,7 @@ def compose(settings: ContainerSettings, *args: str, capture: bool = False) -> s
         str(COMPOSE),
         *args,
         capture=capture,
+        input_file=input_file,
     )
 
 
@@ -277,9 +299,58 @@ def check_engine(settings: ContainerSettings) -> None:
         raise ValueError("Coffee Lab containers require an ARM64 or x86_64 Linux engine")
 
 
+def database_volume_exists(settings: ContainerSettings) -> bool:
+    names = run_docker(
+        settings,
+        "volume",
+        "ls",
+        "-q",
+        "--filter",
+        f"name={settings.database_volume}",
+        capture=True,
+    ).splitlines()
+    return settings.database_volume in names
+
+
+def image_exists(settings: ContainerSettings) -> bool:
+    names = run_docker(
+        settings,
+        "image",
+        "ls",
+        "--filter",
+        f"reference={settings.image}",
+        "--format",
+        "{{.Repository}}:{{.Tag}}",
+        capture=True,
+    ).splitlines()
+    return settings.image in names
+
+
+def check_port(settings: ContainerSettings) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        # A recently closed connection may still be in TIME_WAIT. An active
+        # listener is still rejected because SO_REUSEPORT is not enabled.
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind(("127.0.0.1", settings.port))
+        except OSError as error:
+            raise ValueError("The requested loopback port is already in use") from error
+
+
+def require_database(settings: ContainerSettings, manifest: dict | None) -> None:
+    if settings.recovery_file.exists() or settings.recovery_file.is_symlink():
+        raise RecoveryRequired("Database recovery is incomplete. Resume the recovery operation.")
+    if manifest and manifest["ready"] and not database_volume_exists(settings):
+        raise RecoveryRequired(
+            "Database volume is missing. Choose Restore database backup or "
+            "Initialize empty database from the setup menu. No data was changed."
+        )
+
+
 def preflight(settings: ContainerSettings) -> dict | None:
     check_engine(settings)
     manifest = read_state(settings)
+    require_database(settings, manifest)
 
     if manifest is None:
         # Do not adopt a volume or container left by an unrelated installation.
@@ -291,16 +362,7 @@ def preflight(settings: ContainerSettings) -> dict | None:
         if containers.strip() or volumes.strip():
             raise ValueError("Existing Docker resources found without matching deployment state")
 
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-            try:
-                listener.bind(("127.0.0.1", settings.port))
-            except OSError as error:
-                raise ValueError("The requested loopback port is already in use") from error
-
-    if manifest is not None and manifest["ready"]:
-        # A missing volume must never silently create a new database.
-        run_docker(settings, "volume", "inspect", f"{settings.project}_database", capture=True)
-        run_docker(settings, "image", "inspect", settings.image, capture=True)
+        check_port(settings)
 
     return manifest
 
@@ -371,15 +433,33 @@ def verify_web(settings: ContainerSettings) -> None:
     raise RuntimeError("Coffee Lab did not answer on the configured loopback port")
 
 
+def stop_deployment(settings: ContainerSettings) -> None:
+    """Stopping is safe even when an image or database is missing."""
+
+    check_engine(settings)
+    if read_state(settings) is None:
+        raise ValueError("There is no installed container deployment to stop")
+
+    with installation_lock(settings):
+        if read_state(settings) is None:
+            raise RuntimeError("Deployment state disappeared during setup")
+        compose(settings, "stop")
+        print("Coffee Lab stopped. Existing data and credentials are preserved.")
+
+
 def deploy(settings: ContainerSettings, *, action: str) -> None:
+    if action == "stop":
+        stop_deployment(settings)
+        return
+
     manifest = preflight(settings)
     if action == "check":
+        if manifest and manifest["ready"] and not image_exists(settings):
+            print("App image is missing. Install or start to rebuild it from source.")
         print(f"Docker prerequisites passed for {settings.url}. No changes made.")
         return
 
     if manifest is None:
-        if action == "stop":
-            raise ValueError("There is no installed container deployment to stop")
         initialize_state(settings)
 
     with installation_lock(settings):
@@ -387,19 +467,31 @@ def deploy(settings: ContainerSettings, *, action: str) -> None:
         manifest = read_state(settings)
         if manifest is None:
             raise RuntimeError("Deployment state disappeared during setup")
+        require_database(settings, manifest)
 
-        if action == "stop":
-            compose(settings, "stop")
-            print("Coffee Lab stopped. The database volume and credentials are preserved.")
-            return
-
-        if manifest["ready"] and action == "install":
+        needs_build = not manifest["ready"] or not image_exists(settings)
+        if manifest["ready"] and action == "install" and not needs_build:
             print("Coffee Lab is already installed. No running services were changed.")
             return
 
-        if not manifest["ready"]:
-            # Resume an interrupted initial install with its original credentials.
+        if needs_build:
+            if manifest["ready"]:
+                # Rebuild a missing image without replacing a healthy volume.
+                running = run_docker(
+                    settings,
+                    "ps",
+                    "-q",
+                    "--filter",
+                    f"label=com.docker.compose.project={settings.project}",
+                    "--filter",
+                    "label=com.docker.compose.service=app",
+                    capture=True,
+                )
+                if running.strip():
+                    raise ValueError("Stop the running app before rebuilding its missing image.")
+
             build_image(settings)
+            require_database(settings, manifest)
             prepare_database(settings, manifest)
 
         if action == "start":
