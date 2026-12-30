@@ -6,6 +6,7 @@ import topbar from '../vendor/topbar';
 
 import { BrewStudioHook } from './brew/transport/liveview-hook';
 import { BrewTimer } from './timer/liveview-hook';
+import { installLiveViewMotion } from './navigation/liveview-motion';
 
 const csrfToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content;
 if (!csrfToken) throw new Error('Missing Phoenix CSRF token.');
@@ -20,6 +21,7 @@ topbar.config({ barColors: { 0: '#29d' } });
 window.addEventListener('phx:page-loading-start', () => topbar.show(300));
 window.addEventListener('phx:page-loading-stop', () => topbar.hide());
 
+installLiveViewMotion();
 liveSocket.connect();
 
 // Keep the development console available without exporting application state.

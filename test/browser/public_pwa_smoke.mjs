@@ -82,6 +82,7 @@ try {
   const pending = new Map();
   const errors = [];
   const externalRequests = [];
+  const motionNames = [];
   let callId = 0;
 
   socket.addEventListener('message', ({ data }) => {
@@ -100,6 +101,10 @@ try {
         message.params.exceptionDetails.exception?.description ??
           message.params.exceptionDetails.text
       );
+    }
+
+    if (message.method === 'Animation.animationStarted') {
+      motionNames.push(message.params.animation.name);
     }
 
     if (message.method === 'Network.requestWillBeSent') {
@@ -149,6 +154,7 @@ try {
   await call('Page.enable');
   await call('Runtime.enable');
   await call('Network.enable');
+  await call('Animation.enable');
   await call('Emulation.setDeviceMetricsOverride', {
     width: 1280,
     height: 850,
@@ -164,6 +170,32 @@ try {
     'V60 Daily'
   );
   await screenshot('public-desktop');
+
+  await click('a[href="#recipes"]');
+  await until(() => motionNames.includes('route-fade-in'), 'crossfade animation');
+  await until(() => loaded('.library-heading h1'), 'recipe route entered');
+
+  // A rapid sequence should commit the latest route, not a queued snapshot.
+  await evaluate("location.hash = '#timer'; location.hash = '#brew'");
+  await until(ready, 'latest route committed');
+
+  await call('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
+  });
+  await until(
+    () => evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"),
+    'reduced motion preference'
+  );
+  await click('a[href="#recipes"]');
+  await until(() => loaded('.library-heading h1'), 'reduced motion navigation');
+  assert.equal(
+    await evaluate("document.documentElement.matches(':active-view-transition')"),
+    false
+  );
+  await click('a[href="#brew"]');
+  await until(ready, 'reduced motion return to studio');
+  await call('Emulation.setEmulatedMedia', { features: [] });
+
   await evaluate("document.querySelector('#brew-save-details').open=true");
   await fill('#brew-new-slug', 'offline-test');
   await click('#brew-save-new');
@@ -228,9 +260,22 @@ try {
   );
 
   await click('a[href="#recipes"]');
-  await until(() => loaded('.library-card h2'), 'offline recipe listing');
+  await until(
+    () =>
+      evaluate(
+        "[...document.querySelectorAll('button')].some(button=>button.textContent.trim()==='Delete')"
+      ),
+    'offline recipe listing'
+  );
   await evaluate(
     "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Delete').click()"
+  );
+  await until(
+    () =>
+      evaluate(
+        "[...document.querySelectorAll('button')].some(button=>button.textContent.trim()==='Confirm delete')"
+      ),
+    'delete confirmation'
   );
   await evaluate(
     "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Confirm delete').click()"

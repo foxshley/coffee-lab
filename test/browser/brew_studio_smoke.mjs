@@ -191,6 +191,36 @@ try {
     'unexpanded desktop instrument dock remains low profile'
   );
 
+  // Studio links must remain inside LiveView instead of reloading the document.
+  await until(() => evaluate('window.liveSocket?.isConnected()'), 'LiveView connected');
+  await evaluate("window.__routeDocument = 'same-document'");
+  await click('a[href="/recipes"]');
+  await until(
+    () => evaluate("location.pathname === '/recipes' && !!document.querySelector('#brew-library')"),
+    'recipe library route'
+  );
+  assert.equal(await evaluate('window.__routeDocument'), 'same-document');
+
+  await click('a[href="/brew"]');
+  await until(ready, 'studio returned from library');
+  assert.equal(await evaluate('window.__routeDocument'), 'same-document');
+
+  await click('#brew-real-timer');
+  await until(
+    () =>
+      evaluate(
+        "location.pathname.startsWith('/timer/') && !!document.querySelector('#timer-toggle')"
+      ),
+    'real timer route'
+  );
+  assert.equal(await evaluate('window.__routeDocument'), 'same-document');
+
+  await click('a[href^="/brew/"]');
+  await until(ready, 'studio returned from timer');
+  assert.equal(await evaluate('window.__routeDocument'), 'same-document');
+  await call('Page.navigate', { url: endpoint.href });
+  await until(ready, 'baseline restored');
+
   await snapshot('brew-desktop-idle');
 
   // The scene must change in idle rather than replacing the user's chosen recipe.

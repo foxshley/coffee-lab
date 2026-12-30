@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { flushSync, onMount } from 'svelte';
   import BrewStudio from '../brew/BrewStudio.svelte';
   import type { Recipe } from '../brew/domain/recipe';
   import type { SaveReply, SaveRequest } from '../brew/transport/recipe-save';
@@ -7,6 +7,7 @@
   import LocalTimer from './LocalTimer.svelte';
   import { createRecipeRepository, STORAGE_KEY, withLibraryLock } from './recipe-repository';
   import { starterCatalog, starterRecipe } from './starter';
+  import { animateRouteEntry, startRouteTransition } from '../navigation/view-transition';
 
   const repository = createRecipeRepository({
     getItem: (key) => localStorage.getItem(key),
@@ -21,6 +22,8 @@
   let canUpdate = $state(false);
   let storageError = $state('');
   let routeKey = $state(0);
+  let activeTransition: ViewTransition | null = null;
+  let navigationSequence = 0;
 
   function refresh() {
     try {
@@ -61,6 +64,22 @@
     }
 
     routeKey++;
+  }
+
+  function navigateWithMotion() {
+    const sequence = ++navigationSequence;
+    activeTransition?.skipTransition();
+
+    const update = () => {
+      // Rapid back/forward navigation may supersede a queued snapshot.
+      if (sequence !== navigationSequence) return;
+
+      flushSync(navigate);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    };
+
+    activeTransition = startRouteTransition(update);
+    if (!activeTransition) animateRouteEntry();
   }
 
   async function saveRecipe(request: SaveRequest, reply: (result: SaveReply) => void) {
@@ -108,11 +127,13 @@
       if (event.key === STORAGE_KEY || event.key === null) refresh();
     };
 
-    window.addEventListener('hashchange', navigate);
+    window.addEventListener('hashchange', navigateWithMotion);
     window.addEventListener('storage', storageChanged);
 
     return () => {
-      window.removeEventListener('hashchange', navigate);
+      window.removeEventListener('hashchange', navigateWithMotion);
+      navigationSequence++;
+      activeTransition?.skipTransition();
       window.removeEventListener('storage', storageChanged);
     };
   });

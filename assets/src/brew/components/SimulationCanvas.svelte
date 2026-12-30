@@ -11,6 +11,7 @@
   interface Props {
     timerHref: string;
     libraryHref?: string;
+    liveNavigation?: boolean;
     dockTop: () => number;
     getFrame: (
       now: number,
@@ -27,6 +28,7 @@
   let {
     timerHref,
     libraryHref = '/recipes',
+    liveNavigation = false,
     dockTop,
     getFrame,
     onFrame,
@@ -99,9 +101,18 @@
 <header class="brew-header">
   <div class="brew-brand">COFFEE LAB</div>
   <nav class="brew-header-actions" aria-label="Coffee Lab">
-    <a href={libraryHref} class="brew-library-link">Recipes</a>
+    <a
+      href={libraryHref}
+      class="brew-library-link"
+      data-phx-link={liveNavigation ? 'redirect' : undefined}
+      data-phx-link-state={liveNavigation ? 'push' : undefined}
+    >
+      Recipes
+    </a>
     <a
       href={timerHref}
+      data-phx-link={liveNavigation ? 'redirect' : undefined}
+      data-phx-link-state={liveNavigation ? 'push' : undefined}
       class="brew-library-link"
       id="brew-real-timer"
       aria-label="Real brew timer"

@@ -273,6 +273,7 @@
     ? '#timer'
     : `${localLibrary ? '#timer' : '/timer'}/${encodeURIComponent(recipe.recipe_slug)}/${recipe.revision}`}
   libraryHref={localLibrary ? '#recipes' : '/recipes'}
+  liveNavigation={!localLibrary}
   dockTop={() => dock?.getBoundingClientRect().top ?? window.innerHeight}
   {getFrame}
   onFrame={(capped) => (displayCapped = capped)}

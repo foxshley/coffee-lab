@@ -287,6 +287,8 @@
           {saveState.message}
           {#if saveState.saved}
             <a
+              data-phx-link={localLibrary ? undefined : 'redirect'}
+              data-phx-link-state={localLibrary ? undefined : 'push'}
               href={localLibrary
                 ? '#recipes'
                 : `/recipes/${encodeURIComponent(saveState.saved.recipe_slug)}?revision=${saveState.saved.revision}`}
