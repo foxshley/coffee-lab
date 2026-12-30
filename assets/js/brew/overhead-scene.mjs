@@ -11,6 +11,7 @@ const random = (seed) => {
 const GRAINS = Array.from({ length: 360 }, (_, index) => {
   const angle = random(index + 2) * TAU;
   const radius = Math.sqrt(random(index + 191));
+
   return {
     x: Math.cos(angle) * radius,
     y: Math.sin(angle) * radius,
@@ -106,9 +107,11 @@ function drawRim(context, { profile, innerRadius, rimRadius }) {
   context.shadowColor = '#0008';
   context.shadowBlur = 18;
   context.shadowOffsetY = 12;
+
   if (dripper.flutes) {
     context.beginPath();
     const segments = dripper.flutes * 8;
+
     for (let i = 0; i <= segments; i++) {
       const theta = (i / segments) * TAU;
       const radius = rimRadius * (1 + 0.022 * Math.cos(theta * dripper.flutes));
@@ -117,12 +120,14 @@ function drawRim(context, { profile, innerRadius, rimRadius }) {
       if (i === 0) context.moveTo(x, y);
       else context.lineTo(x, y);
     }
+
     context.closePath();
     context.fillStyle = rim;
     context.fill();
   } else {
     fillCircle(context, rimRadius, rim);
   }
+
   context.restore();
 
   const paper = context.createRadialGradient(0, 0, 0, 0, 0, innerRadius);
@@ -135,12 +140,15 @@ function drawRim(context, { profile, innerRadius, rimRadius }) {
 
   // The filter folds follow the selected paper family, not the water solver.
   context.beginPath();
+
   const lines = pleats || dripper.flutes || 12;
+
   for (let i = 0; i < lines; i++) {
     const theta = (i / lines) * TAU;
     context.moveTo(Math.cos(theta) * innerRadius * 0.19, Math.sin(theta) * innerRadius * 0.19);
     context.lineTo(Math.cos(theta) * innerRadius * 0.95, Math.sin(theta) * innerRadius * 0.95);
   }
+
   context.lineWidth = pleats ? 0.014 : 0.006;
   context.strokeStyle = pleats ? '#7d706144' : '#82766820';
   context.stroke();
@@ -165,6 +173,7 @@ function drawBed(context, geometry, state) {
   context.clip();
 
   context.beginPath();
+
   for (const grain of GRAINS) {
     const x = grain.x * bedRadius;
     const y = grain.y * bedRadius;
@@ -172,6 +181,7 @@ function drawBed(context, geometry, state) {
     context.moveTo(x + radius, y);
     context.arc(x, y, radius, 0, TAU);
   }
+
   context.fillStyle = retained > 0.12 ? '#93694a77' : '#9b6c4599';
   context.fill();
   context.restore();
@@ -197,6 +207,7 @@ function drawBed(context, geometry, state) {
   if (bloom > 0.015) {
     const radius = wet ? surfaceRadius : bedRadius;
     context.beginPath();
+
     for (let i = 0; i < 30; i++) {
       const grain = GRAINS[i];
       const size = (0.009 + grain.size) * radius * bloom;
@@ -205,6 +216,7 @@ function drawBed(context, geometry, state) {
       context.moveTo(x + size, y);
       context.arc(x, y, Math.max(0.001, size), 0, TAU);
     }
+
     context.fillStyle = '#d0a675b0';
     context.fill();
   }
@@ -259,6 +271,7 @@ export function createOverheadScene(canvas, viewport) {
     // Cache the static vessel and its shadow at the display scale. Only the
     // coffee and liquid need to be repainted during a pour.
     rimExtent = geometry.rimRadius * 1.75;
+
     const pixels = Math.ceil(2 * rimExtent * scale * ratio);
     backing.width = backing.height = Math.max(1, pixels);
     backingContext.setTransform(
@@ -271,6 +284,7 @@ export function createOverheadScene(canvas, viewport) {
     );
     drawRim(backingContext, geometry);
     rimKey = key;
+
     return true;
   }
 
@@ -279,6 +293,7 @@ export function createOverheadScene(canvas, viewport) {
     if (!width || !height) return false;
 
     const ratio = Math.min(window.devicePixelRatio || 1, 1.25);
+
     if (width !== lastWidth || height !== lastHeight || ratio !== lastRatio) {
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
@@ -301,11 +316,13 @@ export function createOverheadScene(canvas, viewport) {
     context.save();
     context.translate(layout.x, layout.y);
     context.scale(layout.scale, layout.scale);
+
     if (cacheRim(geometry, layout.scale, ratio)) {
       context.drawImage(backing, -rimExtent, -rimExtent, rimExtent * 2, rimExtent * 2);
     } else {
       drawRim(context, geometry);
     }
+
     drawBed(context, geometry, state);
     context.restore();
     canvas.dataset.dripperProfile = geometry.profile.dripper.id;

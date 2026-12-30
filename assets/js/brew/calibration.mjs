@@ -25,12 +25,14 @@ export function compareWaterObservation(recipe, observations, overrides = {}) {
   if (!Array.isArray(observations?.pours) || observations.pours.length === 0) {
     throw new RangeError('A complete measured pour schedule is required');
   }
+
   const pours = observations.pours.map((pour, index) => ({
     start_s: measuredNumber(pour.start_s, `pours[${index}].start_s`, true),
     duration_s: measuredNumber(pour.duration_s, `pours[${index}].duration_s`),
     grams: measuredNumber(pour.grams, `pours[${index}].grams`),
     agitation: pour.agitation ?? null
   }));
+
   for (let i = 1; i < pours.length; i++) {
     // Decimal input can produce a tiny rounding difference at an adjacent boundary.
     const previousEnd = pours[i - 1].start_s + pours[i - 1].duration_s;
@@ -38,6 +40,7 @@ export function compareWaterObservation(recipe, observations, overrides = {}) {
       throw new RangeError('Measured pours must be ordered and non-overlapping');
     }
   }
+
   const measuredWater = pours.reduce((sum, pour) => sum + pour.grams, 0);
   const sim = createWaterSimulation(
     {
@@ -50,6 +53,7 @@ export function compareWaterObservation(recipe, observations, overrides = {}) {
   const finalPourEnd = sim.pours.at(-1).end_s;
 
   let surface_clear_s = null;
+
   if (observations.surface_clear_s != null) {
     const observed = measuredNumber(observations.surface_clear_s, 'surface_clear_s', true);
     if (observed < finalPourEnd)
@@ -77,6 +81,7 @@ export function compareWaterObservation(recipe, observations, overrides = {}) {
       modeled_quantity: 'drained water, excluding dissolved coffee solids'
     };
   }
+
   return {
     version: sim.version,
     parameters: sim.parameters,

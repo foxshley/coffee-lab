@@ -10,6 +10,7 @@ export function formatTime(seconds) {
 export function validateResolvedSchedule(pours) {
   for (let index = 1; index < pours.length; index++) {
     const previous = pours[index - 1];
+
     if (previous.end_s > pours[index].start_s + 1e-8) {
       const cause = previous.assumed_rate ? ' (using the assumed rate)' : '';
       throw new Error(
@@ -43,6 +44,7 @@ export function replayState(simulation, time, idleSeconds = 0) {
       drainDropProgress: 0
     };
   }
+
   const sample = simulation.sample(time);
   const t = sample.time_s;
   const step = simulation.pours.findLastIndex((pour) => pour.start_s <= t);
@@ -56,6 +58,7 @@ export function replayState(simulation, time, idleSeconds = 0) {
 
   let phase = 'Waiting for first pour';
   let cue = 'establish';
+
   if (done) {
     phase = simulation.end_reason === 'tail_cap' ? 'Model time limit' : 'Surface clear threshold';
   } else if (active !== undefined) {

@@ -202,6 +202,7 @@ export function visualEquipment(equipment = {}) {
     : /cone|cafec|hario|v60|deep27/.test(filter)
       ? 0
       : dripper.pleats;
+
   return { dripper, server, pleats };
 }
 
@@ -209,11 +210,13 @@ export function radiusAt(contour, height) {
   if (height <= contour[0][0]) return contour[0][1];
   for (let i = 1; i < contour.length; i++) {
     const [y1, r1] = contour[i];
+
     if (height <= y1) {
       const [y0, r0] = contour[i - 1];
       return r0 + (r1 - r0) * ((height - y0) / (y1 - y0));
     }
   }
+
   return contour.at(-1)[1];
 }
 
@@ -227,6 +230,7 @@ export function volumeBetween(contour, low, high, inset = 0) {
   let y0 = low;
   let r0 = Math.max(0, radiusAt(contour, low) - inset);
   let sum = 0;
+
   for (const [y1, r] of contour) {
     if (y1 <= low || y1 >= high) continue;
     const r1 = Math.max(0, r - inset);
@@ -234,6 +238,7 @@ export function volumeBetween(contour, low, high, inset = 0) {
     y0 = y1;
     r0 = r1;
   }
+
   return sum + frustumVolume(high - y0, r0, Math.max(0, radiusAt(contour, high) - inset));
 }
 
@@ -243,11 +248,13 @@ export function levelForVolume(contour, bottom, ceiling, volume, inset = 0) {
   if (volume >= volumeBetween(contour, bottom, ceiling, inset)) return ceiling;
   let lo = bottom,
     hi = ceiling;
+
   for (let step = 0; step < 17; step++) {
     const mid = (lo + hi) / 2;
     if (volumeBetween(contour, bottom, mid, inset) < volume) lo = mid;
     else hi = mid;
   }
+
   return (lo + hi) / 2;
 }
 

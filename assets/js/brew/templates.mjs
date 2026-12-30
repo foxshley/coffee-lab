@@ -98,6 +98,7 @@ export const POUR_TEMPLATES = Object.freeze([
 export function recipeTemplate(key) {
   if (!Object.hasOwn(RECIPE_STARTERS, key)) return null;
   const r = RECIPE_STARTERS[key];
+
   return {
     title: r.title,
     bean: null,
@@ -125,6 +126,7 @@ export function templateSchedule(key, waterG) {
   if (!Number.isFinite(waterG) || waterG < 1 || waterG > 5000) {
     throw new RangeError('Enter a water amount from 1 to 5,000 g first.');
   }
+
   const step = (start_s, grams) => ({
     start_s,
     grams,
@@ -132,6 +134,7 @@ export function templateSchedule(key, waterG) {
     rate_g_s: null,
     agitation: null
   });
+
   switch (key) {
     case 'single-pour':
       return [step(0, waterG)];
@@ -150,6 +153,7 @@ export function templateSchedule(key, waterG) {
       const last = (totalUnits - bloomUnits - middleUnits) / MICROGRAMS_PER_GRAM;
       const pace = DEFAULT_WATER_PARAMETERS.assumed_pour_rate_g_s;
       const gap = (grams) => Math.max(30, Math.ceil(grams / pace) + 1);
+
       return [step(0, bloom), step(gap(bloom), middle), step(gap(bloom) + gap(middle), last)];
     }
     default:
@@ -164,6 +168,7 @@ export function scalePourAmounts(pours, waterG) {
   if (!Number.isFinite(waterG) || waterG < 1 || waterG > 5000 || !pours.length) {
     throw new RangeError('Enter a valid water target and pour amounts first.');
   }
+
   const units = (grams) => {
     const amount = Math.round(grams * MICROGRAMS_PER_GRAM);
     if (!Number.isFinite(grams) || grams < 0.01 || amount / MICROGRAMS_PER_GRAM !== grams) {

@@ -20,6 +20,7 @@ test('2D bed and water footprint use the same physical display geometry as 3D', 
     };
     const overhead = overheadGeometry(state);
     const expected = dripperFillLevels(visualEquipment(state.equipment), state);
+
     assert.equal(overhead.bedRadius, expected.bedRadius);
     assert.equal(overhead.surfaceRadius, expected.surfaceRadius);
     assert.equal(overhead.wet, expected.wet);
@@ -30,6 +31,7 @@ test('2D bed and water footprint use the same physical display geometry as 3D', 
 
 test('visually empty pools remain dry and capacity warnings stay explicit', () => {
   const equipment = { dripper: { model: 'Hario V60' }, server: { model: 'Glass beaker' } };
+
   assert.equal(overheadGeometry({ equipment, coffeeG: 15, pooledG: 0 }).wet, false);
   assert.equal(overheadGeometry({ equipment, coffeeG: 15, pooledG: 5000 }).displayCapped, true);
   assert.equal(overheadGeometry({ equipment, coffeeG: 15, drainedG: 400 }).displayCapped, true);
@@ -43,6 +45,7 @@ test('the whole overhead vessel fits on mobile and desktop, including its handle
   ]) {
     const rim = 1.1;
     const { x, y, scale } = overheadLayout(width, top, bottom, rim, true);
+
     assert.ok(x - rim * scale >= 0);
     assert.ok(x + rim * 1.55 * scale <= width);
     assert.ok(y - rim * scale >= top);

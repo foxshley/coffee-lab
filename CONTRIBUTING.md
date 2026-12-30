@@ -118,6 +118,12 @@ component or existing context before adding new layers. Introduce an abstraction
 when it removes real duplication or makes a contract easier to test, not because
 another design pattern might be useful later.
 
+Keep browser modules focused: the studio hook coordinates playback and the
+editor, while draft fields, pour rows and recipe saves have their own modules.
+The water solver is independent of 2D and 3D rendering. The 3D scene composes
+vessels, materials, coffee surfaces and pour motion rather than defining all of
+them in the scene itself.
+
 Make invalid states explicit. A saved revision is immutable. A stale revision
 number is a conflict, not permission to overwrite it. An unmeasured TDS value
 is unknown, not a prediction. A missing or unsafe deployment prerequisite is

@@ -1,29 +1,26 @@
 import * as THREE from 'three';
 import { cameraPose, easeCameraPose, frameCamera } from './camera.mjs';
 import { visualEquipment } from './equipment-visuals.mjs';
-import {
-  createVessel,
-  createVesselTextures,
-  createCoffee,
-  createStream,
-  updateCoffee,
-  updateStream
-} from './vessels.mjs';
+import { createVessel } from './vessels.mjs';
+import { createVesselTextures } from './vessel-materials.mjs';
+import { createCoffee, updateCoffee } from './coffee-visuals.mjs';
+import { createStream, updateStream } from './pour-stream.mjs';
 
 const BACKGROUND = 0x0e0e0e;
 const DRY_PAPER = new THREE.Color(0xece7db);
 const WET_PAPER = new THREE.Color(0xa99885);
 
 function disposeObjects(root, excludeTextures = new Set()) {
-  const geometries = new Set(),
-    materials = new Set(),
-    textures = new Set();
+  const geometries = new Set();
+  const materials = new Set();
+  const textures = new Set();
   root.traverse((object) => {
     if (object.isInstancedMesh) object.dispose();
     if (object.geometry) geometries.add(object.geometry);
     if (!object.material) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       materials.add(material);
+
       for (const property of Object.values(material)) {
         if (property?.isTexture && !excludeTextures.has(property)) textures.add(property);
       }
@@ -39,6 +36,7 @@ function disposeObjects(root, excludeTextures = new Set()) {
 function createStudioEnvironment(renderer) {
   const studio = new THREE.Scene();
   studio.background = new THREE.Color(0x191919);
+
   const cards = [
     { width: 2.85, height: 5.2, intensity: 4.4, position: [-4, 3.3, 4], roll: -0.12 },
     { width: 0.85, height: 4.5, intensity: 3.3, position: [4, 2.4, -2], roll: 0.12 },
@@ -54,6 +52,7 @@ function createStudioEnvironment(renderer) {
       targetY: 0.7
     }
   ];
+
   for (const { width, height, intensity, position, roll, targetY = 1.55 } of cards) {
     const card = new THREE.Mesh(
       new THREE.PlaneGeometry(width, height),
@@ -67,10 +66,12 @@ function createStudioEnvironment(renderer) {
     card.rotateZ(roll);
     studio.add(card);
   }
+
   const pmrem = new THREE.PMREMGenerator(renderer);
   const environment = pmrem.fromScene(studio, 0.034);
   disposeObjects(studio);
   pmrem.dispose();
+
   return environment;
 }
 
@@ -89,6 +90,7 @@ export function createScene(canvas) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.transmissionResolutionScale = 0.55;
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(BACKGROUND);
   // The dark backdrop is art-directed, independent of the product light cards.
@@ -99,9 +101,11 @@ export function createScene(canvas) {
   scene.environmentIntensity = 0.94;
 
   scene.add(new THREE.HemisphereLight(0xf8f8fa, 0x343434, 0.44));
+
   const key = new THREE.DirectionalLight(0xffffff, 1.02);
   key.position.set(-4, 6, 3);
   scene.add(key);
+
   const fill = new THREE.DirectionalLight(0xf7f7f7, 0.52);
   fill.position.set(3, 4, -3);
   scene.add(fill);
@@ -110,6 +114,7 @@ export function createScene(canvas) {
   // camera angle. A broad graphite center fades to near-black edges.
   const stage = document.createElement('canvas');
   stage.width = stage.height = 512;
+
   const stageContext = stage.getContext('2d');
   const stageGradient = stageContext.createRadialGradient(235, 224, 0, 235, 224, 345);
   stageGradient.addColorStop(0, '#414141');
@@ -119,6 +124,7 @@ export function createScene(canvas) {
   stageGradient.addColorStop(1, '#0d0d0d');
   stageContext.fillStyle = stageGradient;
   stageContext.fillRect(0, 0, 512, 512);
+
   const stageTexture = new THREE.CanvasTexture(stage);
   stageTexture.colorSpace = THREE.SRGBColorSpace;
   scene.background = stageTexture;
@@ -127,6 +133,7 @@ export function createScene(canvas) {
   // transparent draw call. The effect does not require a shadow map.
   const shadowCanvas = document.createElement('canvas');
   shadowCanvas.width = shadowCanvas.height = 128;
+
   const context = shadowCanvas.getContext('2d');
   const penumbra = context.createRadialGradient(71, 61, 2, 71, 61, 56);
   penumbra.addColorStop(0, 'rgba(0,0,0,.54)');
@@ -135,12 +142,14 @@ export function createScene(canvas) {
   penumbra.addColorStop(1, 'rgba(0,0,0,0)');
   context.fillStyle = penumbra;
   context.fillRect(0, 0, 128, 128);
+
   const contact = context.createRadialGradient(60, 67, 2, 60, 67, 28);
   contact.addColorStop(0, 'rgba(0,0,0,.68)');
   contact.addColorStop(0.78, 'rgba(0,0,0,.52)');
   contact.addColorStop(1, 'rgba(0,0,0,0)');
   context.fillStyle = contact;
   context.fillRect(0, 0, 128, 128);
+
   const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -155,28 +164,33 @@ export function createScene(canvas) {
   const stream = createStream();
   scene.add(stream.group);
 
-  let vessel = null,
-    coffee = null,
-    profileKey = null;
+  let vessel = null;
+  let coffee = null;
+  let profileKey = null;
+
   function switchEquipment(profile, transmission) {
     const nextKey = `${profile.dripper.id}:${profile.server.id}:${profile.pleats}:${transmission}`;
     if (nextKey === profileKey) return;
     const nextVessel = createVessel(profile, { transmission, paperMap: surfaceTextures.paper });
     let nextCoffee;
+
     try {
       nextCoffee = createCoffee(profile, surfaceTextures.coffee);
     } catch (error) {
       disposeObjects(nextVessel, retainedTextures);
       throw error;
     }
+
     if (vessel) {
       scene.remove(vessel, coffee.group);
       disposeObjects(vessel, retainedTextures);
       disposeObjects(coffee.group, retainedTextures);
     }
+
     vessel = nextVessel;
     coffee = nextCoffee;
     profileKey = nextKey;
+
     const foot = profile.server.contour[0][1];
     shadow.scale.set(4.8 * foot, 4.05 * foot, 1);
     scene.add(vessel, coffee.group);
@@ -185,6 +199,7 @@ export function createScene(canvas) {
   }
 
   let disposed = false;
+
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -198,16 +213,19 @@ export function createScene(canvas) {
     delete canvas.dataset.serverProfile;
   }
 
-  let lastWidth = 0,
-    lastHeight = 0,
-    smoothedPose = null,
-    lastTime = null,
-    aimOffset = null;
+  let lastWidth = 0;
+  let lastHeight = 0;
+
+  let smoothedPose = null;
+  let lastTime = null;
+  let aimOffset = null;
+
   function draw(state) {
     if (disposed) return;
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
     const resized = width !== lastWidth || height !== lastHeight;
+
     if (resized) {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width < 600 ? 1.15 : 1.5));
       renderer.setSize(width, height, false);
@@ -215,14 +233,17 @@ export function createScene(canvas) {
       lastWidth = width;
       lastHeight = height;
     }
+
     const profile = visualEquipment(state.equipment);
     // Desktop shares one lower-resolution transmission buffer across glass.
     // Mobile keeps the cheaper Fresnel-based dielectric approximation.
     switchEquipment(profile, width >= 800);
+
     const now = performance.now();
     const elapsed = lastTime === null ? 0 : (now - lastTime) / 1000;
     lastTime = now;
     smoothedPose = easeCameraPose(smoothedPose, cameraPose(state), elapsed);
+
     const framing = frameCamera(smoothedPose, width / height);
     const blend = 1 - Math.exp(-Math.min(0.1, elapsed) * 4.8);
     // A relaxed hero framing in Auto idle; brewing cues retain their established
@@ -231,24 +252,31 @@ export function createScene(canvas) {
     const wantedOffset = idleHero ? (width < 600 ? 0.064 : 0.07) : width < 600 ? 0.13 : 0.12;
     const nextOffset =
       aimOffset === null ? wantedOffset : aimOffset + (wantedOffset - aimOffset) * blend;
+
     if (resized || aimOffset === null || Math.abs(nextOffset - aimOffset) > 0.00002) {
       aimOffset = nextOffset;
       camera.setViewOffset(width, height, 0, height * aimOffset, width, height);
     }
+
     camera.position.set(framing.x, framing.y, framing.z);
     camera.lookAt(0, framing.targetY, 0);
+
     if (Math.abs(framing.fov - camera.fov) > 0.01) {
       camera.fov = framing.fov;
       camera.updateProjectionMatrix();
     }
+
     const paper = vessel.userData.paperMaterial;
     const absorption = Math.max(0, Math.min(1, state.retainedFraction ?? 0));
     paper.color.copy(DRY_PAPER).lerp(WET_PAPER, 0.48 * absorption);
+
     const liquid = updateCoffee(coffee, state);
     updateStream(stream, state, liquid, profile.dripper);
     renderer.render(scene, camera);
+
     return liquid.displayCapped;
   }
+
   function resetClock() {
     lastTime = null;
   }

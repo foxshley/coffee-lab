@@ -19,6 +19,7 @@ test('selects named visual brewer families and keeps unknown models usable', () 
   ];
   for (const [model, id] of families)
     assert.equal(visualEquipment({ dripper: { model } }).dripper.id, id);
+
   assert.equal(visualEquipment(undefined).dripper.id, 'ud71');
   assert.equal(visualEquipment(undefined).server.id, 'carafe');
   assert.equal(visualEquipment({ server: { model: 'Glass Beaker' } }).server.id, 'beaker');
@@ -39,13 +40,17 @@ test('liquid height follows vessel volume, not a linearly scaled carafe', () => 
     [0, 0],
     [2, 2]
   ];
+
   assert.equal(radiusAt(cone, 1), 1);
   assert.ok(Math.abs(volumeBetween(cone, 0, 2) - (8 * Math.PI) / 3) < 0.00001);
   assert.ok(Math.abs(levelForVolume(cone, 0, 2, Math.PI / 3) - 1) < 0.0001);
+
   const selected = ['Glass carafe', 'Glass beaker', 'Ceramic server'].map(
     (model) => visualEquipment({ server: { model } }).server
   );
+
   assert.equal(new Set(selected.map((profile) => serverLiquidLevel(profile, 75))).size, 3);
+
   for (const profile of selected) {
     assert.equal(serverLiquidLevel(profile, 0), profile.bottomY);
     assert.ok(serverLiquidLevel(profile, 75) > profile.bottomY);

@@ -24,6 +24,7 @@ test('timer retries same immutable attempt after disconnect, timeout, and reload
   };
   globalThis.document = { querySelectorAll: () => [] };
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+
   const recipe = { recipe_slug: 'test-recipe', revision: 3, pours: [{ start_s: 0, grams: 18 }] };
 
   function timer() {
@@ -49,47 +50,67 @@ test('timer retries same immutable attempt after disconnect, timeout, and reload
       pushEvent: (event, payload, reply) => requests.push({ event, payload, reply })
     };
     BrewTimer.mounted.call(hook);
+
     return { hook, element, requests };
   }
 
   let active;
+
   try {
     active = timer();
     active.element('#timer-toggle').fire('click');
     active.element('#timer-finish').fire('click');
     active.element('#log_rating').value = '4';
     active.element('#timer-form').fire('submit');
+
     assert.equal(active.requests.length, 1);
+
     const sent = active.requests[0].payload;
     const stored = JSON.parse(values.get(attemptKey(recipe)));
+
     assert.deepEqual(stored.payload, sent);
     assert.equal(sent.actual_dose_g, null);
     assert.equal(active.element('#timer-save').disabled, true);
     assert.equal(active.element('#log_rating').disabled, true);
 
     t.mock.timers.tick(10000);
+
     assert.equal(active.element('#timer-save').disabled, false);
     assert.equal(active.element('#timer-reset').disabled, true);
+
     active.element('#timer-form').fire('submit');
+
     assert.deepEqual(active.requests[1].payload, sent);
+
     BrewTimer.disconnected.call(active.hook);
+
     assert.equal(active.element('#timer-save').disabled, false);
+
     BrewTimer.destroyed.call(active.hook);
 
     active = timer();
+
     assert.equal(active.element('#log_rating').value, '4');
+
     active.element('#timer-form').fire('submit');
+
     assert.deepEqual(active.requests[0].payload, sent);
+
     active.requests[0].reply({ ok: true, extraction_yield: null });
+
     assert.equal(active.element('#timer-save').disabled, true);
     assert.equal(active.element('#timer-reset').disabled, false);
     assert.equal(JSON.parse(values.get(attemptKey(recipe))).confirmed.ok, true);
+
     BrewTimer.destroyed.call(active.hook);
 
     active = timer();
+
     assert.equal(active.element('#timer-save').disabled, true);
     assert.match(active.element('#timer-log-status').textContent, /Saved actual brew/);
+
     active.element('#timer-reset').fire('click');
+
     assert.equal(values.has(attemptKey(recipe)), false);
   } finally {
     if (active) BrewTimer.destroyed.call(active.hook);

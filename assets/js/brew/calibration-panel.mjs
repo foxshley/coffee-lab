@@ -70,6 +70,7 @@ export function comparisonLines(report) {
     `Measured water: ${decimal.format(report.measured_water_g)} g (planned: ${decimal.format(report.target_water_g)} g).`
   ];
   const clear = report.surface_clear_s;
+
   if (clear) {
     lines.push(
       clear.modeled === null
@@ -77,12 +78,15 @@ export function comparisonLines(report) {
         : `Surface clear: observed ${decimal.format(clear.observed)} s · modeled ${decimal.format(clear.modeled)} s · modeled − observed ${signed.format(clear.residual)} s.`
     );
   }
+
   const beverage = report.beverage_g;
+
   if (beverage) {
     lines.push(
       `At ${decimal.format(beverage.at_s)} s: observed beverage ${decimal.format(beverage.observed)} g · modeled drained water ${decimal.format(beverage.modeled)} g · approximate modeled − observed ${signed.format(beverage.residual)} g.`
     );
   }
+
   return lines;
 }
 
@@ -158,6 +162,7 @@ export function mountCalibrationPanel(root, signal) {
       try {
         const report = compareMeasuredBrew(replay.recipe, replay.overrides, readInputs());
         clearResult('Comparison complete. No recipe or model settings were changed.');
+
         for (const line of comparisonLines(report)) {
           const paragraph = document.createElement('p');
           paragraph.textContent = line;
@@ -181,6 +186,7 @@ export function mountCalibrationPanel(root, signal) {
     'click',
     (event) => {
       const remove = event.target.closest('[data-measured-remove]');
+
       if (remove && rows.children.length > 1) {
         remove.closest('fieldset').remove();
         labelRows();

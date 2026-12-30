@@ -24,12 +24,14 @@ export function jetRadiusScale(fallMeters) {
   // Gravity increases speed down the jet. Continuity keeps volume per second
   // constant, so the radius scales as sqrt(exit speed / local speed).
   const speedSquaredRatio = 1 + (2 * GRAVITY_M_S2 * fallMeters) / ASSUMED_EXIT_SPEED_M_S ** 2;
+
   return speedSquaredRatio ** -0.25;
 }
 
 function dampedResponse(age, duration, riseTime, decayTime) {
   const drivenTime = Math.min(age, duration);
   const settlingTime = Math.max(0, age - duration);
+
   return -Math.expm1(-drivenTime / riseTime) * Math.exp(-settlingTime / decayTime);
 }
 

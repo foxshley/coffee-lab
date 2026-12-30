@@ -33,14 +33,17 @@ export function createViewController({ create3D, create2D, initialView = '3d' })
     }
 
     const candidates = preferred === '3d' ? ['3d', '2d'] : ['2d'];
+
     for (const candidate of candidates) {
       if (failed.has(candidate)) continue;
       if (candidate === mode && renderer) return renderer;
 
       dispose();
+
       try {
         renderer = factories[candidate]();
         mode = candidate;
+
         return renderer;
       } catch {
         fail(candidate);
@@ -48,6 +51,7 @@ export function createViewController({ create3D, create2D, initialView = '3d' })
     }
 
     dispose();
+
     return null;
   }
 

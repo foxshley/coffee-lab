@@ -35,25 +35,36 @@ test('zero start is an explicit measurement, while missing values cannot become 
     { start_s: 20, duration_s: 10, grams: 45, agitation: 'swirl' }
   ]);
   assert.equal(observations.beverage_g, 48);
+
   values.pours[0].start = '';
+
   assert.throws(() => parseMeasuredBrew(values), /Pour 1 start/);
+
   values.pours[0].start = '0';
   values.dose = '';
+
   assert.throws(() => parseMeasuredBrew(values), /Actual coffee dose/);
 });
 
 test('rejects incomplete outcomes and incomplete or invalid actual schedules', () => {
   const values = measurements();
   values.beverageAt = '';
+
   assert.throws(() => parseMeasuredBrew(values), /both beverage mass/);
+
   values.beverage = '';
   values.surfaceClear = '';
+
   assert.throws(() => parseMeasuredBrew(values), /observed outcome/);
+
   values.surfaceClear = '150';
   values.pours[0].duration = '0';
+
   assert.throws(() => parseMeasuredBrew(values), /Pour 1 duration/);
+
   values.pours[0].duration = '5';
   values.pours[1].start = '3';
+
   assert.throws(() => compareMeasuredBrew(recipe(), {}, values), /ordered and non-overlapping/);
 });
 
@@ -90,11 +101,13 @@ test('comparison lines name units, signed residual and water-only approximate be
     lines[2],
     /155 s.*observed beverage 48 g.*modeled drained water 40 g.*approximate modeled − observed -8 g/
   );
+
   report.surface_clear_s = {
     observed: 150,
     modeled: null,
     residual: null,
     reason: 'model_tail_cap'
   };
+
   assert.match(comparisonLines(report)[1], /unavailable \(model tail cap reached\)/);
 });

@@ -42,6 +42,7 @@ export function radialGeometry(rings, points, evaluate) {
 
   // Coincident seam vertices need separate UVs but share a smoothed normal.
   const normals = geometry.attributes.normal;
+
   for (let row = 0; row < rings.length; row++) {
     const a = row * (points + 1);
     const b = a + points;
@@ -68,15 +69,19 @@ function wallRelief(profile, v, angle, inner) {
     const fold = Math.cos(angle * profile.flutes);
     return fold * (0.012 + 0.055 * v) * ease(v / 0.14) * (inner ? 0.35 : 1);
   }
+
   if (profile.id === 'crystalEye' || profile.id === 'deep27') {
     const end = 1 - ease((v - 0.8) / 0.19);
     const phase = profile.id === 'crystalEye' ? Math.min(0.42, v) * 2.9 : 0;
     const rib = Math.cos(angle * profile.flutes - phase);
+
     return rib * end * ease(v / 0.18) * (inner ? 0.017 : 0.034);
   }
+
   if (profile.id === 'ud71') {
     const flutes = (0.5 + 0.5 * Math.cos(angle * 18)) ** 2;
     const taper = ease(v / 0.17) * (1 - ease((v - 0.76) / 0.24));
+
     return flutes * taper * (inner ? 0.021 : 0.057);
   }
 
@@ -134,6 +139,7 @@ export function dripperShell(profile) {
     const outer = wallRelief(profile, v, angle, false);
     const inner = wallRelief(profile, v, angle, true);
     const radius = radiusAt(contour, reference) + offset + outer + (inner - outer) * innerWeight;
+
     return [radius, height];
   });
 }
@@ -197,6 +203,7 @@ export function baseProfile(profile) {
   const ring = profile.id === 'origami';
   const inner = ring ? stem + 0.03 : Math.max(0.09, stem - 0.07);
   const shoulderY = ring ? 1.58 : 1.555;
+
   return [
     [inner, 1.482],
     [radius - 0.031, 1.482],
@@ -248,6 +255,7 @@ export function moldedHandle(points, silhouetteRadius, depthRadius) {
   shape.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   shape.setIndex(indices);
   shape.computeVertexNormals();
+
   return shape;
 }
 

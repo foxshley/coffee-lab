@@ -13,6 +13,7 @@ export function cameraPose({ idle, idleSeconds = 0, cameraMode, cameraCue }) {
   // A shallow elliptical orbit keeps both the filter rim and the server feet
   // in the hero shot. Replay cues retain their closer composition.
   const drift = idleSeconds * 0.24;
+
   return [
     0.39 + 0.1 * Math.sin(drift),
     0.6 + 0.035 * Math.cos(drift),
@@ -27,6 +28,7 @@ export function easeCameraPose(previous, next, elapsedSeconds) {
   if (!previous) return [...next];
   const elapsed = Math.max(0, Math.min(0.1, elapsedSeconds));
   const blend = 1 - Math.exp(-elapsed * 4.8);
+
   return next.map((value, index) => previous[index] + (value - previous[index]) * blend);
 }
 
@@ -37,6 +39,7 @@ export function frameCamera(pose, aspect) {
   const close = Math.max(0, Math.min(1, (7.1 - distance) / 3.2));
   const portraitRatio = 0.67 + 0.12 * close;
   const d = distance * Math.max(1, portraitRatio / Math.max(0.24, aspect));
+
   return {
     x: Math.sin(azimuth) * Math.cos(elevation) * d,
     y: targetY + Math.sin(elevation) * d,

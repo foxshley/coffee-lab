@@ -14,6 +14,7 @@ export function attemptKey(recipe) {
 export function newAttempt(payload, cryptoApi = globalThis.crypto) {
   const random = cryptoApi.getRandomValues(new Uint8Array(16));
   const id = Array.from(random, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
   return { payload: { ...payload, request_id: id } };
 }
 
@@ -25,16 +26,19 @@ export const BrewTimer = {
     const abort = new AbortController();
     const add = (selector, event, callback) =>
       $(selector).addEventListener(event, callback, { signal: abort.signal });
-    let offset = 0,
-      started = null,
-      startedAt = null,
-      finished = false,
-      saved = false,
-      pending = false;
-    let attempt = null,
-      ackTimer = null,
-      generation = 0,
-      destroyed = false;
+    // Monotonic playback state. The wall-clock start is recorded separately.
+    let offset = 0;
+    let started = null;
+    let startedAt = null;
+    let finished = false;
+
+    // Persistence state stays independent of the running timer.
+    let saved = false;
+    let pending = false;
+    let attempt = null;
+    let ackTimer = null;
+    let generation = 0;
+    let destroyed = false;
     const key = attemptKey(recipe);
     const status = (message) => {
       $('#timer-log-status').textContent = message;
@@ -76,15 +80,18 @@ export const BrewTimer = {
       offset = current();
       started = null;
     };
+
     function draw() {
       const seconds = current() / 1000;
       $('#timer-clock').textContent = formatTime(seconds);
+
       const index =
         startedAt === null ? -1 : recipe.pours.findLastIndex((p) => p.start_s <= seconds);
       [...document.querySelectorAll('#brew-timer [data-timer-step]')].forEach((node, i) => {
         if (i === index) node.setAttribute('aria-current', 'step');
         else node.removeAttribute('aria-current');
       });
+
       const next = recipe.pours[index + 1];
       const cue =
         startedAt === null
@@ -99,12 +106,14 @@ export const BrewTimer = {
       $('#timer-toggle').disabled = finished;
       $('#timer-finish').disabled = startedAt === null || finished;
     }
+
     add('#timer-toggle', 'click', () => {
       if (finished) return;
       if (started === null) {
         startedAt ??= new Date().toISOString();
         started = performance.now();
       } else pause();
+
       draw();
     });
     add('#timer-reset', 'click', () => {
@@ -113,6 +122,7 @@ export const BrewTimer = {
         status('Could not clear the saved attempt. Reset again before starting another brew.');
         return;
       }
+
       attempt = null;
       offset = 0;
       started = startedAt = null;
@@ -144,22 +154,27 @@ export const BrewTimer = {
           tasting_notes: optional('#log_tasting_notes')
         };
         const next = newAttempt(data);
+
         if (!persist(next)) {
           status('Cannot store a recoverable save attempt in this browser. No log was sent.');
           return;
         }
+
         attempt = next;
       }
+
       const id = ++generation;
       pending = true;
       lock();
       status('Saving…');
       ackTimer = setTimeout(uncertain, ACK_TIMEOUT_MS);
+
       try {
         this.pushEvent('log_brew', attempt.payload, (reply) => {
           if (destroyed || id !== generation || !attempt) return;
           pending = false;
           clearTimeout(ackTimer);
+
           if (reply?.ok) {
             saved = true;
             // Retain the confirmation until reset. If storage fails, the
@@ -176,6 +191,7 @@ export const BrewTimer = {
           } else {
             status(reply?.message || 'No confirmation. Retry the same log.');
           }
+
           lock();
         })?.catch?.(() => {
           if (id === generation) uncertain();
@@ -190,6 +206,7 @@ export const BrewTimer = {
     if (canSave) {
       try {
         const stored = JSON.parse(sessionStorage.getItem(key) || 'null');
+
         if (stored?.payload?.request_id && Number.isFinite(stored.payload.elapsed_seconds)) {
           attempt = stored;
           offset = stored.payload.elapsed_seconds * 1000;
@@ -208,9 +225,11 @@ export const BrewTimer = {
         status('Recovery storage is unavailable. No automatic log was submitted.');
       }
     }
+
     lock();
     this.uncertainBrew = uncertain;
     draw();
+
     const interval = setInterval(draw, 200);
     this.cleanup = () => {
       destroyed = true;

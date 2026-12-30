@@ -22,6 +22,7 @@ export function hydraulicInputs(recipe, parameters, manualConductance) {
   if (!Number.isFinite(tempC) || tempC < 0 || tempC > 100) {
     throw new RangeError('Model water temperature must be in the range 0 to 100 °C');
   }
+
   const profile = equipmentAssumptions(recipe.equipment);
   const depthRatio =
     (recipe.coffee_g / REFERENCE_DOSE_G) * (REFERENCE_AREA_CM2 / parameters.effective_area_cm2);
@@ -37,6 +38,7 @@ export function hydraulicInputs(recipe, parameters, manualConductance) {
   function conductance(isAgitated = false) {
     if (manualConductance != null) return manualConductance;
     const multiplier = isAgitated ? 1 + parameters.agitation_resistance_delta : 1;
+
     return (
       1 / (viscosityRatio * (resistance.bed * multiplier + resistance.filter + resistance.dripper))
     );

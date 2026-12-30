@@ -16,6 +16,7 @@ test('the non-WebGL step guide keeps its lower update rate', () => {
 
 test('the manual camera stops scheduling frames after it settles', () => {
   const manual = { running: false, webglVisible: true, idleOrbit: false };
+
   assert.equal(shouldContinueRendering({ ...manual, settling: true }), true);
   assert.equal(shouldContinueRendering({ ...manual, settling: false }), false);
   assert.equal(shouldContinueRendering({ ...manual, idleOrbit: true, settling: false }), true);
@@ -23,6 +24,7 @@ test('the manual camera stops scheduling frames after it settles', () => {
 
 test('playback remains active even when WebGL is unavailable', () => {
   const guide = { webglVisible: false, idleOrbit: true, settling: true };
+
   assert.equal(shouldContinueRendering({ ...guide, running: true }), true);
   assert.equal(shouldContinueRendering({ ...guide, running: false }), false);
 });

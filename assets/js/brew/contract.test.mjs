@@ -21,6 +21,7 @@ test('exact cross products check the timing boundary and matched rates', () => {
     { start_s: 0, grams: 0.3, rate_g_s: 3 },
     { start_s: 0.1, grams: 1 }
   ]);
+
   assert.throws(
     () =>
       validateSchedule([

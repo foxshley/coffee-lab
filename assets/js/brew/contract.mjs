@@ -47,6 +47,7 @@ export function validateSchedule(pours) {
   }));
   const scale = BigInt(UNITS);
   const endLimit = 7200n * scale;
+
   function endsBy(row, deadline) {
     const gap = deadline - row.start;
     return row.duration !== null
@@ -58,11 +59,13 @@ export function validateSchedule(pours) {
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index];
     const next = rows[index + 1];
+
     if (row.duration !== null && row.rate !== null) {
       const error = row.duration * row.rate - row.mass * scale;
       if (error > (scale * scale) / 10n || error < (-scale * scale) / 10n)
         throw new Error(`Pour ${index + 1} rate and duration do not match grams.`);
     }
+
     if (!endsBy(row, endLimit)) throw new Error(`Pour ${index + 1} ends beyond 7200 seconds.`);
     if (next && next.start <= row.start)
       throw new Error(`Pour ${index + 2} must start after pour ${index + 1}.`);

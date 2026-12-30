@@ -44,6 +44,7 @@ test('the bed starts blooming at first wetting, even when no water has pooled', 
   });
 
   const early = motionAt(delayed, 17);
+
   assert.equal(delayed.sample(17).pooled_g, 0);
   assert.equal(early.retainedFraction, 0.3);
   assert.ok(early.bloom > 0);
@@ -82,6 +83,7 @@ test('ripples follow the jet, fade during a pause, and vanish at the clear thres
   assert.equal(pause.stream, 0);
   assert.ok(pause.ripple > settled.ripple);
   assert.ok(settled.ripple > 0);
+
   approximately(motionAt(simulation, simulation.duration_s).ripple, 0);
 });
 
@@ -110,7 +112,9 @@ test('drop phase stays continuous when a pour ends and conductance changes', () 
   assert.notEqual(before.drain, after.drain);
   assert.ok(after.drainDropProgress > before.drainDropProgress);
   assert.ok(after.drainDropProgress - before.drainDropProgress < 0.03);
+
   const blocked = simulate([pour(0, 70, 10)], { drain_conductance_g_s_per_cm: 0 });
+
   assert.equal(motionAt(blocked, 12).drainDropProgress, 0);
 });
 
@@ -120,9 +124,12 @@ test('normal drain packets stay legible at accelerated replay speed', () => {
   const deltaTime = 0.001;
   const before = motionAt(simulation, time);
   const after = motionAt(simulation, time + deltaTime);
+
   assert.ok(before.drain > 0);
+
   const cyclesPerSecond =
     ((after.drainDropProgress - before.drainDropProgress) / deltaTime) * REPLAY_SPEED;
+
   assert.ok(cyclesPerSecond > 0 && cyclesPerSecond < 30);
 });
 
@@ -135,9 +142,11 @@ test('visual cues are bounded and do not depend on seek order or change v2 sampl
   for (let i = times.length - 1; i >= 0; i--) {
     assert.deepEqual(motionAt(simulation, times[i]), cues[i]);
     assert.deepEqual(simulation.sample(times[i]), expected[i]);
+
     for (const key of ['stream', 'retainedFraction', 'bloom', 'swirl', 'ripple']) {
       assert.ok(cues[i][key] >= 0 && cues[i][key] <= 1);
     }
+
     const { poured_g, retained_g, pooled_g, drained_g } = expected[i];
     approximately(poured_g, retained_g + pooled_g + drained_g);
   }
@@ -164,6 +173,7 @@ test('a saved v2 snapshot keeps the established water result and duration', () =
   );
 
   assert.equal(simulation.version, 'water-balance-v2');
+
   approximately(simulation.duration_s, 182.3410150911863);
   approximately(simulation.sample(75).pooled_g, 30.917134496861408);
   approximately(simulation.sample(75).drained_g, 47.08286550313859);

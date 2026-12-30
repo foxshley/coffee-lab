@@ -54,6 +54,7 @@ export const EQUIPMENT_PRESETS = Object.freeze({
 export function equipmentAssumptions(equipment) {
   const dripper = drippers[resolveDripperId(equipment?.dripper?.model)];
   const filter = item(filters, equipment?.filter?.model);
+
   return {
     dripper: dripper?.model ?? null,
     filter: filter ?? null,

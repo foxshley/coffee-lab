@@ -35,6 +35,7 @@ test('synthetic observation recovers zero residual without fitting parameters or
   const result = compareWaterObservation(recipe, measurement);
   near(result.surface_clear_s.residual, 0);
   near(result.beverage_g.residual, 0);
+
   assert.equal(result.beverage_g.beyond_replay_end, true);
   assert.equal(result.measured_water_g, 89);
   assert.equal(result.target_water_g, 90);
@@ -54,7 +55,9 @@ test('residual is modeled minus observed and a tail cap is not an observed clear
   const result = compareWaterObservation(recipe, measurement);
   near(result.surface_clear_s.residual, -3);
   near(result.beverage_g.residual, 2);
+
   const capped = compareWaterObservation(recipe, measurement, { max_tail_s: 1 });
+
   assert.equal(capped.model_end_reason, 'tail_cap');
   assert.equal(capped.surface_clear_s.modeled, null);
   assert.equal(capped.surface_clear_s.residual, null);
@@ -64,6 +67,7 @@ test('residual is modeled minus observed and a tail cap is not an observed clear
 
 test('unavailable observations are null; rejects incomplete or inconsistent inputs', () => {
   const report = compareWaterObservation(recipe, { pours });
+
   assert.equal(report.surface_clear_s, null);
   assert.equal(report.beverage_g, null);
   assert.throws(() => compareWaterObservation(recipe, {}), /complete measured/);
@@ -89,6 +93,7 @@ test('comparison records reusable explicit overrides rather than flattening auto
   const observations = { pours: measuredPours, beverage_g: 32, beverage_at_s: 30 };
   const overrides = { agitation_resistance_delta: 0.5 };
   const report = compareWaterObservation(recipe, observations, overrides);
+
   assert.deepEqual(report.model_overrides, overrides);
   assert.deepEqual(compareWaterObservation(recipe, observations, report.model_overrides), report);
 
@@ -96,6 +101,7 @@ test('comparison records reusable explicit overrides rather than flattening auto
     ...overrides,
     drain_conductance_g_s_per_cm: report.parameters.drain_conductance_g_s_per_cm
   });
+
   assert.notEqual(overridden.beverage_g.modeled, report.beverage_g.modeled);
 });
 
@@ -104,8 +110,10 @@ test('decimal-adjacent measured pours are not mistaken for overlapping pours', (
     { start_s: 0.1, duration_s: 0.2, grams: 1 },
     { start_s: 0.3, duration_s: 0.2, grams: 1 }
   ];
+
   assert.equal(compareWaterObservation(recipe, { pours: adjacent }).measured_water_g, 2);
 
   const overlapping = [adjacent[0], { ...adjacent[1], start_s: 0.299 }];
+
   assert.throws(() => compareWaterObservation(recipe, { pours: overlapping }), /non-overlapping/);
 });

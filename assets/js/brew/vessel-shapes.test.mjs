@@ -4,13 +4,9 @@ import * as THREE from 'three';
 
 import { dripperFillLevels, radiusAt, visualEquipment } from './equipment-visuals.mjs';
 import { createScene } from './scene.mjs';
-import {
-  createCoffee,
-  createStream,
-  createVessel,
-  updateCoffee,
-  updateStream
-} from './vessels.mjs';
+import { createVessel } from './vessels.mjs';
+import { createCoffee, updateCoffee } from './coffee-visuals.mjs';
+import { createStream, updateStream } from './pour-stream.mjs';
 import { filterWall, POUR_ORIGIN } from './vessel-shapes.mjs';
 
 const v60 = visualEquipment({ dripper: { model: 'Hario V60' } });
@@ -30,6 +26,7 @@ test('a normal V60 bed and two different pool masses leave visible headroom', ()
 
 test('all named vessels build finite meshes under a bounded mobile geometry budget', () => {
   assert.equal(typeof createScene, 'function');
+
   const paperMap = new THREE.Texture();
 
   for (const model of [
@@ -49,8 +46,10 @@ test('all named vessels build finite meshes under a bounded mobile geometry budg
         if (!object.isMesh) return;
         const geometry = object.geometry;
         vertices += geometry.attributes.position.count;
+
         assert.ok(geometry.attributes.position.array.every(Number.isFinite), model);
         assert.ok(geometry.attributes.normal.array.every(Number.isFinite), model);
+
         geometry.dispose();
         object.material.dispose();
       });
@@ -70,11 +69,13 @@ test('the metal spout and jet meet at the same nozzle point and hide between pou
   updateStream(stream, { t: 17, stream: 0.4 }, liquid, v60.dripper);
 
   const nozzle = stream.spout.children[0].position;
+
   assert.deepEqual(nozzle.toArray(), [...POUR_ORIGIN]);
   assert.equal(stream.spout.visible, true);
   assert.equal(stream.stream.visible, true);
 
   updateStream(stream, { t: 18, stream: 0 }, liquid, v60.dripper);
+
   assert.equal(stream.spout.visible, false);
   assert.equal(stream.stream.visible, false);
 });
@@ -84,34 +85,49 @@ test('paper clears the ceramic ribs and rendered coffee remains inside the paper
     const profile = visualEquipment({ dripper: { model } });
     const geometry = filterWall(profile.dripper, profile.pleats);
     const points = geometry.attributes.position;
+
     for (let i = 0; i < points.count; i++) {
       const radius = Math.hypot(points.getX(i), points.getZ(i));
       const interior = radiusAt(profile.dripper.contour, points.getY(i));
+
       assert.ok(interior - radius > 0.04, `${model} filter clearance`);
     }
+
     const fill = dripperFillLevels(profile, { coffeeG: 15, pooledG: 12 });
+
     assert.ok(fill.inset > (profile.pleats ? 0.094 : 0.045));
+
     geometry.dispose();
   }
 });
 
 test('display capacity is explicit and busy drainage blends into continuous threads', () => {
   const full = dripperFillLevels(v60, { coffeeG: 15, pooledG: 5000 });
+
   assert.equal(full.displayCapped, true);
   assert.ok(full.surfaceY < v60.dripper.rimY);
+
   const coffee = createCoffee(v60, new THREE.Texture());
   const normal = updateCoffee(coffee, { coffeeG: 15, pooledG: 12, drainedG: 48 });
+
   assert.equal(normal.displayCapped, false);
+
   const fullServer = updateCoffee(coffee, { coffeeG: 15, drainedG: 5000 });
+
   assert.equal(fullServer.displayCapped, true);
 
   const stream = createStream();
   updateStream(stream, { t: 1, drain: 1, drainDropProgress: 2 }, normal, v60.dripper);
+
   assert.equal(stream.drops.visible, true);
   assert.equal(stream.drainThreads.visible, false);
+
   updateStream(stream, { t: 2, drain: 5, drainDropProgress: 3 }, normal, v60.dripper);
+
   assert.equal(stream.drops.visible, false);
   assert.equal(stream.drainThreads.visible, true);
+
   updateStream(stream, { t: 3, drain: 0 }, normal, v60.dripper);
+
   assert.equal(stream.drainThreads.visible, false);
 });

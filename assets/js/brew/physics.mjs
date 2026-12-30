@@ -27,6 +27,7 @@ export function simulationSnapshot(overrides) {
   if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) {
     throw new RangeError('Simulation overrides must be an object.');
   }
+
   for (const [name, value] of Object.entries(overrides)) {
     if (!Object.hasOwn(WATER_PARAMETER_BOUNDS, name))
       throw new RangeError(`Unrecognized water-model parameter: ${name}`);
@@ -34,6 +35,7 @@ export function simulationSnapshot(overrides) {
     if (!Number.isFinite(value) || value < min || value > max)
       throw new RangeError(`${name} must be in the range ${min} to ${max}`);
   }
+
   return { version: WATER_MODEL_VERSION, overrides: { ...overrides } };
 }
 
@@ -59,18 +61,22 @@ function resolveParameters(recipe, overrides) {
     ...DEFAULT_WATER_PARAMETERS,
     effective_area_cm2: equipmentAssumptions(recipe.equipment).areaCm2
   };
+
   for (const [name, value] of Object.entries(overrides)) {
     if (!Object.hasOwn(DEFAULT_WATER_PARAMETERS, name)) {
       throw new RangeError(`Unrecognized water-model parameter: ${name}`);
     }
+
     parameters[name] = value;
   }
+
   for (const [name, [min, max]] of Object.entries(WATER_PARAMETER_BOUNDS)) {
     const value = parameters[name];
     if (!Number.isFinite(value) || value < min || value > max) {
       throw new RangeError(`${name} must be in the range ${min} to ${max}`);
     }
   }
+
   return parameters;
 }
 
@@ -90,6 +96,7 @@ function preparePour(pour, index, assumedRate) {
   // Recorded duration takes precedence over a concurrently recorded rounded rate.
   const resolvedDuration = duration ?? grams / (rate ?? assumedRate);
   quantity(resolvedDuration, `${name} resolved duration`);
+
   const end_s = start + resolvedDuration;
   if (!Number.isFinite(end_s) || end_s <= start) {
     throw new RangeError(`${name} cannot be represented on the model's time axis`);
@@ -100,6 +107,7 @@ function preparePour(pour, index, assumedRate) {
   // Use the actual representable interval width, keeping its integral equal to grams.
   const duration_s = end_s - start;
   const rate_g_s = quantity(grams / duration_s, `${name} resolved rate`);
+
   return Object.freeze({
     start_s: start,
     end_s,
@@ -111,27 +119,32 @@ function preparePour(pour, index, assumedRate) {
   });
 }
 
-function boundedPool(pooled, inflow, k, duration) {
-  if (k === 0) return pooled + inflow * duration;
-  const exponent = -k * duration;
-  // Exactly solve d(pool)/dt = inflow - k * pool on a constant-input interval.
-  const inputWeight = exponent === 0 ? duration : -Math.expm1(exponent) / k;
+function solvePoolMass(pooled, inflow, drainCoefficient, duration) {
+  if (drainCoefficient === 0) return pooled + inflow * duration;
+  const exponent = -drainCoefficient * duration;
+  // Exact solution of d(pool)/dt = inflow - drainCoefficient * pool.
+  // The first-order drain coefficient has units of s⁻¹.
+  const inputWeight = exponent === 0 ? duration : -Math.expm1(exponent) / drainCoefficient;
+
   return pooled * Math.exp(exponent) + inflow * inputWeight;
 }
 
-function advance(state, inflow, duration, retainedCapacity, k) {
-  const input = inflow * duration;
+// Retention consumes the new inflow before the remaining water reaches the
+// pool. Previously pooled water can still drain during that wetting interval.
+function advance(state, inflow, duration, retainedCapacity, drainCoefficient) {
+  const incomingMass = inflow * duration;
   const remainingRetention = Math.max(0, retainedCapacity - state.retained);
-  const absorbed = Math.min(input, remainingRetention);
+  const absorbed = Math.min(incomingMass, remainingRetention);
   const flowDuration = inflow === 0 ? duration : Math.max(0, duration - absorbed / inflow);
-  const pooled = boundedPool(
-    state.pooled * Math.exp(-k * (duration - flowDuration)),
+  const pooled = solvePoolMass(
+    state.pooled * Math.exp(-drainCoefficient * (duration - flowDuration)),
     inflow,
-    k,
+    drainCoefficient,
     flowDuration
   );
-  const poured = state.poured + input;
+  const poured = state.poured + incomingMass;
   const retained = state.retained + absorbed;
+
   return {
     poured,
     retained,
@@ -140,7 +153,7 @@ function advance(state, inflow, duration, retainedCapacity, k) {
 }
 
 function makeSegments(pours, retainedCapacity, drainage) {
-  const times = [...new Set([0, ...pours.flatMap((pour) => [pour.start_s, pour.end_s])])].sort(
+  const boundaries = [...new Set([0, ...pours.flatMap((pour) => [pour.start_s, pour.end_s])])].sort(
     (a, b) => a - b
   );
   const segments = [];
@@ -155,18 +168,21 @@ function makeSegments(pours, retainedCapacity, drainage) {
       }
     });
     quantity(inflow, 'combined interval inflow', { zero: true });
+
     return { active, inflow };
   };
-  for (let i = 0; i < times.length - 1; i++) {
-    const start = times[i];
-    const end = times[i + 1];
+
+  for (let i = 0; i < boundaries.length - 1; i++) {
+    const start = boundaries[i];
+    const end = boundaries[i + 1];
     const { active, inflow } = inputAt(start);
     const agitated = active.some((index) => ['swirl', 'stir'].includes(pours[index].agitation));
-    const { k, conductance } = drainage(agitated);
-    segments.push({ start, end, state, active, inflow, k, conductance });
-    state = advance(state, inflow, end - start, retainedCapacity, k);
+    const { drainCoefficient, conductance } = drainage(agitated);
+    segments.push({ start, end, state, active, inflow, drainCoefficient, conductance });
+    state = advance(state, inflow, end - start, retainedCapacity, drainCoefficient);
   }
-  return { segments, last: times.at(-1), state };
+
+  return { segments, last: boundaries.at(-1), state };
 }
 
 /**
@@ -179,10 +195,6 @@ function makeSegments(pours, retainedCapacity, drainage) {
  * Grinder dial values are metadata; only an explicit particle-size assumption
  * changes model permeability.
  */
-/**
- * Resolve the recipe into a water-balance timeline with deterministic seeking.
- * Parameters describe an assumed hydraulic model, not measured extraction.
- */
 export function createWaterSimulation(recipe, overrides = {}) {
   const coffee = quantity(recipe.coffee_g, 'coffee_g');
   const parameters = resolveParameters(recipe, overrides);
@@ -194,6 +206,7 @@ export function createWaterSimulation(recipe, overrides = {}) {
   ) {
     throw new RangeError(`pours must contain 1 through ${MAX_POURS} steps`);
   }
+
   const pours = Object.freeze(
     recipe.pours.map((pour, index) => preparePour(pour, index, parameters.assumed_pour_rate_g_s))
   );
@@ -208,40 +221,54 @@ export function createWaterSimulation(recipe, overrides = {}) {
   );
   const hydraulics = hydraulicInputs(recipe, parameters, overrides.drain_conductance_g_s_per_cm);
   const maxHead = quantity(water / gramsPerCm, 'maximum possible head', { zero: true });
+
   function drainage(isAgitated) {
     const conductance = quantity(hydraulics.conductance(isAgitated), 'conductance', { zero: true });
-    const k = quantity(conductance / gramsPerCm, 'drain coefficient', { zero: true });
-    if (conductance > 0 && k === 0) throw new RangeError('Drain coefficient underflows to zero');
+    const drainCoefficient = quantity(conductance / gramsPerCm, 'drain coefficient', {
+      zero: true
+    });
+    if (conductance > 0 && drainCoefficient === 0)
+      throw new RangeError('Drain coefficient underflows to zero');
     quantity(conductance * maxHead, 'maximum possible drain rate', { zero: true });
-    return { k, conductance };
+
+    return { drainCoefficient, conductance };
   }
+
   const calm = drainage(false);
   const agitated = drainage(true);
   parameters.drain_conductance_g_s_per_cm = calm.conductance;
   Object.freeze(parameters);
+
   const retainedCapacity = quantity(coffee * parameters.retention_g_per_g, 'retention capacity', {
     zero: true
   });
   const { segments, last, state } = makeSegments(pours, retainedCapacity, (isAgitated) =>
     isAgitated ? agitated : calm
   );
-  const { k } = calm;
+  const { drainCoefficient } = calm;
   const overlapping_pours = segments.some((segment) => segment.active.length > 1);
   const tailToClear =
     state.pooled <= parameters.surface_clear_g
       ? 0
-      : k === 0
+      : drainCoefficient === 0
         ? Infinity
-        : (Math.log(state.pooled) - Math.log(parameters.surface_clear_g)) / k;
+        : (Math.log(state.pooled) - Math.log(parameters.surface_clear_g)) / drainCoefficient;
   const duration_s = last + Math.min(tailToClear, parameters.max_tail_s);
   const end_reason = tailToClear <= parameters.max_tail_s ? 'surface_clear' : 'tail_cap';
 
   function evaluate(t) {
     const segment = t < last ? segments.find((interval) => t < interval.end) : null;
     const current = segment
-      ? advance(segment.state, segment.inflow, t - segment.start, retainedCapacity, segment.k)
-      : advance(state, 0, t - last, retainedCapacity, k);
+      ? advance(
+          segment.state,
+          segment.inflow,
+          t - segment.start,
+          retainedCapacity,
+          segment.drainCoefficient
+        )
+      : advance(state, 0, t - last, retainedCapacity, drainCoefficient);
     const head = current.pooled / gramsPerCm;
+
     return {
       time_s: t,
       poured_g: current.poured,
