@@ -1,55 +1,55 @@
 /* Shared design tokens for the studio, notebook, catalog and timer.
    A theme changes the values here, while components own their arrangement. */
 :root {
-  /* Type families are assigned by purpose rather than by component. */
+  /* Precision Hybrid: Geist for the interface, Barlow for the instrument. */
   --brew-font-geist: Geist, ui-sans-serif, system-ui, sans-serif;
   --brew-font-barlow: 'Barlow Condensed', var(--brew-font-geist);
   --brew-font-primary: var(--brew-font-geist);
   --brew-font-secondary: var(--brew-font-primary);
   --brew-font-heading: var(--brew-font-primary);
-  --brew-font-instrument: var(--brew-font-primary);
-  --brew-font-brand: var(--brew-font-primary);
+  --brew-font-instrument: var(--brew-font-barlow);
+  --brew-font-brand: var(--brew-font-barlow);
   --brew-font-unit: var(--brew-font-primary);
 
   /* Typography scale */
-  --brew-type-brand-size: 0.83rem;
-  --brew-type-brand-size-small: 0.74rem;
-  --brew-type-brand-weight: 620;
-  --brew-type-brand-tracking: 0.105em;
-  --brew-type-brand-mark-radius: 50%;
-  --brew-type-brand-mark-rotation: 0deg;
-  --brew-type-brand-mark-border: 1.5px;
+  --brew-type-brand-size: 1.12rem;
+  --brew-type-brand-size-small: 0.96rem;
+  --brew-type-brand-weight: 600;
+  --brew-type-brand-tracking: 0.15em;
+  --brew-type-brand-mark-radius: 3px;
+  --brew-type-brand-mark-rotation: 45deg;
+  --brew-type-brand-mark-border: 1px;
   --brew-type-studio-title: clamp(1.6rem, 4vw, 2.6rem);
   --brew-type-studio-title-wide: clamp(1.35rem, 2.55vw, 2.14rem);
   --brew-type-replay-title: clamp(1.35rem, 2.65vw, 2rem);
   --brew-type-page-title: clamp(2rem, 4vw, 3.25rem);
-  --brew-type-studio-title-weight: 565;
-  --brew-type-page-title-weight: 560;
-  --brew-type-card-title-weight: 570;
-  --brew-type-section-title-weight: 580;
+  --brew-type-studio-title-weight: 550;
+  --brew-type-page-title-weight: 550;
+  --brew-type-card-title-weight: 550;
+  --brew-type-section-title-weight: 550;
   --brew-type-control-weight: 510;
   --brew-type-control-active-weight: 620;
-  --brew-type-primary-action-weight: 630;
-  --brew-type-nav-weight: 530;
-  --brew-type-label-weight: 500;
+  --brew-type-primary-action-weight: 530;
+  --brew-type-nav-weight: 460;
+  --brew-type-label-weight: 460;
   --brew-type-context-size: 0.84rem;
-  --brew-type-eyebrow-weight: 660;
-  --brew-type-reading-size: clamp(1.11rem, 2.45vw, 1.59rem);
-  --brew-type-reading-size-small: 1.05rem;
-  --brew-type-reading-weight: 630;
-  --brew-type-reading-tracking: -0.035em;
-  --brew-type-unit-scale: 0.82em;
-  --brew-type-unit-gap: 2px;
-  --brew-type-unit-color: var(--brew-ink);
-  --brew-type-measure-label-size: 0.82rem;
-  --brew-type-measure-label-case: none;
-  --brew-type-measure-label-tracking: normal;
-  --brew-type-clock-size: clamp(4.8rem, 10vw, 7.2rem);
+  --brew-type-eyebrow-weight: 460;
+  --brew-type-reading-size: clamp(1.45rem, 2.8vw, 1.9rem);
+  --brew-type-reading-size-small: 1.2rem;
+  --brew-type-reading-weight: 500;
+  --brew-type-reading-tracking: 0;
+  --brew-type-unit-scale: 0.68em;
+  --brew-type-unit-gap: 4px;
+  --brew-type-unit-color: var(--brew-soft);
+  --brew-type-measure-label-size: 0.74rem;
+  --brew-type-measure-label-case: uppercase;
+  --brew-type-measure-label-tracking: 0.06em;
+  --brew-type-clock-size: clamp(5.7rem, 12vw, 8rem);
   --brew-type-clock-weight: 500;
-  --brew-type-clock-tracking: -0.045em;
-  --brew-type-step-size: 1.35rem;
-  --brew-type-stat-weight: 530;
-  --brew-type-measure-weight: 580;
+  --brew-type-clock-tracking: 0;
+  --brew-type-step-size: 1.65rem;
+  --brew-type-stat-weight: 500;
+  --brew-type-measure-weight: 500;
 
   /* Palette */
   --brew-ink: #f3f3f3;
@@ -96,43 +96,8 @@
   --brew-control-height: 44px;
 }
 
-/* Precision keeps primary text in Geist and applies the condensed face
-   to the instrument and wordmark. The secondary family is independent. */
-:root:is([data-coffee-theme='precision'], [data-coffee-theme='precision-hybrid']) {
-  --brew-font-instrument: var(--brew-font-barlow);
-  --brew-font-brand: var(--brew-font-barlow);
-  --brew-type-brand-size: 1.12rem;
-  --brew-type-brand-size-small: 0.96rem;
-  --brew-type-brand-weight: 600;
-  --brew-type-brand-tracking: 0.15em;
-  --brew-type-brand-mark-radius: 3px;
-  --brew-type-brand-mark-rotation: 45deg;
-  --brew-type-brand-mark-border: 1px;
-  --brew-type-studio-title-weight: 550;
-  --brew-type-page-title-weight: 550;
-  --brew-type-card-title-weight: 550;
-  --brew-type-section-title-weight: 550;
-  --brew-type-primary-action-weight: 530;
-  --brew-type-nav-weight: 460;
-  --brew-type-label-weight: 460;
-  --brew-type-eyebrow-weight: 460;
-  --brew-type-reading-size: clamp(1.45rem, 2.8vw, 1.9rem);
-  --brew-type-reading-size-small: 1.2rem;
-  --brew-type-reading-weight: 500;
-  --brew-type-reading-tracking: 0;
-  --brew-type-unit-scale: 0.68em;
-  --brew-type-unit-gap: 4px;
-  --brew-type-unit-color: var(--brew-soft);
-  --brew-type-measure-label-size: 0.74rem;
-  --brew-type-measure-label-case: uppercase;
-  --brew-type-measure-label-tracking: 0.06em;
-  --brew-type-clock-size: clamp(5.7rem, 12vw, 8rem);
-  --brew-type-clock-tracking: 0;
-  --brew-type-step-size: 1.65rem;
-  --brew-type-stat-weight: 500;
-  --brew-type-measure-weight: 500;
-}
-
+/* Optional Precision variant gives secondary controls and labels the
+   condensed typeface without changing primary text or the instrument. */
 :root[data-coffee-theme='precision'] {
   --brew-font-secondary: var(--brew-font-barlow);
   --brew-type-context-size: 0.96rem;

@@ -178,6 +178,25 @@ try {
   await until(ready, 'baseline loaded and hooks mounted');
 
   // The Phoenix edition consumes the same theme roles as the standalone PWA.
+  // Precision Hybrid is the default with no profile attribute.
+  assert.equal(await evaluate("document.documentElement.hasAttribute('data-coffee-theme')"), false);
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('#brew-studio h1')).fontFamily"),
+    /Geist/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.app-nav-tab')).fontFamily"),
+    /Geist/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.brew-measure-value')).fontFamily"),
+    /Barlow Condensed/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.brew-brand')).fontFamily"),
+    /Barlow Condensed/
+  );
+
   await evaluate("document.documentElement.dataset.coffeeTheme = 'precision'");
   await until(
     () =>
