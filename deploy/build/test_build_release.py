@@ -1,3 +1,4 @@
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -47,6 +48,20 @@ class BuildReleaseTest(unittest.TestCase):
                     "priv/repo/migrations/example.exs",
                 },
             )
+
+    def test_font_face_assets_are_allowed_in_both_release_contexts(self):
+        """Keep packaged and hosted releases consistent with the shared typography."""
+        css = (build_release.ROOT / "assets/css/fonts.css").read_text()
+        font_names = re.findall(r"url\(['\"]?/fonts/([^)'\"]+)", css)
+        self.assertTrue(font_names)
+        docker_rules = (build_release.ROOT / ".dockerignore").read_text().splitlines()
+
+        for name in font_names:
+            path = f"priv/static/fonts/{name}"
+            with self.subTest(font=name):
+                self.assertTrue((build_release.ROOT / path).is_file())
+                self.assertIn(path, build_release.FILES)
+                self.assertIn(f"!{path}", docker_rules)
 
     def test_symlink_in_allowed_tree_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
