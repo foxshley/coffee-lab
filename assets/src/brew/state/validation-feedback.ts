@@ -1,3 +1,4 @@
+import { scalePourAmounts } from '../domain/templates';
 import { quantity, validateSchedule } from '../domain/validation';
 import { DraftValidationError, readPour, waterMismatch, type EditorDraft } from './editor';
 import { modelOverrides, type ModelFields } from './model-settings';
@@ -16,6 +17,7 @@ export type ValidationFeedback =
       scheduled: string;
       difference: string;
       direction: 'short' | 'over target';
+      canScale: boolean;
     };
 
 export function validationIssue(cause: unknown): ValidationIssue {
@@ -57,8 +59,21 @@ export function feedbackForDraft(
     };
   }
 
+  // Preflight exactly the scaling the button would perform. Reading the
+  // proposed amounts also handles recorded durations and rates consistently.
+  let canScale = true;
+  try {
+    const amounts = scalePourAmounts(draft.pours.map(readPour), target);
+    validateSchedule(
+      draft.pours.map((pour, index) => readPour({ ...pour, grams: amounts[index] }))
+    );
+  } catch {
+    canScale = false;
+  }
+
   return {
     kind: 'water-mismatch',
+    canScale,
     target: displayQuantity(target),
     scheduled: displayQuantity(scheduled),
     difference: displayQuantity(Math.abs(remaining)),

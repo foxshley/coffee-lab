@@ -16,6 +16,7 @@ test('water repair reports a shortfall or surplus from exact mass totals', () =>
   draft.water = 120;
   assert.deepEqual(feedbackForDraft(draft, {}), {
     kind: 'water-mismatch',
+    canScale: true,
     target: '120',
     scheduled: '90',
     difference: '30',
@@ -24,6 +25,7 @@ test('water repair reports a shortfall or surplus from exact mass totals', () =>
   draft.water = 70;
   assert.deepEqual(feedbackForDraft(draft, {}), {
     kind: 'water-mismatch',
+    canScale: true,
     target: '70',
     scheduled: '90',
     difference: '20',
@@ -42,6 +44,7 @@ test('microgram differences do not drift or invent a mismatch', () => {
   draft.water = 0.300001;
   assert.deepEqual(feedbackForDraft(draft, {}), {
     kind: 'water-mismatch',
+    canScale: false,
     target: '0.300001',
     scheduled: '0.3',
     difference: '0.000001',
@@ -95,4 +98,27 @@ test('the typed domain mismatch remains repairable until the user scales', () =>
   assert.equal(feedbackForDraft(draft, {}, issue)?.kind, 'water-mismatch');
   scaleDraftPours(draft);
   assert.equal(feedbackForDraft(draft, {}, issue), null);
+});
+
+test('scaling feasibility never mutates small amounts or an overlapping result', () => {
+  const draft = editableRecipe(baseline);
+  draft.water = 0.5;
+  const before = structuredClone(draft);
+  const tinyTarget = feedbackForDraft(draft, {});
+  assert.equal(tinyTarget?.kind, 'water-mismatch');
+  if (tinyTarget?.kind === 'water-mismatch') assert.equal(tinyTarget.canScale, false);
+  assert.deepEqual(draft, before);
+
+  draft.water = 1;
+  draft.pours[0].grams = 0.01;
+  const tinyPour = feedbackForDraft(draft, {});
+  assert.ok(tinyPour?.kind === 'water-mismatch' && !tinyPour.canScale);
+
+  draft.water = 180;
+  draft.pours = [
+    editablePour({ start_s: 0, grams: 18, rate_g_s: 1 }),
+    editablePour({ start_s: 30, grams: 72 })
+  ];
+  const overlap = feedbackForDraft(draft, {});
+  assert.ok(overlap?.kind === 'water-mismatch' && !overlap.canScale);
 });

@@ -690,7 +690,7 @@ try {
     );
     assert.match(
       await evaluate("document.querySelector('#brew-rescale-pours').textContent"),
-      /Scale to 250 g/
+      /Scale to 250\s+g/
     );
     await click('#brew-start');
     await until(() => evaluate("document.activeElement.id === 'brew-error'"), 'focus mismatch');
@@ -728,6 +728,8 @@ try {
         primaryFill: primary.backgroundColor,
         secondaryFill: secondary.backgroundColor,
         primaryWeight: primary.fontWeight,
+        labelHeight: repair.querySelector('.brew-validation-scale-label').getBoundingClientRect().height,
+        amountWhitespace: getComputedStyle(repair.querySelector('.brew-validation-amount')).whiteSpace,
         secondaryWeight: secondary.fontWeight,
         rule: parseFloat(alertStyle.borderInlineStartWidth),
         enclosing: parseFloat(alertStyle.borderTopWidth) + parseFloat(alertStyle.borderRightWidth)
@@ -744,6 +746,8 @@ try {
     }
     assert.notEqual(metrics.primaryFill, metrics.secondaryFill);
     assert.equal(metrics.primaryWeight, '600');
+    if (width === 320) assert.ok(metrics.labelHeight <= 20, '320px scale label fits one line');
+    assert.equal(metrics.amountWhitespace, 'nowrap');
     assert.equal(metrics.secondaryWeight, '500');
     assert.ok(metrics.rule > 0);
     assert.equal(metrics.enclosing, 0);
@@ -818,6 +822,26 @@ try {
       assert.equal(await title(), '0.000001 g short');
       await fill('#brew_water_g', '249.999999');
       assert.equal(await title(), '0.000001 g over target');
+      await fill('#brew_water_g', '0.5');
+      assert.equal(await title(), '249.5 g over target');
+      assert.equal(await actionsHidden(), false);
+      assert.equal(await loaded('#brew-rescale-pours'), false);
+      assert.equal(
+        await evaluate(
+          "document.querySelector('#brew-edit-pours').classList.contains('brew-validation-primary')"
+        ),
+        true
+      );
+      assert.match(
+        await evaluate("document.querySelector('#brew-error').textContent"),
+        /Automatic scaling is unavailable/
+      );
+      await click('#brew-edit-pours');
+      await until(
+        () => evaluate("document.querySelector('#brew-pour-details').open"),
+        'manual edit when scaling unavailable'
+      );
+      await click('#brew-pour-details .inspector-close');
       await fill('#brew_water_g', '250');
       assert.equal(await alertHidden(), true);
     }

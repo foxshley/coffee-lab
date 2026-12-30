@@ -74,7 +74,7 @@
   box-shadow: none;
 }
 
-#brew-studio #brew-rescale-pours {
+#brew-studio .brew-validation-actions .brew-validation-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -89,22 +89,26 @@
   flex-shrink: 0;
 }
 
-#brew-studio #brew-rescale-pours:hover {
+.brew-validation-amount {
+  white-space: nowrap;
+}
+
+#brew-studio .brew-validation-actions .brew-validation-primary:hover {
   background: var(--brew-warning-action-hover);
 }
 
-#brew-studio #brew-rescale-pours:active {
+#brew-studio .brew-validation-actions .brew-validation-primary:active {
   background: var(--brew-warning-action-active);
 }
 
-#brew-studio #brew-edit-pours {
+#brew-studio .brew-validation-actions .brew-validation-secondary {
   background: transparent;
   color: var(--brew-warning-copy);
   border-color: transparent;
 }
 
-#brew-studio #brew-edit-pours:hover,
-#brew-studio #brew-edit-pours:active {
+#brew-studio .brew-validation-actions .brew-validation-secondary:hover,
+#brew-studio .brew-validation-actions .brew-validation-secondary:active {
   background: var(--brew-warning-ghost-hover);
   color: var(--brew-ink);
 }
@@ -132,7 +136,17 @@
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   }
 
+  .brew-validation-actions:has(button:only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   #brew-studio .brew-validation-actions button {
     padding-inline: var(--brew-space-sm);
+  }
+}
+
+@media (max-width: 360px) {
+  #brew-rescale-pours svg {
+    display: none;
   }
 }

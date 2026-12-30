@@ -264,6 +264,11 @@
           <span class="brew-validation-detail">
             {feedback.scheduled} g scheduled · {feedback.target} g target
           </span>
+          {#if !feedback.canScale}
+            <span class="brew-validation-detail">
+              Automatic scaling is unavailable for these amounts or timings.
+            </span>
+          {/if}
         {:else if feedback}
           <strong class="brew-validation-title">Check recipe</strong>
           <span class="brew-validation-detail">{feedback.message}</span>
@@ -271,19 +276,35 @@
       </div>
     </div>
     <div id="brew-water-actions" class="brew-validation-actions" hidden={!repair}>
-      <button id="brew-rescale-pours" type="button" onclick={scalePours}>
-        Scale to {repair?.target} g
-        <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">
-          <path
-            d="M3 10h13m-5-5 5 5-5 5"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
+      {#if repair?.canScale}
+        <button
+          id="brew-rescale-pours"
+          class="brew-validation-primary"
+          type="button"
+          onclick={scalePours}
+        >
+          <span class="brew-validation-scale-label">
+            Scale to <span class="brew-validation-amount">{repair.target}&nbsp;g</span>
+          </span>
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">
+            <path
+              d="M3 10h13m-5-5 5 5-5 5"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      {/if}
+      <button
+        id="brew-edit-pours"
+        class={repair?.canScale ? 'brew-validation-secondary' : 'brew-validation-primary'}
+        type="button"
+        onclick={editPours}
+      >
+        Edit pours
       </button>
-      <button id="brew-edit-pours" type="button" onclick={editPours}>Edit pours</button>
     </div>
   </div>
 
