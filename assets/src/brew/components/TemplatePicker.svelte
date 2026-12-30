@@ -148,7 +148,7 @@
           <strong class="inspector-value">
             {recipe.title}{key === 'reference-recipe' ? ' · Reference' : ''}
           </strong>
-          <span class="inspector-copy">
+          <span class="inspector-meta">
             {recipe.equipment.dripper.model} · {recipe.pours.length} pours
           </span>
           <span class="template-facts">
@@ -183,7 +183,7 @@
           onclick={() => select(key)}
         >
           <strong class="inspector-value">{label}</strong>
-          <span class="inspector-copy">
+          <span class="inspector-meta">
             {draft.dripper} · {key === 'single-pour' ? 1 : 3} pours
           </span>
           <span class="template-facts">
@@ -259,5 +259,9 @@
   .template-selection p,
   .template-group p {
     margin: 0;
+  }
+
+  .template-group > .brew-help {
+    margin-bottom: var(--brew-space-xs);
   }
 </style>

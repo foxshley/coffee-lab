@@ -374,7 +374,9 @@ try {
           if (!item) return null;
           const computed = getComputedStyle(item);
           return { family: computed.fontFamily, size: parseFloat(computed.fontSize),
-            weight: Number(computed.fontWeight), height: item.getBoundingClientRect().height };
+            weight: Number(computed.fontWeight), height: item.getBoundingClientRect().height,
+            color: computed.color, lineHeight: parseFloat(computed.lineHeight),
+            tracking: parseFloat(computed.letterSpacing) };
         };
         return {
           title: style('.inspector-heading h2'),
@@ -382,6 +384,10 @@ try {
           reading: style('input[type=number], .inspector-reading'),
           name: style('.inspector-value'),
           button: style('.inspector-close'),
+          copy: style('.inspector-heading p, .brew-help:not(.inspector-meta), .inspector-copy'),
+          unit: style('.inspector-unit'),
+          meta: style('.inspector-meta'),
+          caption: style('.inspector-label'),
           sections: Array.from(panel.querySelectorAll('h3:not(.inspector-value), .inspector-section-title'),
             item => {
               const computed = getComputedStyle(item);
@@ -402,12 +408,38 @@ try {
       assert.ok(roles.button.height >= 44);
       if (roles.label) {
         assert.match(roles.label.family, /Barlow Condensed/);
-        assert.equal(roles.label.weight, 500);
+        assert.equal(roles.label.weight, 600);
+        assert.ok(roles.label.size >= 16 && roles.label.size <= 17);
+        assert.equal(roles.label.color, 'rgb(229, 229, 229)');
+        assert.ok(Math.abs(roles.label.tracking / roles.label.size - 0.015) < 0.001);
+      }
+      if (roles.copy) {
+        assert.match(roles.copy.family, /Geist/);
+        assert.equal(roles.copy.weight, 400);
+        assert.ok(roles.copy.size >= 13 && roles.copy.size <= 14);
+        assert.equal(roles.copy.color, 'rgb(189, 189, 189)');
+        assert.ok(Math.abs(roles.copy.lineHeight / roles.copy.size - 1.55) < 0.01);
+      }
+      if (roles.unit) {
+        assert.match(roles.unit.family, /Geist/);
+        assert.ok(roles.unit.size >= 12 && roles.unit.size <= 13);
+        assert.equal(roles.unit.color, 'rgb(189, 189, 189)');
+      }
+      if (roles.meta) {
+        assert.match(roles.meta.family, /Geist/);
+        assert.equal(roles.meta.weight, 400);
+        assert.ok(roles.meta.size >= 12 && roles.meta.size <= 13);
+        assert.equal(roles.meta.color, 'rgb(165, 165, 165)');
+      }
+      if (roles.caption) {
+        assert.match(roles.caption.family, /Barlow Condensed/);
+        assert.equal(roles.caption.weight, 500);
       }
       if (roles.reading) {
         assert.match(roles.reading.family, /Barlow Condensed/);
         assert.ok(roles.reading.size >= 18 && roles.reading.size <= 20);
         assert.equal(roles.reading.weight, 500);
+        assert.equal(roles.reading.color, 'rgb(243, 243, 243)');
       }
       if (roles.name) {
         assert.match(roles.name.family, /Geist/);
@@ -442,6 +474,44 @@ try {
         );
         await screenshot(width + 'x' + height + '-model-expanded');
         await click(flow + ' > summary');
+
+        const geometry = '[data-model-group="geometry"]';
+        const area = '[data-model-param="effective_area_cm2"]';
+        const source = '#brew-model-source-effective_area_cm2';
+        const sourceText = () =>
+          evaluate(`document.querySelector('${source}').textContent.trim().replace(/\\s+/g, ' ')`);
+        await click(geometry + ' > summary');
+        await evaluate(
+          `document.querySelector('${geometry} > summary').scrollIntoView({block: 'start'})`
+        );
+        assert.equal(await evaluate(`document.querySelector('${area}').placeholder`), '36');
+        assert.equal(await evaluate(`document.querySelector('${area}').value`), '');
+        assert.equal(await sourceText(), 'Equipment assumption');
+        assert.equal(
+          await evaluate(
+            `getComputedStyle(document.querySelector('${area}'), '::placeholder').color`
+          ),
+          'rgb(243, 243, 243)'
+        );
+        assert.ok(
+          await evaluate(
+            `(() => { const e = document.querySelector('${panel}'); return e.scrollWidth <= e.clientWidth + 1; })()`
+          ),
+          'expanded geometry fits horizontally'
+        );
+        await screenshot(width + 'x' + height + '-model-geometry');
+
+        await fill(area, '40');
+        assert.equal(await sourceText(), 'Override');
+        assert.equal(await evaluate(`document.querySelector('${area}').value`), '40');
+        await fill(area, '0');
+        assert.equal(await sourceText(), 'Override · Unavailable');
+        await evaluate(
+          `document.querySelector('${area}').closest('.model-field').querySelector('button').click()`
+        );
+        assert.equal(await sourceText(), 'Equipment assumption');
+        assert.equal(await evaluate(`document.querySelector('${area}').placeholder`), '36');
+        await click(geometry + ' > summary');
       }
       if (name === 'equipment') {
         const picker = '[data-equipment-picker="dripper"]';
@@ -457,6 +527,29 @@ try {
         );
         await screenshot(width + 'x' + height + '-equipment-options');
         await click(picker + ' [data-selected-model]');
+      }
+      if (name === 'pours') {
+        const firstStep = '#brew-pour-list .pour-step:first-child .step-toggle';
+        await click(firstStep);
+        assert.ok(
+          await evaluate(
+            `(() => { const e = document.querySelector('${panel}'); return e.scrollWidth <= e.clientWidth + 1; })()`
+          ),
+          'expanded pour controls fit horizontally'
+        );
+        await screenshot(width + 'x' + height + '-pours-expanded');
+        await click(firstStep);
+      }
+      if (name === 'save') {
+        await click('#brew-save-advanced > summary');
+        assert.ok(
+          await evaluate(
+            `(() => { const e = document.querySelector('${panel}'); return e.scrollWidth <= e.clientWidth + 1; })()`
+          ),
+          'advanced save controls fit horizontally'
+        );
+        await screenshot(width + 'x' + height + '-save-advanced');
+        await click('#brew-save-advanced > summary');
       }
       await click('#' + id + ' .inspector-close');
       await until(() => evaluate(`!document.querySelector('#${id}').open`), name + ' closed');

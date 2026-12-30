@@ -124,7 +124,7 @@
           {#if label.unit}<span class="inspector-unit">{label.unit}</span>{/if}
           <input
             data-model-param={key}
-            class="brew-input"
+            class={['brew-input', { 'inspector-auto-reading': effective[key].value != null }]}
             type="number"
             step="any"
             min={WATER_PARAMETER_BOUNDS[key][0]}
@@ -136,8 +136,13 @@
         </label>
         <div class="model-source">
           <small class="inspector-meta" id={`brew-model-source-${key}`}>
-            {effective[key].source} ·
-            <span class="inspector-reading">{display(effective[key].value)}</span>
+            {effective[key].source}
+            {#if effective[key].value == null}
+              · Unavailable
+            {:else if fields[key] != null && effective[key].value !== fields[key]}
+              · Effective:
+              <span class="inspector-reading">{display(effective[key].value)}</span>
+            {/if}
           </small>
           {#if fields[key] != null}
             <button
@@ -250,13 +255,16 @@
     margin: 0;
   }
 
+  .model-field {
+    display: grid;
+    gap: var(--brew-space-xs);
+  }
+
   .model-source {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--brew-space-sm);
-    color: var(--brew-soft);
-    min-height: 1.4rem;
   }
 
   .model-auto {
@@ -325,6 +333,7 @@
   }
 
   .model-notice {
+    margin-bottom: var(--brew-space-lg);
     border-left: 2px solid var(--brew-line-strong);
     padding-left: var(--brew-space-sm);
   }

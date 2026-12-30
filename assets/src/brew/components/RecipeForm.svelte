@@ -287,7 +287,7 @@
           </label>
 
           <div class="save-context">
-            <p id="brew-current-revision" hidden={!canSave || !canUpdate}>
+            <p id="brew-current-revision" class="inspector-meta" hidden={!canSave || !canUpdate}>
               Saved revision {recipe.revision}
             </p>
             {#if canSave}
@@ -386,6 +386,10 @@
 
   #brew-save-advanced[open] {
     padding-bottom: var(--brew-space-sm);
+  }
+
+  #brew-save-advanced[open] > .brew-field-label {
+    margin-top: var(--brew-space-md);
   }
 
   #brew-save-advanced .brew-help {

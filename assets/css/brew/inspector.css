@@ -30,7 +30,8 @@
 
 #brew-studio .brew-inspector :is(p, .brew-help, .inspector-copy) {
   font: var(--brew-inspector-copy-type);
-  color: var(--brew-soft);
+  color: var(--brew-inspector-copy-ink);
+  letter-spacing: normal;
   overflow-wrap: anywhere;
 }
 
@@ -41,14 +42,23 @@
   overflow-wrap: anywhere;
 }
 
-#brew-studio .brew-inspector :is(.brew-field-label, .inspector-label) {
+#brew-studio .brew-inspector .brew-field-label {
   font: var(--brew-inspector-label-type);
-  color: var(--brew-soft);
+  color: var(--brew-inspector-label-ink);
+  letter-spacing: var(--brew-inspector-label-tracking);
+  overflow-wrap: anywhere;
+}
+
+/* Captions identify readouts, not an action the user needs to take. */
+#brew-studio .brew-inspector .inspector-label {
+  font: var(--brew-inspector-caption-type);
+  color: var(--brew-inspector-copy-ink);
   overflow-wrap: anywhere;
 }
 
 #brew-studio .brew-inspector :is(button, summary) {
   font: var(--brew-inspector-action-type);
+  letter-spacing: normal;
   min-height: var(--brew-control-height);
 }
 
@@ -62,6 +72,7 @@
 
 #brew-studio .brew-inspector :is(.brew-input, .inspector-value) {
   font: var(--brew-inspector-value-type);
+  letter-spacing: normal;
   color: var(--brew-ink);
   overflow-wrap: anywhere;
 }
@@ -74,14 +85,22 @@
 
 #brew-studio .brew-inspector :is(input[type='number'], .inspector-reading, .inspector-total) {
   font: var(--brew-inspector-reading-type);
+  letter-spacing: normal;
   font-variant-numeric: tabular-nums;
   color: var(--brew-inspector-reading-ink, var(--brew-ink));
   overflow-wrap: anywhere;
 }
 
-#brew-studio .brew-inspector :is(.inspector-unit, .inspector-meta) {
+#brew-studio .brew-inspector .inspector-unit {
   font: var(--brew-inspector-unit-type);
-  color: var(--brew-soft);
+  color: var(--brew-inspector-unit-ink);
+  letter-spacing: normal;
+}
+
+#brew-studio .brew-inspector .inspector-meta {
+  font: var(--brew-inspector-meta-type);
+  color: var(--brew-inspector-meta-ink);
+  letter-spacing: normal;
 }
 
 #brew-studio .brew-inspector .brew-field-label .brew-input {
@@ -91,6 +110,13 @@
 #brew-studio .brew-inspector .brew-input::placeholder {
   font: inherit;
   color: var(--brew-soft);
+}
+
+/* An automatic model value is a numerical estimate, not example text.
+   Its source is shown below the field. Other placeholders stay muted. */
+#brew-studio .brew-inspector .brew-input.inspector-auto-reading::placeholder {
+  color: var(--brew-ink);
+  opacity: 1;
 }
 
 #brew-studio .brew-inspector .brew-input:focus-visible {
@@ -202,7 +228,7 @@
   outline: none;
 }
 
-.brew-inspector[aria-modal='true'] :is(input, textarea, select, button) {
+.brew-inspector[aria-modal='true'] :is(input, textarea, select, button, summary) {
   scroll-margin-top: 100px;
   scroll-margin-bottom: 12px;
 }

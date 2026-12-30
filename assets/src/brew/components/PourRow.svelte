@@ -14,6 +14,7 @@
   let { pour = $bindable(), index, expanded, onToggle, removable, onRemove }: Props = $props();
 
   let companion = $derived(companionTiming(pour));
+  let [companionName, companionUnit] = $derived(companion.label.split(/ (?=\()/));
   let timingSummary = $derived(
     pour.timing === 'unknown' ? 'Timing unspecified' : displayQuantity(pour.value)
   );
@@ -117,7 +118,10 @@
         </label>
 
         <div class="companion">
-          <span class="inspector-label">{companion.label}</span>
+          <span class="inspector-label">
+            {companionName}
+            {#if companionUnit}<span class="inspector-unit">{companionUnit}</span>{/if}
+          </span>
           <output class="inspector-reading" data-pour-calculated>
             {displayQuantity(companion.value)}
           </output>

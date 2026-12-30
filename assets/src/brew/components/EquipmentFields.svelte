@@ -93,7 +93,7 @@
         {/if}
         {#if kind === 'grinder' && draft.grinder}
           {#if grinderProfile}
-            <p class="brew-help grinder-unit">
+            <p class="inspector-meta grinder-unit">
               Grind scale: <span class="inspector-unit">{unit}</span>
             </p>
             {#if unitConflict}
