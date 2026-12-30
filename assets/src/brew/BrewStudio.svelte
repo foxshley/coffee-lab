@@ -28,10 +28,21 @@
     catalog: Catalog;
     canSave: boolean;
     baselineUrl?: string;
+    localLibrary?: boolean;
+    canUpdate?: boolean;
     saveRecipe: SaveRecipe;
   }
 
-  let { selected, reference, catalog, canSave, baselineUrl, saveRecipe }: Props = $props();
+  let {
+    selected,
+    reference,
+    catalog,
+    canSave,
+    baselineUrl,
+    saveRecipe,
+    localLibrary = false,
+    canUpdate = true
+  }: Props = $props();
   // The selected revision initializes an editable draft once. It is not a live prop.
   const initial = untrack(() => selected);
   let recipe = $state.raw<Recipe>(initial);
@@ -180,7 +191,8 @@
   }
 
   function handleSave(newSlug?: string) {
-    if (!canSave || saveState.pending) return;
+    if (!canSave || saveState.pending || (newSlug === undefined && !canUpdate && !saveState.saved))
+      return;
 
     try {
       const value = validateDraft(draft, recipe);
@@ -257,7 +269,10 @@
 
 <SimulationCanvas
   bind:this={scene}
-  timerHref={`/timer/${encodeURIComponent(recipe.recipe_slug)}/${recipe.revision}`}
+  timerHref={localLibrary && !canUpdate && !saveState.saved
+    ? '#timer'
+    : `${localLibrary ? '#timer' : '/timer'}/${encodeURIComponent(recipe.recipe_slug)}/${recipe.revision}`}
+  libraryHref={localLibrary ? '#recipes' : '/recipes'}
   dockTop={() => dock?.getBoundingClientRect().top ?? window.innerHeight}
   {getFrame}
   onFrame={(capped) => (displayCapped = capped)}
@@ -292,6 +307,8 @@
       {reference}
       {catalog}
       {canSave}
+      {localLibrary}
+      canUpdate={canUpdate || Boolean(saveState.saved)}
       {saveState}
       {error}
       hidden={Boolean(simulation)}

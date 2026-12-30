@@ -65,3 +65,6 @@ tunnel-client-v*.zip
 # Private deployment settings.
 /setup.toml
 /deploy/pi/config/setup.toml
+
+# Generated standalone public web bundle.
+/assets/public-dist/

@@ -1,0 +1,253 @@
+/** Verify the built standalone edition in isolated Chrome, without Phoenix. */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const directory = resolve('assets/public-dist');
+const mime = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2'
+};
+
+const server = createServer(async (request, response) => {
+  const path = new URL(request.url, 'http://localhost').pathname;
+  const file = path === '/' ? 'index.html' : path.slice(1);
+
+  try {
+    const data = await readFile(join(directory, file));
+    response.writeHead(200, { 'Content-Type': mime[extname(file)] ?? 'application/octet-stream' });
+    response.end(data);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const origin = `http://127.0.0.1:${server.address().port}`;
+const profile = await mkdtemp(join(tmpdir(), 'coffee-public-pwa-'));
+const chrome = spawn(
+  process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  [
+    '--headless=new',
+    '--remote-debugging-port=0',
+    '--remote-debugging-address=127.0.0.1',
+    `--user-data-dir=${profile}`,
+    '--no-first-run',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    'about:blank'
+  ],
+  { stdio: 'ignore' }
+);
+
+async function until(predicate, label) {
+  const start = performance.now();
+
+  while (performance.now() - start < 20_000) {
+    if (await predicate()) return;
+    await sleep(80);
+  }
+
+  throw new Error(`Timed out: ${label}`);
+}
+
+let socket;
+
+try {
+  let port;
+  await until(async () => {
+    const file = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
+    port = Number(file.split('\n')[0]);
+    return port > 0;
+  }, 'Chrome startup');
+
+  const tabs = await fetch(`http://127.0.0.1:${port}/json/list`).then((result) => result.json());
+  socket = new WebSocket(tabs.find((tab) => tab.type === 'page').webSocketDebuggerUrl);
+  await new Promise((done, reject) => {
+    socket.addEventListener('open', done, { once: true });
+    socket.addEventListener('error', reject, { once: true });
+  });
+
+  const pending = new Map();
+  const errors = [];
+  const externalRequests = [];
+  let callId = 0;
+
+  socket.addEventListener('message', ({ data }) => {
+    const message = JSON.parse(data);
+    const entry = pending.get(message.id);
+
+    if (entry) {
+      pending.delete(message.id);
+      clearTimeout(entry.timeout);
+      if (message.error) entry.reject(new Error(message.error.message));
+      else entry.done(message.result);
+    }
+
+    if (message.method === 'Runtime.exceptionThrown') {
+      errors.push(
+        message.params.exceptionDetails.exception?.description ??
+          message.params.exceptionDetails.text
+      );
+    }
+
+    if (message.method === 'Network.requestWillBeSent') {
+      const request = message.params.request.url;
+      if (/^https?:/.test(request) && !request.startsWith(origin + '/'))
+        externalRequests.push(request);
+    }
+  });
+
+  function call(method, params = {}) {
+    return new Promise((done, reject) => {
+      const id = ++callId;
+      const timeout = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`Browser command timed out: ${method}`));
+      }, 20_000);
+
+      pending.set(id, { done, reject, timeout });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async function evaluate(expression) {
+    const result = await call('Runtime.evaluate', { expression, returnByValue: true });
+
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
+    return result.result.value;
+  }
+
+  const click = (selector) =>
+    evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const fill = (selector, value) =>
+    evaluate(`(() => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      input.value = ${JSON.stringify(value)};
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+  const ready = () => evaluate("!!document.querySelector('#brew-start:not([disabled])')");
+  const loaded = (selector) => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
+  const screenshot = async (name) => {
+    const folder = process.env.BREW_SCREENSHOT_DIR;
+    if (!folder) return;
+    const result = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(folder, name + '.png'), Buffer.from(result.data, 'base64'));
+  };
+
+  await call('Page.enable');
+  await call('Runtime.enable');
+  await call('Network.enable');
+  await call('Emulation.setDeviceMetricsOverride', {
+    width: 1280,
+    height: 850,
+    mobile: false,
+    deviceScaleFactor: 1
+  });
+  await call('Page.navigate', { url: origin + '/#brew' });
+  await until(ready, 'studio ready');
+  await until(() => evaluate('!!navigator.serviceWorker.controller'), 'offline worker active');
+
+  assert.equal(
+    await evaluate("document.querySelector('#brew-phase').textContent.trim()"),
+    'V60 Daily'
+  );
+  await screenshot('public-desktop');
+  await evaluate("document.querySelector('#brew-save-details').open=true");
+  await fill('#brew-new-slug', 'offline-test');
+  await click('#brew-save-new');
+  await until(
+    () =>
+      evaluate("document.querySelector('#brew-save-status').textContent.includes('revision 1')"),
+    'recipe saved'
+  );
+  assert.match(await evaluate('location.hash'), /offline-test\/1/);
+
+  // Disable the actual HTTP server and network before a full page reload.
+  server.close();
+  server.closeAllConnections();
+  await call('Network.emulateNetworkConditions', {
+    offline: true,
+    latency: 0,
+    downloadThroughput: 0,
+    uploadThroughput: 0
+  });
+  await call('Page.reload');
+  await until(ready, 'cached studio reload with server offline');
+  await evaluate("document.querySelector('#brew-save-details').open=true");
+  await click('#brew-save-revision');
+  await until(
+    () =>
+      evaluate("document.querySelector('#brew-save-status').textContent.includes('revision 2')"),
+    'offline revision saved'
+  );
+  await click('a[href="#recipes"]');
+  await until(() => loaded('.library-card h2'), 'offline library');
+  assert.equal(
+    await evaluate("document.querySelector('.library-card h2').textContent"),
+    'V60 Daily'
+  );
+  assert.equal(
+    await evaluate(
+      "JSON.parse(localStorage.getItem('coffee-lab.public.recipes.v1')).recipes.length"
+    ),
+    2
+  );
+
+  await call('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    mobile: true,
+    deviceScaleFactor: 1
+  });
+  await screenshot('public-library-mobile');
+  await click('a[href="#brew/offline-test/2"]');
+  await until(ready, 'open saved offline recipe');
+  await click('[data-brew-view="2d"]');
+  await click('#brew-start');
+  await until(() => loaded('#brew-playback'), 'offline simulation');
+  await screenshot('public-simulation-mobile');
+  await click('a[href="#timer/offline-test/2"]');
+  await until(() => loaded('#timer-toggle'), 'offline real timer');
+  await click('#timer-toggle');
+  await click('#timer-finish');
+  await until(
+    () => evaluate("document.querySelector('#timer-cue').textContent === 'Brew finished'"),
+    'timer finished'
+  );
+
+  await click('a[href="#recipes"]');
+  await until(() => loaded('.library-card h2'), 'offline recipe listing');
+  await evaluate(
+    "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Delete').click()"
+  );
+  await evaluate(
+    "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Confirm delete').click()"
+  );
+  await until(() => evaluate("!document.querySelector('.library-card')"), 'offline deletion');
+  assert.deepEqual(externalRequests, []);
+  assert.deepEqual(errors, []);
+
+  console.log(
+    'Public PWA: online first visit, offline reload, local save/revision/library/simulation/timer/deletion verified.'
+  );
+} finally {
+  socket?.close();
+  server.close();
+  server.closeAllConnections();
+  const exited = new Promise((done) => chrome.once('close', done));
+  chrome.kill('SIGTERM');
+  await Promise.race([exited, sleep(2500)]);
+  await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+}

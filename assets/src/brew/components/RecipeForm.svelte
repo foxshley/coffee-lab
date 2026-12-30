@@ -16,6 +16,8 @@
     reference: Recipe;
     catalog: Catalog;
     canSave: boolean;
+    localLibrary?: boolean;
+    canUpdate?: boolean;
     hidden: boolean;
     saveState: SaveState;
     error: string;
@@ -31,6 +33,8 @@
     reference,
     catalog,
     canSave,
+    localLibrary = false,
+    canUpdate = true,
     hidden,
     saveState,
     error,
@@ -232,15 +236,19 @@
       <summary>{canSave ? 'Save' : 'Preview'}</summary>
 
       <div class="brew-detail-body">
-        <p id="brew-current-revision" hidden={!canSave}>Revision {recipe.revision}</p>
+        <p id="brew-current-revision" hidden={!canSave || !canUpdate}>Revision {recipe.revision}</p>
         {#if canSave}
           <p id="brew-draft-note">
-            Save when you're happy with your recipe. Earlier versions and their settings are kept.
+            {localLibrary
+              ? 'Recipes are stored in this browser. Export a backup from the library.'
+              : "Save when you're happy with your recipe. Earlier versions and their settings are kept."}
           </p>
         {/if}
         <p id="brew-save-hint">
           {canSave
-            ? 'Update this recipe or save a separate recipe.'
+            ? canUpdate
+              ? 'Update this recipe or save a separate recipe.'
+              : 'Choose an ID to save this recipe.'
             : 'Try any recipe and adjust the brew. Changes stay in this session.'}
         </p>
         <label class="brew-field-label" hidden={!canSave}>
@@ -268,7 +276,8 @@
           <button
             type="button"
             id="brew-save-revision"
-            disabled={!canSave || saveState.pending}
+            hidden={!canUpdate}
+            disabled={!canSave || !canUpdate || saveState.pending}
             onclick={() => save(false)}
           >
             Save new version
@@ -278,8 +287,9 @@
           {saveState.message}
           {#if saveState.saved}
             <a
-              href="/recipes/{encodeURIComponent(saveState.saved.recipe_slug)}?revision={saveState
-                .saved.revision}"
+              href={localLibrary
+                ? '#recipes'
+                : `/recipes/${encodeURIComponent(saveState.saved.recipe_slug)}?revision=${saveState.saved.revision}`}
             >
               View saved history ↗
             </a>

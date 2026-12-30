@@ -10,6 +10,7 @@
 
   interface Props {
     timerHref: string;
+    libraryHref?: string;
     dockTop: () => number;
     getFrame: (
       now: number,
@@ -23,7 +24,14 @@
     onHidden: (now: number) => void;
   }
 
-  let { timerHref, dockTop, getFrame, onFrame, onHidden }: Props = $props();
+  let {
+    timerHref,
+    libraryHref = '/recipes',
+    dockTop,
+    getFrame,
+    onFrame,
+    onHidden
+  }: Props = $props();
 
   let canvas: HTMLCanvasElement;
   let overhead: HTMLCanvasElement;
@@ -91,7 +99,7 @@
 <header class="brew-header">
   <div class="brew-brand">COFFEE LAB</div>
   <nav class="brew-header-actions" aria-label="Coffee Lab">
-    <a href="/recipes" class="brew-library-link">Recipes</a>
+    <a href={libraryHref} class="brew-library-link">Recipes</a>
     <a
       href={timerHref}
       class="brew-library-link"

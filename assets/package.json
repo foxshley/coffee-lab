@@ -7,7 +7,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "tsx --test \"src/**/*.test.*\"",
     "format": "prettier --plugin prettier-plugin-svelte --write \"src/**/*.{ts,svelte,mjs}\" build.mjs",
-    "format:check": "prettier --plugin prettier-plugin-svelte --check \"src/**/*.{ts,svelte,mjs}\" build.mjs"
+    "format:check": "prettier --plugin prettier-plugin-svelte --check \"src/**/*.{ts,svelte,mjs}\" build.mjs",
+    "build:public": "node build-public.mjs"
   },
   "dependencies": {
     "svelte": "5.63.1",

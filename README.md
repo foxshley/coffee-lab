@@ -19,6 +19,19 @@ python3 setup.py
 Targets: Raspberry Pi, local Docker and remote Linux over SSH.
 See the [deployment guide](deploy/README.md) for requirements and configuration.
 
+## Standalone public edition
+
+The offline web app stores recipe revisions in the browser. It uses the shared
+brewing studio without a server, account or database.
+
+```sh
+npm ci --prefix assets
+npm run build:public --prefix assets
+```
+
+Publish `assets/public-dist` on an HTTPS static host.
+See the [public edition guide](docs/public-edition.md).
+
 ## Development
 
 See [Contributing](CONTRIBUTING.md) for coding conventions.
@@ -84,6 +97,7 @@ The simulation does not predict TDS.
 - `lib/coffee_lab_web/live/`: LiveView interfaces.
 - `assets/src/brew/`: recipe editor, playback, water model and rendering.
 - `assets/src/timer/`: actual brew timer and log recovery.
+- `assets/src/public/`: standalone offline edition and browser storage.
 - `lib/coffee_lab/mcp/`: MCP tools and authorization, disabled by default.
 
 ## Tests
