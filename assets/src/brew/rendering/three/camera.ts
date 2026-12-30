@@ -78,13 +78,14 @@ export function sceneFraming(
   const freeWidth = Math.max(width * 0.15, right - left);
   const freeHeight = Math.max(height * 0.22, bottom - top);
 
+  // Low landscape viewports reserve extra headroom for the dock and stream.
+  // Introduce the margin gradually, leaving wider desktop shots unchanged.
+  const shortLandscape = width > height ? Math.max(0, Math.min(1, (560 - height) / 160)) : 0;
+  const verticalFit = (close ? 0.84 : 0.68) + shortLandscape * (close ? 0.16 : 0.1);
+
   return {
     offsetX: width / 2 - (left + right) / 2,
     offsetY: height / 2 - (top + bottom) / 2,
-    distanceScale: Math.max(
-      1,
-      ((close ? 0.84 : 0.68) * height) / freeHeight,
-      (0.65 * width) / freeWidth
-    )
+    distanceScale: Math.max(1, (verticalFit * height) / freeHeight, (0.65 * width) / freeWidth)
   };
 }

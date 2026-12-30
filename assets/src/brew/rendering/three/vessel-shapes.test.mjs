@@ -7,7 +7,8 @@ import { createScene } from './scene.ts';
 import { createVessel } from './vessels.ts';
 import { createCoffee, updateCoffee } from './coffee-visuals.ts';
 import { createStream, updateStream } from './pour-stream.ts';
-import { filterWall, POUR_ORIGIN } from './vessel-shapes.ts';
+import { filterWall, POUR_ORIGIN, serverFootY, serverShell } from './vessel-shapes.ts';
+import { glassMaterial } from './vessel-materials.ts';
 
 const v60 = visualEquipment({ dripper: { model: 'Hario V60' } });
 
@@ -60,6 +61,60 @@ test('all named vessels build finite meshes under a bounded mobile geometry budg
   }
 
   paperMap.dispose();
+});
+
+test('collector glass preserves transmission on desktop and inexpensive blending on mobile', () => {
+  const desktop = glassMaterial('clear', true, 0.045, 'collector');
+  const mobile = glassMaterial('clear', false, 0.045, 'collector');
+  const brewer = glassMaterial('clear', false);
+
+  assert.ok(desktop.transmission > 0.9);
+  assert.equal(desktop.transparent, false);
+  assert.equal(mobile.transmission, 0);
+  assert.equal(mobile.transparent, true);
+  assert.notEqual(mobile.customProgramCacheKey(), brewer.customProgramCacheKey());
+
+  for (const material of [desktop, mobile, brewer]) material.dispose();
+});
+
+test('the ceramic flange has its own bounded occlusion gradient without changing the body', () => {
+  const paperMap = new THREE.Texture();
+  const group = createVessel(v60, { paperMap });
+  const shaded = group.children.filter(
+    (object) => object.isMesh && object.geometry.attributes.color
+  );
+
+  assert.equal(shaded.length, 1);
+  assert.equal(shaded[0].material.vertexColors, true);
+  const colors = shaded[0].geometry.attributes.color.array;
+  const min = Math.min(...colors);
+  const max = Math.max(...colors);
+
+  assert.ok(min > 0 && max < 1 && max - min > 0.2);
+  assert.ok(colors.every(Number.isFinite));
+  assert.ok(
+    group.children.some(
+      (object) => object.isMesh && object.material.clearcoat > 0 && !object.material.vertexColors
+    )
+  );
+
+  group.traverse((object) => {
+    if (!object.isMesh) return;
+    object.geometry.dispose();
+    object.material.dispose();
+  });
+  paperMap.dispose();
+});
+
+test('the contact shadow height can follow each server heel', () => {
+  for (const model of ['Glass carafe', 'Glass beaker', 'Ceramic server']) {
+    const { server } = visualEquipment({ server: { model } });
+    const geometry = serverShell(server);
+    geometry.computeBoundingBox();
+
+    assert.ok(Math.abs(geometry.boundingBox.min.y - serverFootY(server)) < 1e-6);
+    geometry.dispose();
+  }
 });
 
 test('the metal spout and jet meet at the same nozzle point and hide between pours', () => {

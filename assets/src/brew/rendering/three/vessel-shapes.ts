@@ -149,12 +149,17 @@ export function dripperShell(profile: DripperProfile) {
   });
 }
 
+/** The solid heel is the contact surface, below the liquid's interior floor. */
+export function serverFootY(profile: ServerProfile) {
+  return profile.contour[0][0] - 0.082;
+}
+
 export function serverShell(profile: ServerProfile) {
   const { contour } = profile;
   const [lipY, lipRadius] = contour[contour.length - 1];
   const thickness = profile.material === 'glazed' ? 0.067 : 0.036;
   const [floorY, floorRadius] = contour[0];
-  const footY = floorY - 0.082;
+  const footY = serverFootY(profile);
 
   const rings = [
     [footY, 0.001],

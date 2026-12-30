@@ -3,6 +3,7 @@ import { cameraPose, easeCameraPose, frameCamera, sceneFraming } from './camera'
 import { createCoffee, updateCoffee } from './coffee-visuals';
 import { createStream, updateStream } from './pour-stream';
 import { createVessel } from './vessels';
+import { serverFootY } from './vessel-shapes';
 import { createVesselTextures } from './vessel-materials';
 import { visualEquipment } from '../equipment-visuals';
 import type { RenderState, SceneViewport } from '../types';
@@ -61,6 +62,15 @@ function createStudioEnvironment(renderer: THREE.WebGLRenderer) {
       position: [-3.4, 1.0, 1.3],
       roll: 0.08,
       targetY: 0.7
+    },
+    // Narrow, lower camera-side reflection for the server's handle and heel.
+    {
+      width: 0.67,
+      height: 3.1,
+      intensity: 2.4,
+      position: [3.5, 1.08, 2.1],
+      roll: -0.04,
+      targetY: 0.78
     }
   ];
 
@@ -153,8 +163,8 @@ export function createScene(
   if (!context) throw new Error('Canvas 2D unavailable');
   const penumbra = context.createRadialGradient(71, 61, 2, 71, 61, 56);
   penumbra.addColorStop(0, 'rgba(0,0,0,.54)');
-  penumbra.addColorStop(0.49, 'rgba(0,0,0,.26)');
-  penumbra.addColorStop(0.79, 'rgba(0,0,0,.065)');
+  penumbra.addColorStop(0.49, 'rgba(0,0,0,.34)');
+  penumbra.addColorStop(0.79, 'rgba(0,0,0,.085)');
   penumbra.addColorStop(1, 'rgba(0,0,0,0)');
   context.fillStyle = penumbra;
   context.fillRect(0, 0, 128, 128);
@@ -169,9 +179,21 @@ export function createScene(
   const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false })
+    new THREE.MeshBasicMaterial({
+      map: shadowTexture,
+      depthWrite: false,
+      // Blend in the opaque pass, before glass transmission. Rendering a
+      // transparent shadow after refractive glass would paint the contact
+      // patch across the vessel rather than refracting the surface beneath it.
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.OneFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor
+    })
   );
   shadow.rotation.x = -Math.PI / 2;
+  shadow.renderOrder = -1;
   shadow.position.set(0.08, 0.052, -0.06);
   scene.add(shadow);
 
@@ -209,6 +231,7 @@ export function createScene(
 
     const foot = profile.server.contour[0][1];
     shadow.scale.set(4.8 * foot, 4.05 * foot, 1);
+    shadow.position.y = serverFootY(profile.server) - 0.003;
     scene.add(vessel, coffee.group);
     canvas.dataset.dripperProfile = profile.dripper.id;
     canvas.dataset.serverProfile = profile.server.id;

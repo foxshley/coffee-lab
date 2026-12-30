@@ -27,3 +27,15 @@ test('framing centers the available scene and gives close shots room under the d
   assert.ok(close.offsetY > 0);
   assert.ok(close.distanceScale > 1);
 });
+
+test('short landscape framing reserves more height without changing desktop shots', () => {
+  const phone = sceneFraming(844, 390, { top: 69, bottom: 273 }, true);
+  const desktop = sceneFraming(1688, 780, { top: 138, bottom: 546 }, true);
+
+  assert.ok(phone.distanceScale > desktop.distanceScale);
+  assert.equal(desktop.distanceScale, (0.84 * 780) / 408);
+  assert.equal(phone.offsetY, 24);
+
+  const portrait = sceneFraming(320, 568, { top: 80, bottom: 314 }, true);
+  assert.equal(portrait.distanceScale, (0.84 * 568) / 234);
+});

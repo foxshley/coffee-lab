@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { baseProfile, dripperShell, filterWall, moldedHandle, serverShell } from './vessel-shapes';
 import { TAU, mesh, lathe, disk } from './mesh-primitives';
-import { glassMaterial, vesselMaterial, grainTexture } from './vessel-materials';
+import { glassMaterial, vesselMaterial, grainTexture, shadeCeramicBase } from './vessel-materials';
 import { radiusAt } from '../equipment-visuals';
 import type { DripperProfile, ServerProfile, VisualProfile } from '../equipment-visuals';
 
@@ -16,7 +16,9 @@ function serverHandle(server: ServerProfile, material: THREE.Material, transmiss
   const porcelain = server.material === 'glazed';
   const top = 1.23;
   const bottom = 0.36;
-  const handleMaterial = porcelain ? material : glassMaterial('clear', transmission, 0.095);
+  const handleMaterial = porcelain
+    ? material
+    : glassMaterial('clear', transmission, 0.095, 'collector');
 
   return mesh(
     moldedHandle(
@@ -96,7 +98,7 @@ export function createVessel(
   { transmission = false, paperMap }: VesselOptions = {}
 ) {
   const group = new THREE.Group();
-  const collectorMaterial = vesselMaterial(server.material, transmission);
+  const collectorMaterial = vesselMaterial(server.material, transmission, 'collector');
   const collector = mesh(serverShell(server), collectorMaterial);
   collector.renderOrder = 11;
   group.add(collector);
@@ -119,11 +121,18 @@ export function createVessel(
   group.add(body);
 
   // The ceramic V60 base is integral. The Origami rests in a separate ring.
-  const baseMaterial =
-    dripper.material === 'glazed' || dripper.material === 'clear'
+  const ceramicBase =
+    dripper.material === 'glazed' && brewerMaterial instanceof THREE.MeshStandardMaterial;
+  const baseMaterial = ceramicBase
+    ? brewerMaterial.clone()
+    : dripper.material === 'clear'
       ? brewerMaterial
       : new THREE.MeshStandardMaterial({ color: 0x242525, roughness: 0.58, metalness: 0 });
   const base = lathe(baseProfile(dripper), baseMaterial, 72);
+  if (ceramicBase && baseMaterial instanceof THREE.MeshStandardMaterial) {
+    shadeCeramicBase(base.geometry, dripper);
+    baseMaterial.vertexColors = true;
+  }
   base.renderOrder = 12;
   group.add(base);
 
