@@ -312,7 +312,15 @@ try {
     await until(() => evaluate("!document.querySelector('#brew-playback')"), label + ' reset');
   }
 
+  await fill('#brew_title', 'Unsaved title');
   await click('a[href="#recipes"]');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'leave decision');
+  assert.equal(await evaluate('location.hash'), '#brew');
+  await click('#brew-leave-stay');
+  assert.equal(await evaluate("document.querySelector('#brew_title').value"), 'Unsaved title');
+  await click('a[href="#recipes"]');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'leave decision again');
+  await click('#brew-leave-discard');
   await until(() => motionNames.includes('route-fade-in'), 'crossfade animation');
   await until(() => loaded('.library-heading h1'), 'recipe route entered');
 
@@ -337,15 +345,99 @@ try {
   await until(ready, 'reduced motion return to studio');
   await call('Emulation.setEmulatedMedia', { features: [] });
 
+  // Back/Forward must respect editor state, and Stay restores the address bar.
+  await fill('#brew_title', 'History draft');
+  await evaluate('history.back()');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'history decision');
+  await until(() => evaluate("location.hash === '#brew'"), 'history position restored');
+  await click('#brew-leave-stay');
+  assert.equal(await evaluate("document.querySelector('#brew_title').value"), 'History draft');
+  await evaluate('history.back()');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'second history decision');
+  await until(() => evaluate("location.hash === '#brew'"), 'history restored again');
+  await click('#brew-leave-discard');
+  await until(() => loaded('.library-heading h1'), 'back navigation committed');
+  assert.equal(await evaluate('location.hash'), '#recipes');
+  await evaluate('history.forward()');
+  await until(ready, 'forward navigation committed');
+  assert.equal(await evaluate("document.querySelector('#brew_title').value"), 'V60 Daily');
+
+  // Reload uses the browser decision, preserving the draft when cancelled.
+  await fill('#brew_title', 'Reload draft');
+  let nativePrompt = '';
+  let allowReload = false;
+  const unloadDecision = ({ data }) => {
+    const message = JSON.parse(data);
+    if (message.method !== 'Page.javascriptDialogOpening') return;
+    nativePrompt = message.params.type;
+    void call('Page.handleJavaScriptDialog', { accept: allowReload });
+  };
+  socket.addEventListener('message', unloadDecision);
+  try {
+    // Grant the isolated document real user activation (required for beforeunload).
+    await call('Runtime.evaluate', { expression: 'document.body.click()', userGesture: true });
+    await call('Page.reload');
+    await until(() => nativePrompt === 'beforeunload', 'native reload confirmation');
+    assert.equal(await evaluate("document.querySelector('#brew_title').value"), 'Reload draft');
+    nativePrompt = '';
+    allowReload = true;
+    await call('Page.reload');
+    await until(() => nativePrompt === 'beforeunload', 'accepted reload confirmation');
+    await until(
+      () => evaluate("document.querySelector('#brew_title')?.value === 'V60 Daily'"),
+      'confirmed reload discarded draft'
+    );
+  } finally {
+    socket.removeEventListener('message', unloadDecision);
+  }
+
+  // New recipe save-and-leave uses the ID explicitly entered in the save panel.
+  await fill('#brew_bean', 'Guard browser test');
   await evaluate("document.querySelector('#brew-save-details').open=true");
   await fill('#brew-new-slug', 'offline-test');
-  await click('#brew-save-new');
+  await click('#brew-real-timer');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'save before timer');
+  assert.equal(await evaluate("document.querySelector('#brew-leave-slug').value"), 'offline-test');
+  await click('#brew-leave-save');
   await until(
     () =>
-      evaluate("document.querySelector('#brew-save-status').textContent.includes('revision 1')"),
-    'recipe saved'
+      evaluate(
+        "location.hash === '#timer/offline-test/1' && !!document.querySelector('#timer-toggle')"
+      ),
+    'guard saved and opened exact revision timer'
   );
-  assert.match(await evaluate('location.hash'), /offline-test\/1/);
+  assert.match(
+    await evaluate("document.querySelector('.library-heading').textContent"),
+    /saved revision 1/
+  );
+  await click('a[href="#recipes"]');
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('.library-heading h1')?.textContent === 'Recipes' && !!document.querySelector('.recipe-card h2')"
+      ),
+    'saved recipe in library'
+  );
+  // A duplicate ID must fail without losing the draft or leaving.
+  await click('a[href="#brew"]');
+  await until(ready, 'open reference draft');
+  await fill('#brew_title', 'Conflicting draft');
+  await click('#brew-real-timer');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'duplicate save decision');
+  await fill('#brew-leave-slug', 'offline-test');
+  await click('#brew-leave-save');
+  await until(() => loaded('#brew-leave-error'), 'save failure remains in modal');
+  assert.equal(await evaluate("document.querySelector('#brew_title').value"), 'Conflicting draft');
+  assert.equal(await evaluate('location.hash'), '#brew');
+  await click('#brew-leave-stay');
+  assert.equal(await evaluate("document.querySelector('#brew_title').value"), 'Conflicting draft');
+  await click('a[href="#recipes"]');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'return to existing recipe');
+  await click('#brew-leave-discard');
+  await until(() => loaded('.library-card h2'), 'library reopened');
+  await click('a[href="#brew/offline-test/1"]');
+  await until(ready, 'saved revision loaded');
+  assert.equal(await evaluate('location.hash'), '#brew/offline-test/1');
 
   // Disable the actual HTTP server and network before a full page reload.
   server.close();
@@ -424,15 +516,29 @@ try {
   );
   await evaluate('delete document.documentElement.dataset.coffeeTheme');
 
-  await evaluate("document.querySelector('#brew-save-details').open=true");
-  await click('#brew-save-revision');
+  await fill('#brew_bean', 'Offline revision update');
+  await click('#brew-real-timer');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'offline update decision');
+  await click('#brew-leave-save');
   await until(
     () =>
-      evaluate("document.querySelector('#brew-save-status').textContent.includes('revision 2')"),
-    'offline revision saved'
+      evaluate(
+        "location.hash === '#timer/offline-test/2' && !!document.querySelector('#timer-toggle')"
+      ),
+    'offline revision saved and timer updated'
+  );
+  assert.match(
+    await evaluate("document.querySelector('.library-heading').textContent"),
+    /saved revision 2/
   );
   await click('a[href="#recipes"]');
-  await until(() => loaded('.library-card h2'), 'offline library');
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('.library-heading h1')?.textContent === 'Recipes' && !!document.querySelector('.recipe-card h2')"
+      ),
+    'offline library'
+  );
   assert.equal(
     await evaluate("document.querySelector('.library-card h2').textContent"),
     'V60 Daily'

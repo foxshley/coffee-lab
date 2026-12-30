@@ -7,7 +7,11 @@
   import LocalTimer from './LocalTimer.svelte';
   import { createRecipeRepository, STORAGE_KEY, withLibraryLock } from './recipe-repository';
   import { starterCatalog, starterRecipe } from './starter';
-  import { animateRouteEntry, startRouteTransition } from '../navigation/view-transition';
+  import {
+    animateRouteEntry,
+    focusRouteHeading,
+    startRouteTransition
+  } from '../navigation/view-transition';
 
   const repository = createRecipeRepository({
     getItem: (key) => localStorage.getItem(key),
@@ -24,6 +28,23 @@
   let routeKey = $state(0);
   let activeTransition: ViewTransition | null = null;
   let navigationSequence = 0;
+  let studio = $state.raw<{ guardNavigation(resume: () => void): boolean } | undefined>();
+  // Native fragment changes can arrive from Back/Forward as well as clicks.
+  // Tag entries so a cancelled traversal can restore the exact prior position.
+  const positionKey = 'coffeeLabRoutePosition';
+  let position = 0;
+  let committedHash = '';
+  let restoring = false;
+  let resumeAfterRestore: (() => void) | null = null;
+
+  function positionInHistory(): number | undefined {
+    const value = history.state?.[positionKey];
+    return Number.isSafeInteger(value) ? value : undefined;
+  }
+
+  function markPosition(value: number, url = location.href) {
+    history.replaceState({ ...history.state, [positionKey]: value }, '', url);
+  }
 
   function refresh() {
     try {
@@ -76,10 +97,56 @@
 
       flushSync(navigate);
       window.scrollTo({ top: 0, behavior: 'instant' });
+      focusRouteHeading();
     };
 
     activeTransition = startRouteTransition(update);
     if (!activeTransition) animateRouteEntry();
+  }
+
+  function onRouteChange() {
+    if (location.hash === committedHash) {
+      if (restoring) {
+        restoring = false;
+        const resume = resumeAfterRestore;
+        resumeAfterRestore = null;
+        resume?.();
+      } else {
+        // A browser history entry may share the current fragment.
+        position = positionInHistory() ?? position;
+      }
+      return;
+    }
+
+    const targetHash = location.hash;
+    const targetPosition = positionInHistory() ?? position + 1;
+    markPosition(targetPosition);
+
+    // Mutating a hash has already moved the address bar. Restore it without
+    // changing the rendered editor until the user chooses Save or Discard.
+    const delta = targetPosition - position;
+    const resume = () => {
+      const navigateToTarget = () => {
+        if (delta) history.go(delta);
+        else location.hash = targetHash;
+      };
+      if (restoring) resumeAfterRestore = navigateToTarget;
+      else navigateToTarget();
+    };
+
+    if (page === 'brew' && studio?.guardNavigation(resume)) {
+      if (delta) {
+        if (!restoring) {
+          restoring = true;
+          history.go(-delta);
+        }
+      } else markPosition(position, committedHash || '/');
+      return;
+    }
+
+    position = targetPosition;
+    committedHash = targetHash;
+    navigateWithMotion();
   }
 
   async function saveRecipe(request: SaveRequest, reply: (result: SaveReply) => void) {
@@ -90,7 +157,8 @@
 
       // Keep the editor mounted so its save acknowledgement and draft remain visible.
       if (routeKey === editorRoute) {
-        history.replaceState(null, '', `#brew/${saved.recipe_slug}/${saved.revision}`);
+        markPosition(position, `#brew/${saved.recipe_slug}/${saved.revision}`);
+        committedHash = location.hash;
         canUpdate = true;
       }
       refresh();
@@ -121,17 +189,22 @@
   }
 
   onMount(() => {
+    position = positionInHistory() ?? 0;
+    committedHash = location.hash;
+    markPosition(position);
     navigate();
     void registerOffline();
     const storageChanged = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY || event.key === null) refresh();
     };
 
-    window.addEventListener('hashchange', navigateWithMotion);
+    window.addEventListener('hashchange', onRouteChange);
+    window.addEventListener('popstate', onRouteChange);
     window.addEventListener('storage', storageChanged);
 
     return () => {
-      window.removeEventListener('hashchange', navigateWithMotion);
+      window.removeEventListener('hashchange', onRouteChange);
+      window.removeEventListener('popstate', onRouteChange);
       navigationSequence++;
       activeTransition?.skipTransition();
       window.removeEventListener('storage', storageChanged);
@@ -151,6 +224,7 @@
   {:else}
     <main id="brew-studio">
       <BrewStudio
+        bind:this={studio}
         {selected}
         reference={starterRecipe}
         catalog={starterCatalog}

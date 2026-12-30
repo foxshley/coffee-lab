@@ -15,6 +15,8 @@
   import type { CameraMode } from './rendering/render-loop';
   import SimulationCanvas from './components/SimulationCanvas.svelte';
   import { editableRecipe, validateDraft, type EditorDraft } from './state/editor';
+  import { draftFingerprint } from './state/draft-fingerprint';
+  import DraftLeaveDialog from './components/DraftLeaveDialog.svelte';
   import { modelFields, modelOverrides, type ModelFields } from './state/model-settings';
   import { PlaybackClock } from './state/playback';
   import { createRecipeSaver, type SaveRecipe, type SaveState } from './transport/recipe-save';
@@ -53,6 +55,12 @@
   let loaded = $state(false);
   let error = $state('');
   let saveState = $state.raw<SaveState>({ pending: false, message: '' });
+  let baselineFingerprint = $state('');
+  let dirty = $derived(loaded && draftFingerprint(draft, fields) !== baselineFingerprint);
+  let pendingNavigation = $state.raw<(() => void) | null>(null);
+  let navigationSaving = false;
+  let navigationError = $state('');
+  let navigationSlug = $state('');
 
   // Keep numerical models and frame snapshots outside deep UI reactivity.
   // The only per-frame values published to Svelte are playback display values.
@@ -86,6 +94,12 @@
       }
 
       saveState = result;
+
+      if (navigationSaving && !result.pending) {
+        navigationSaving = false;
+        if (result.saved) continueNavigation();
+        else navigationError = result.message;
+      }
     }
   );
 
@@ -94,6 +108,7 @@
     recipe = value;
     draft = editableRecipe(value);
     fields = restored;
+    baselineFingerprint = draftFingerprint(draft, fields);
     error = '';
   }
 
@@ -190,9 +205,9 @@
     scene?.wake();
   }
 
-  function handleSave(newSlug?: string) {
+  function handleSave(newSlug?: string): boolean {
     if (!canSave || saveState.pending || (newSlug === undefined && !canUpdate && !saveState.saved))
-      return;
+      return false;
 
     try {
       const value = validateDraft(draft, recipe);
@@ -208,14 +223,123 @@
         value.recipe_slug = newSlug;
       }
 
-      saver.save(value, expected);
+      saver.save(parseRecipe(value), expected);
+      return true;
     } catch (cause) {
       saveState = {
         pending: false,
         message: cause instanceof Error ? cause.message : 'Check draft values.'
       };
+      return false;
     }
   }
+
+  /** Public hash navigation also calls this after an attempted history traversal. */
+  export function guardNavigation(resume: () => void): boolean {
+    if (pendingNavigation) return true;
+    if (!dirty && !saveState.pending) return false;
+
+    pendingNavigation = resume;
+    navigationError = '';
+    const enteredSlug =
+      document.querySelector<HTMLInputElement>('#brew-new-slug')?.value.trim() ?? '';
+    navigationSlug =
+      enteredSlug === recipe.recipe_slug && (canUpdate || saveState.saved) ? '' : enteredSlug;
+    return true;
+  }
+
+  function stay() {
+    pendingNavigation = null;
+    navigationSaving = false;
+  }
+
+  function continueNavigation() {
+    const resume = pendingNavigation;
+    stay();
+    // The saved revision and its links are updated before navigation is retried.
+    if (resume) void tick().then(resume);
+  }
+
+  function discard() {
+    if (saveState.pending) return;
+    applyRecipe(recipe);
+    resetPlayback();
+    continueNavigation();
+  }
+
+  function saveAndLeave(slug?: string) {
+    navigationSaving = true;
+    navigationError = '';
+    if (!handleSave(slug)) {
+      navigationSaving = false;
+      navigationError = saveState.message || 'Check the recipe before saving.';
+    }
+  }
+
+  function guardLink(event: MouseEvent) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey ||
+      !(event.target instanceof Element)
+    )
+      return;
+
+    const link = event.target.closest<HTMLAnchorElement>('a[href]');
+    if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+
+    const target = new URL(link.href);
+    if (target.origin !== location.origin || target.href === location.href) return;
+
+    // Links remain native anchors. Reuse the same element after saving so that
+    // Timer resolves to the new revision rather than the original one.
+    const isHistoryLink = Boolean(link.closest('#brew-save-status'));
+    if (
+      !guardNavigation(() => {
+        const updatedLink = isHistoryLink
+          ? document.querySelector<HTMLAnchorElement>('#brew-save-status a')
+          : null;
+        if (updatedLink) updatedLink.click();
+        else if (link.isConnected) link.click();
+        else location.assign(target.href);
+      })
+    )
+      return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  function guardLiveHistory(event: Event) {
+    const { pop, direction } = (event as CustomEvent<{ pop: boolean; direction: string }>).detail;
+    if (!pop) return;
+
+    const entryKey = window.navigation?.currentEntry?.key;
+    if (
+      guardNavigation(() => {
+        if (entryKey && window.navigation)
+          void window.navigation.traverseTo(entryKey).finished?.catch(() => {});
+        else if (direction === 'backward') history.back();
+        else history.forward();
+      })
+    ) {
+      // LiveView's supported cancellation hook restores the previous entry itself.
+      event.preventDefault();
+    }
+  }
+
+  // Full-page reloads and visits outside the app use the browser's native prompt.
+  $effect(() => {
+    if (!dirty && !saveState.pending) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  });
 
   // Keep a visual snapshot for the render loop rather than binding geometry to
   // the form. Only equipment and dose edits wake a stationary idle scene.
@@ -259,10 +383,14 @@
 
   onMount(() => {
     void loadRecipe();
+    document.addEventListener('click', guardLink, true);
+    if (!localLibrary) window.addEventListener('phx:before-navigate', guardLiveHistory);
 
     return () => {
       abort.abort();
       saver.dispose();
+      document.removeEventListener('click', guardLink, true);
+      window.removeEventListener('phx:before-navigate', guardLiveHistory);
     };
   });
 </script>
@@ -337,3 +465,17 @@
     <span>Water balance, not measured flow</span>
   </div>
 </section>
+
+{#if pendingNavigation}
+  <DraftLeaveDialog
+    {dirty}
+    {canSave}
+    canUpdate={canUpdate || Boolean(saveState.saved)}
+    pending={saveState.pending}
+    error={navigationError}
+    initialSlug={navigationSlug}
+    onSave={saveAndLeave}
+    onDiscard={discard}
+    onStay={stay}
+  />
+{/if}

@@ -37,6 +37,10 @@
     <p class="brew-eyebrow">REAL BREW · 1×</p>
     <h1>{selected.title}</h1>
     <p>{selected.coffee_g} g coffee · {selected.water_g} g water · {selected.temp_c}°C</p>
+    <p class="library-note">
+      {saved ? `Using saved revision ${selected.revision}.` : 'Using the reference recipe.'} Unsaved studio
+      edits are not included.
+    </p>
   </header>
 
   <div id="brew-timer">

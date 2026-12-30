@@ -28,3 +28,13 @@ export function animateRouteEntry(): void {
     easing: 'ease-out'
   });
 }
+
+/** A client-side route change should reach the new page's main heading. */
+export function focusRouteHeading(): void {
+  requestAnimationFrame(() => {
+    const heading = document.querySelector<HTMLElement>('main h1');
+    if (!heading || heading.closest('[hidden]')) return;
+    if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+    heading.focus({ preventScroll: true });
+  });
+}

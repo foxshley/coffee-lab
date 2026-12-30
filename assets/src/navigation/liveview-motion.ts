@@ -1,4 +1,9 @@
-import { animateRouteEntry, routeMotionEnabled, startRouteTransition } from './view-transition';
+import {
+  animateRouteEntry,
+  focusRouteHeading,
+  routeMotionEnabled,
+  startRouteTransition
+} from './view-transition';
 
 interface NavigationDetail {
   kind?: string;
@@ -56,7 +61,9 @@ export function installLiveViewMotion(): void {
 
   window.addEventListener('phx:page-loading-stop', (event) => {
     const { kind, to } = (event as CustomEvent<NavigationDetail>).detail;
-    if (kind !== 'redirect' || !pending || pending.target !== to) return;
+    if (kind !== 'redirect') return;
+    focusRouteHeading();
+    if (!pending || pending.target !== to) return;
 
     const navigation = pending;
     pending = undefined;

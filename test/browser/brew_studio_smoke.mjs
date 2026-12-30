@@ -89,6 +89,12 @@ try {
 
   socket.addEventListener('message', ({ data }) => {
     const message = JSON.parse(data);
+    if (
+      message.method === 'Page.javascriptDialogOpening' &&
+      message.params.type === 'beforeunload'
+    ) {
+      void call('Page.handleJavaScriptDialog', { accept: true });
+    }
 
     if (message.id && pending.has(message.id)) {
       const { resolve, reject, timeout } = pending.get(message.id);
@@ -129,8 +135,8 @@ try {
       socket.send(JSON.stringify({ id, method, params }));
     });
 
-  const evaluate = async (expression) => {
-    const result = await call('Runtime.evaluate', { expression, returnByValue: true });
+  const evaluate = async (expression, userGesture = false) => {
+    const result = await call('Runtime.evaluate', { expression, returnByValue: true, userGesture });
     if (result.exceptionDetails) {
       throw new Error(
         result.exceptionDetails.exception?.description ?? result.exceptionDetails.text
@@ -140,14 +146,17 @@ try {
   };
 
   const click = (selector) =>
-    evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`, true);
   const fill = (selector, value) =>
-    evaluate(`(() => {
+    evaluate(
+      `(() => {
     const input = document.querySelector(${JSON.stringify(selector)});
     input.value = ${JSON.stringify(value)};
     input.dispatchEvent(new Event('input', { bubbles: true }));
     if (input instanceof HTMLSelectElement) input.dispatchEvent(new Event('change', { bubbles: true }));
-  })()`);
+  })()`,
+      true
+    );
   const snapshot = async (name) => {
     if (!screenshots) return;
     await mkdir(screenshots, { recursive: true });
@@ -253,7 +262,31 @@ try {
   // Studio links must remain inside LiveView instead of reloading the document.
   await until(() => evaluate('window.liveSocket?.isConnected()'), 'LiveView connected');
   await evaluate("window.__routeDocument = 'same-document'");
+  await fill('#brew_title', 'Unsaved browser title');
   await click('a[href="/recipes"]');
+  await until(
+    () => evaluate("!!document.querySelector('#brew-leave-dialog[open]')"),
+    'private leave guard opened'
+  );
+  assert.equal(await evaluate('location.pathname'), '/brew');
+  if (process.env.BREW_TEST_SAVE !== '1') {
+    assert.equal(
+      await evaluate("!!document.querySelector('#brew-leave-save')"),
+      false,
+      'fixture cannot save from the dialog'
+    );
+  }
+  await click('#brew-leave-stay');
+  assert.equal(
+    await evaluate("document.querySelector('#brew_title').value"),
+    'Unsaved browser title'
+  );
+  await click('a[href="/recipes"]');
+  await until(
+    () => evaluate("!!document.querySelector('#brew-leave-dialog[open]')"),
+    'private leave decision'
+  );
+  await click('#brew-leave-discard');
   await until(
     () => evaluate("location.pathname === '/recipes' && !!document.querySelector('#brew-library')"),
     'recipe library route'
@@ -262,6 +295,35 @@ try {
 
   await click('a[href="/brew"]');
   await until(ready, 'studio returned from library');
+  assert.equal(await evaluate('window.__routeDocument'), 'same-document');
+
+  // LiveView's own history cancellation must restore the current editor.
+  await fill('#brew_title', 'Private history draft');
+  await evaluate('history.back()');
+  await until(
+    () => evaluate("!!document.querySelector('#brew-leave-dialog[open]')"),
+    'private back guard opened'
+  );
+  await until(() => evaluate("location.pathname === '/brew'"), 'private history restored');
+  await click('#brew-leave-stay');
+  assert.equal(
+    await evaluate("document.querySelector('#brew_title').value"),
+    'Private history draft'
+  );
+  await evaluate('history.back()');
+  await until(
+    () => evaluate("!!document.querySelector('#brew-leave-dialog[open]')"),
+    'private second back decision'
+  );
+  await until(() => evaluate("location.pathname === '/brew'"), 'private history restored again');
+  await click('#brew-leave-discard');
+  await until(
+    () => evaluate("location.pathname === '/recipes' && !!document.querySelector('#brew-library')"),
+    'private back committed'
+  );
+  await evaluate('history.forward()');
+  await until(ready, 'private forward navigation');
+  assert.equal(await evaluate("document.querySelector('#brew_title').value"), 'Sweet & Silky');
   assert.equal(await evaluate('window.__routeDocument'), 'same-document');
 
   await click('#brew-real-timer');
@@ -284,11 +346,14 @@ try {
 
   // The scene must change in idle rather than replacing the user's chosen recipe.
   const choose = (selector, value) =>
-    evaluate(`(() => {
+    evaluate(
+      `(() => {
     const select = document.querySelector(${JSON.stringify(selector)});
     select.value = ${JSON.stringify(value)};
     select.dispatchEvent(new Event('change', { bubbles: true }));
-  })()`);
+  })()`,
+      true
+    );
   const dripperPreset = '[data-catalog-field="dripper"]';
   const serverPreset = '[data-catalog-field="server"]';
   await evaluate(`document.querySelector('#brew-draft-details').open=true`);
@@ -435,16 +500,24 @@ try {
     await fill('#brew_title', 'Edited browser test');
     await fill('[data-model-param="assumed_pour_rate_g_s"]', '9.1');
     await fill('[data-model-param="drain_conductance_g_s_per_cm"]', '');
-    await click('#brew-save-revision');
+    // With a disposable database, verify that a save-and-leave opens Timer
+    // for the new revision, not the revision selected before saving.
+    await click('#brew-real-timer');
+    await until(
+      () => evaluate("!!document.querySelector('#brew-leave-dialog[open]')"),
+      'private saved revision leave decision'
+    );
+    await click('#brew-leave-save');
     await until(
       () =>
-        evaluate(`document.querySelector('#brew-save-status').textContent.includes('revision 2')`),
-      'next revision saved'
+        evaluate(
+          `location.pathname === '/timer/${slug}/2' && !!document.querySelector('#timer-toggle')`
+        ),
+      'next revision saved and timer opened'
     );
-
-    assert.equal(
-      await evaluate(`document.querySelector('#brew-save-status a').getAttribute('href')`),
-      `/recipes/${slug}?revision=2`
+    assert.match(
+      await evaluate("document.querySelector('.library-heading').textContent"),
+      /Using revision 2/
     );
 
     await call('Page.navigate', { url: new URL(`/recipes/${slug}`, origin).href });
