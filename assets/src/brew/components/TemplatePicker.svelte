@@ -2,16 +2,11 @@
   import { tick } from 'svelte';
   import InspectorHeading from './InspectorHeading.svelte';
   import type { Recipe } from '../domain/recipe';
-  import {
-    FULL_RECIPE_TEMPLATES,
-    POUR_TEMPLATES,
-    recipeTemplate,
-    templateSchedule
-  } from '../domain/templates';
+  import { POUR_TEMPLATES, templateSchedule } from '../domain/templates';
   import { draftFingerprint } from '../state/draft-fingerprint';
   import type { EditorDraft } from '../state/editor';
   import type { ModelFields } from '../state/model-settings';
-  import { planTemplate } from '../state/template-plan';
+  import { completeTemplateChoices, planTemplate } from '../state/template-plan';
 
   let {
     draft = $bindable(),
@@ -31,10 +26,7 @@
   let cancelButton = $state<HTMLButtonElement>();
   let applyButton = $state<HTMLButtonElement>();
 
-  const completeRecipes = $derived([
-    { key: 'reference-recipe', recipe: reference },
-    ...FULL_RECIPE_TEMPLATES.map(([key]) => ({ key, recipe: recipeTemplate(key)! }))
-  ]);
+  const completeRecipes = $derived(completeTemplateChoices(reference));
   const selected = $derived(completeRecipes.find(({ key }) => key === template));
   const pattern = $derived(POUR_TEMPLATES.find(([key]) => key === template));
 
@@ -155,7 +147,7 @@
           aria-pressed={template === key}
           onclick={() => select(key)}
         >
-          <strong>{recipe.title}</strong>
+          <strong>{recipe.title}{key === 'reference-recipe' ? ' · Reference' : ''}</strong>
           <span>{recipe.equipment.dripper.model} · {recipe.pours.length} pours</span>
           <span class="template-facts">
             {recipe.coffee_g} g / {recipe.water_g} g · {ratio(recipe.coffee_g, recipe.water_g)} · {recipe.temp_c}
@@ -236,7 +228,13 @@
     box-shadow: inset 0 0 0 1px var(--brew-ink);
   }
 
-  .template-facts {
+  .template-card > span {
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--brew-soft);
+  }
+
+  .template-card .template-facts {
     font-family: var(--brew-font-instrument);
     font-size: 1.05rem;
     color: var(--brew-ink);

@@ -56,6 +56,9 @@
   let startButton: HTMLButtonElement;
   let mismatch = $derived(waterMismatch(draft));
   let grindUnit = $derived(grinderSettingUnit(draft.grinder, draft.grindUnit));
+  let compactGrindUnit = $derived(
+    grindUnit === 'S5 Pro dial' ? 'dial' : grindUnit.length <= 6 ? grindUnit : ''
+  );
   let message = $derived(error || mismatch);
 
   onMount(() => mountInspectorNavigation(form));
@@ -203,7 +206,10 @@
       <span class="brew-measure-label">Temp</span>
     </label>
 
-    <label class="brew-measure" title="Edit grinder setting">
+    <label
+      class="brew-measure"
+      title={grindUnit ? `Grind setting · ${grindUnit}` : 'Edit grinder setting'}
+    >
       <span class="brew-measure-value">
         <input
           id="brew_grind_setting"
@@ -215,8 +221,11 @@
           placeholder="—"
           bind:value={draft.grindSetting}
         />
+        {#if draft.grindSetting && compactGrindUnit}
+          <span aria-hidden="true">{compactGrindUnit}</span>
+        {/if}
       </span>
-      <span class="brew-measure-label">Grind{grindUnit ? ` · ${grindUnit}` : ''}</span>
+      <span class="brew-measure-label">Grind</span>
     </label>
   </div>
 

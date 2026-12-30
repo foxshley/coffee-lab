@@ -127,7 +127,7 @@
           type="search"
           class="brew-input"
           data-picker-search
-          placeholder="Search models"
+          placeholder={kind === 'bean' ? 'Search beans' : `Search ${label.toLowerCase()}s`}
           bind:value={query}
           onkeydown={(event) => {
             if (event.key === 'Enter') event.preventDefault();
@@ -157,7 +157,9 @@
             onclick={() => choose(option)}
           >
             <span>{option.model}</span>
-            {#if option.fit === 'suggested'}
+            {#if selected === option.model}
+              <small>Selected ✓</small>
+            {:else if option.fit === 'suggested'}
               <small>Suggested</small>
             {:else if option.fit === 'different-shape'}
               <small>Different shape</small>

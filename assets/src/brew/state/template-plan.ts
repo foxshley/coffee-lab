@@ -1,7 +1,8 @@
-import type { Recipe } from '../domain/recipe';
-import { recipeTemplate } from '../domain/templates';
+import type { Recipe, RecipeData } from '../domain/recipe';
+import { FULL_RECIPE_TEMPLATES, recipeTemplate } from '../domain/templates';
 import { applyPourPattern, editableRecipe, type EditorDraft } from './editor';
 import { modelFields, type ModelFields } from './model-settings';
+import { draftFingerprint } from './draft-fingerprint';
 
 export type TemplatePlan = {
   draft: EditorDraft;
@@ -29,4 +30,16 @@ export function planTemplate(
   const next = { ...draft };
   applyPourPattern(next, key);
   return { draft: next, fields, kind: 'pattern' };
+}
+
+/** An equivalent reference already appears in the built-in list. */
+export function completeTemplateChoices(reference: Recipe): { key: string; recipe: RecipeData }[] {
+  const choices = FULL_RECIPE_TEMPLATES.map(([key]) => ({ key, recipe: recipeTemplate(key)! }));
+  const fingerprint = (recipe: RecipeData) =>
+    draftFingerprint(editableRecipe(recipe), modelFields(recipe.simulation_snapshot));
+  const referenceFingerprint = fingerprint(reference);
+
+  return choices.some(({ recipe }) => fingerprint(recipe) === referenceFingerprint)
+    ? choices
+    : [{ key: 'reference-recipe', recipe: reference }, ...choices];
 }
