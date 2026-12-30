@@ -25,6 +25,7 @@ export const BrewStudioHook = {
         reference: parseRecipe(JSON.parse(reference)),
         catalog: parseCatalog(JSON.parse(catalog)),
         canSave: canSave === 'true',
+        canUpdate: !baselineUrl,
         baselineUrl,
         saveRecipe: (request: SaveRequest, reply: (value: SaveReply) => void) =>
           this.pushEvent('save_recipe', request).then((value: SaveReply) => {

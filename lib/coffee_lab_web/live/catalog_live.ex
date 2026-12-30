@@ -25,7 +25,7 @@ defmodule CoffeeLabWeb.CatalogLive do
   defp timer_path do
     case Recipes.list_recipes(limit: 1) do
       [recipe] -> ~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"
-      [] -> nil
+      [] -> ~p"/timer"
     end
   end
 

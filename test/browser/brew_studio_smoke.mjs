@@ -328,15 +328,16 @@ try {
 
   await click('#brew-real-timer');
   await until(
-    () =>
-      evaluate(
-        "location.pathname.startsWith('/timer/') && !!document.querySelector('#timer-toggle')"
-      ),
+    () => evaluate("location.pathname === '/timer' && !!document.querySelector('#timer-toggle')"),
     'real timer route'
   );
   assert.equal(await evaluate('window.__routeDocument'), 'same-document');
 
-  await click('a[href^="/brew/"]');
+  assert.match(
+    await evaluate("document.querySelector('.library-heading').textContent"),
+    /Using the reference recipe/
+  );
+  await click('a[href="/brew"]');
   await until(ready, 'studio returned from timer');
   assert.equal(await evaluate('window.__routeDocument'), 'same-document');
   await call('Page.navigate', { url: endpoint.href });
@@ -761,7 +762,7 @@ try {
 
       assert.equal(await evaluate(`!!document.querySelector('#catalog-bean-form')`), false);
 
-      await call('Page.navigate', { url: new URL('/timer/sweet-and-silky-ud71/1', origin).href });
+      await call('Page.navigate', { url: new URL('/timer', origin).href });
       await until(
         () =>
           evaluate(
@@ -775,7 +776,7 @@ try {
         'reference timer runs'
       );
       await click('#timer-finish');
-      await until(() => shot('#timer-log'), 'reference timer log visible');
+      assert.equal(await shot('#timer-log'), false, 'reference timer has no visible log form');
 
       assert.equal(await evaluate(`document.querySelector('#timer-save').disabled`), true);
 

@@ -39,6 +39,7 @@ defmodule CoffeeLabWeb.PublicDemoTest do
           "/brew",
           "/recipes",
           "/recipes/public-pour-over",
+          "/timer",
           "/timer/public-pour-over/1",
           "/api/recipes/baseline",
           "/catalog"

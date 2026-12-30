@@ -1,20 +1,18 @@
 defmodule CoffeeLabWeb.TimerLive do
-  @moduledoc "Real-time timer for an exact immutable recipe, with explicit brew log submission."
+  @moduledoc "Real-time timers for reference recipes and saved immutable revisions."
   use CoffeeLabWeb, :live_view
 
   alias CoffeeLab.{Brews, Recipes}
 
   @impl true
+  def mount(_params, _session, %{assigns: %{live_action: :reference}} = socket) do
+    {:ok, assign_timer(socket, Recipes.baseline(), true)}
+  end
+
   def mount(%{"slug" => slug, "revision" => revision}, _session, socket) do
     with {number, ""} when number > 0 <- Integer.parse(revision),
          {:ok, recipe} <- Recipes.get_recipe(slug, number) do
-      {:ok,
-       assign(socket,
-         page_title: "Real brew timer",
-         recipe: recipe,
-         pour_steps: pour_steps(recipe["pours"]),
-         can_save: Recipes.persistence_available?()
-       )}
+      {:ok, assign_timer(socket, recipe, not Recipes.persistence_available?())}
     else
       _ ->
         {:ok,
@@ -27,7 +25,7 @@ defmodule CoffeeLabWeb.TimerLive do
     recipe = socket.assigns.recipe
 
     reply =
-      if Recipes.persistence_available?() do
+      if socket.assigns.can_save and Recipes.persistence_available?() do
         case Brews.log_brew(
                attrs["request_id"],
                recipe["recipe_slug"],
@@ -70,6 +68,23 @@ defmodule CoffeeLabWeb.TimerLive do
       end
 
     {:reply, reply, socket}
+  end
+
+  defp assign_timer(socket, recipe, reference_mode) do
+    slug = recipe["recipe_slug"]
+    revision = recipe["revision"]
+
+    assign(socket,
+      page_title: "Real brew timer",
+      recipe: recipe,
+      pour_steps: pour_steps(recipe["pours"]),
+      reference_mode: reference_mode,
+      can_save: not reference_mode,
+      studio_path: if(reference_mode, do: ~p"/brew", else: ~p"/brew/#{slug}/#{revision}"),
+      timer_path: if(reference_mode, do: ~p"/timer", else: ~p"/timer/#{slug}/#{revision}"),
+      history_path:
+        if(reference_mode, do: ~p"/recipes", else: ~p"/recipes/#{slug}?revision=#{revision}")
+    )
   end
 
   defp pour_steps(pours) do

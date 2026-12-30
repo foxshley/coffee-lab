@@ -56,6 +56,8 @@
   let error = $state('');
   let saveState = $state.raw<SaveState>({ pending: false, message: '' });
   let baselineFingerprint = $state('');
+  let hasSavedRevision = $state(false);
+  let editableRevision = $derived(canUpdate || hasSavedRevision);
   let dirty = $derived(loaded && draftFingerprint(draft, fields) !== baselineFingerprint);
   let pendingNavigation = $state.raw<(() => void) | null>(null);
   let navigationSaving = false;
@@ -89,6 +91,7 @@
     (request, reply) => saveRecipe(request, reply),
     (result) => {
       if (result.saved) {
+        hasSavedRevision = true;
         applyRecipe(result.saved);
         resetPlayback();
       }
@@ -206,8 +209,7 @@
   }
 
   function handleSave(newSlug?: string): boolean {
-    if (!canSave || saveState.pending || (newSlug === undefined && !canUpdate && !saveState.saved))
-      return false;
+    if (!canSave || saveState.pending || (newSlug === undefined && !editableRevision)) return false;
 
     try {
       const value = validateDraft(draft, recipe);
@@ -243,8 +245,7 @@
     navigationError = '';
     const enteredSlug =
       document.querySelector<HTMLInputElement>('#brew-new-slug')?.value.trim() ?? '';
-    navigationSlug =
-      enteredSlug === recipe.recipe_slug && (canUpdate || saveState.saved) ? '' : enteredSlug;
+    navigationSlug = enteredSlug === recipe.recipe_slug && editableRevision ? '' : enteredSlug;
     return true;
   }
 
@@ -397,8 +398,10 @@
 
 <SimulationCanvas
   bind:this={scene}
-  timerHref={localLibrary && !canUpdate && !saveState.saved
-    ? '#timer'
+  timerHref={!editableRevision
+    ? localLibrary
+      ? '#timer'
+      : '/timer'
     : `${localLibrary ? '#timer' : '/timer'}/${encodeURIComponent(recipe.recipe_slug)}/${recipe.revision}`}
   libraryHref={localLibrary ? '#recipes' : '/recipes'}
   liveNavigation={!localLibrary}
@@ -437,7 +440,7 @@
       {catalog}
       {canSave}
       {localLibrary}
-      canUpdate={canUpdate || Boolean(saveState.saved)}
+      canUpdate={editableRevision}
       {saveState}
       {error}
       hidden={Boolean(simulation)}
@@ -470,7 +473,7 @@
   <DraftLeaveDialog
     {dirty}
     {canSave}
-    canUpdate={canUpdate || Boolean(saveState.saved)}
+    canUpdate={editableRevision}
     pending={saveState.pending}
     error={navigationError}
     initialSlug={navigationSlug}

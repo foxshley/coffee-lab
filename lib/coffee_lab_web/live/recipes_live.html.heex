@@ -3,7 +3,9 @@
     <Layouts.coffee_navigation
       current={:recipes}
       timer_path={
-        if @nav_recipe, do: ~p"/timer/#{@nav_recipe["recipe_slug"]}/#{@nav_recipe["revision"]}"
+        if @nav_recipe,
+          do: ~p"/timer/#{@nav_recipe["recipe_slug"]}/#{@nav_recipe["revision"]}",
+          else: ~p"/timer"
       }
     />
     <p :if={@read_only} class="library-notice">

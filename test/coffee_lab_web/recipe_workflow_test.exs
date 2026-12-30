@@ -113,6 +113,33 @@ defmodule CoffeeLabWeb.RecipeWorkflowTest do
     assert has_element?(view, ~s(#timer-log a[href="/recipes/weekday-pour?revision=1"]))
   end
 
+  test "reference timer cannot log even when its matching recipe is saved", %{conn: conn} do
+    baseline = Recipes.baseline()
+    slug = baseline["recipe_slug"]
+    assert {:error, :not_found} = Recipes.get_recipe(slug, 1)
+
+    assert {:ok, reference, _html} = live(conn, ~p"/timer")
+    assert has_element?(reference, "#brew-timer-interactive[data-can-save=false]")
+    assert has_element?(reference, ".library-heading", "Using the reference recipe")
+    assert has_element?(reference, ~s(.app-nav-tab[href="/brew"]))
+
+    assert {:ok, _} = Recipes.save_recipe("saved-baseline", baseline, 0)
+
+    attrs = %{"request_id" => "timer-reference-attempt", "elapsed_seconds" => 90}
+    render_hook(reference, "log_brew", attrs)
+    assert Brews.list_brews(slug) == {:ok, []}
+
+    assert {:ok, saved, _html} = live(conn, ~p"/timer/#{slug}/1")
+    assert has_element?(saved, "#brew-timer-interactive[data-can-save=true]")
+    assert has_element?(saved, ".library-heading", "Using revision 1")
+    render_hook(saved, "log_brew", attrs)
+    assert {:ok, [observation]} = Brews.list_brews(slug)
+    assert observation.revision_number == 1
+    assert observation.elapsed_seconds == 90
+
+    assert {:error, {:redirect, %{to: "/recipes"}}} = live(conn, ~p"/timer/#{slug}/99")
+  end
+
   test "brew observation pages are bounded and preserve independent comparison pages", %{
     conn: conn
   } do

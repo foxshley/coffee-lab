@@ -25,6 +25,7 @@ defmodule CoffeeLabWeb.Router do
     live_session :owner, on_mount: [{CoffeeLabWeb.OwnerAccess, :ensure_owner}] do
       live "/brew", BrewLive, :show
       live "/brew/:slug/:revision", BrewLive, :show
+      live "/timer", TimerLive, :reference
       live "/timer/:slug/:revision", TimerLive, :show
       live "/catalog", CatalogLive, :index
       live "/recipes", RecipesLive, :index
