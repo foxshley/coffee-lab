@@ -1,34 +1,66 @@
-/* Self-hosted Geist Sans v1.9.2 (SIL OFL 1.1): github.com/vercel/geist-font. */
-@font-face {
-  font-family: Geist;
-  src: url('/fonts/geist-sans-v1.9.2.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-}
-
-/* Shared instrument palette for the studio, library, catalog and timer. */
+/* Shared components use the semantic roles defined in theme.css. */
 :where(#brew-studio, .brew-library) {
-  --brew-ink: #f3f3f3;
-  --brew-soft: #bdbdbd;
-  --brew-accent: #ededed;
-  --brew-active: #292929;
-  --brew-primary-bg: #efefed;
-  --brew-primary-ink: #191919;
-  --brew-active-line: #8c8c8c;
-  --brew-line: #ffffff20;
-  --brew-line-strong: #ffffff46;
-  --brew-field-line: #ffffff48;
-  --brew-surface: #1a1a1a;
-  --brew-hover: #333333;
-  --brew-inset: #0e0e0e;
-  --brew-glass: #121212ee;
-  --brew-shadow: 0 2px 6px #0004, inset 0 1px #ffffff10;
-  --brew-panel-shadow: 0 16px 44px #0008;
-
   color: var(--brew-ink);
   color-scheme: dark;
-  font-family: Geist, ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--brew-font-primary);
+}
+
+:is(#brew-studio, .brew-library) :is(h1, h2, h3, #brew-fallback p) {
+  font-family: var(--brew-font-heading);
+}
+
+:is(#brew-studio, .brew-library)
+  :is(
+    button,
+    summary,
+    .app-nav-tab,
+    .library-button,
+    .brew-field-label,
+    .label,
+    .brew-eyebrow,
+    .brew-measure-label,
+    .recipe-metrics dt,
+    .revision-tag,
+    .timer-stage-tag,
+    .brew-stats small
+  ) {
+  font-family: var(--brew-font-secondary);
+}
+
+/* Form labels describe the field, but the editable content remains primary
+   text. The compact numeric instrument inputs are the exception. */
+:is(#brew-studio, .brew-library) :is(input, select, textarea) {
+  font-family: var(--brew-font-primary);
+}
+
+:is(#brew-studio, .brew-library) .brew-measure-value input {
+  font-family: var(--brew-font-instrument);
+}
+
+:is(#brew-studio, .brew-library)
+  :is(
+    .brew-measure-value,
+    .brew-stats span,
+    .recipe-metrics dd,
+    .timer-clock,
+    .timer-instruction strong,
+    .timer-step-time,
+    .inspector-total,
+    .brew-transport output,
+    #brew-ratio-panel
+  ) {
+  font-family: var(--brew-font-instrument);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(#brew-studio, .brew-library)
+  :is(
+    .brew-measure-value > span,
+    .recipe-metrics dd small,
+    .timer-instruction strong small,
+    .timer-step-time small
+  ) {
+  font-family: var(--brew-font-unit);
 }
 
 #brew-studio {
@@ -38,7 +70,7 @@
   inset: 0;
   z-index: 1;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 38%, #303030, #151515 52%, #0a0a0a 86%);
+  background: var(--brew-studio-background);
 }
 
 #brew-studio [hidden] {
@@ -80,15 +112,15 @@
 
 #brew-studio button,
 .library-button {
-  min-height: 44px;
+  min-height: var(--brew-control-height);
   padding: 8px 14px;
   border: 1px solid var(--brew-line-strong);
-  border-radius: 10px;
+  border-radius: var(--brew-radius-control);
   background: var(--brew-surface);
   box-shadow: none;
   color: var(--brew-ink);
   cursor: pointer;
-  font-weight: 510;
+  font-weight: var(--brew-type-control-weight);
 }
 
 #brew-studio button:hover,
@@ -107,7 +139,7 @@
   border-color: var(--brew-active-line);
   background: var(--brew-active);
   color: var(--brew-ink);
-  font-weight: 620;
+  font-weight: var(--brew-type-control-active-weight);
 }
 
 /* Navigation remains in the same order on each screen. */
@@ -115,7 +147,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--brew-space-md);
   min-height: 48px;
 }
 
@@ -130,10 +162,11 @@
 .brew-brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.83rem;
-  font-weight: 620;
-  letter-spacing: 0.105em;
+  gap: var(--brew-space-sm);
+  font-family: var(--brew-font-brand);
+  font-size: var(--brew-type-brand-size);
+  font-weight: var(--brew-type-brand-weight);
+  letter-spacing: var(--brew-type-brand-tracking);
   white-space: nowrap;
 }
 
@@ -142,8 +175,9 @@
   height: 16px;
   display: inline-block;
   flex-shrink: 0;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
+  border: var(--brew-type-brand-mark-border) solid currentColor;
+  transform: rotate(var(--brew-type-brand-mark-rotation));
+  border-radius: var(--brew-type-brand-mark-radius);
   background: radial-gradient(circle, currentColor 0 24%, transparent 27%);
 }
 
@@ -152,9 +186,9 @@
   align-items: center;
   gap: 3px;
   padding: 3px;
-  border-radius: 13px;
+  border-radius: var(--brew-radius-nav);
   border: 1px solid var(--brew-line);
-  background: #161616d9;
+  background: var(--brew-nav-surface);
   pointer-events: auto;
 }
 
@@ -162,23 +196,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: var(--brew-control-height);
   padding: 0 16px;
-  border-radius: 9px;
+  border-radius: var(--brew-radius-field);
   color: var(--brew-soft);
   font-size: 0.875rem;
-  font-weight: 530;
+  font-weight: var(--brew-type-nav-weight);
   white-space: nowrap;
   text-decoration: none;
 }
 
 .app-nav-tab[aria-current='page'] {
-  background: #363636;
+  background: var(--brew-nav-active);
   color: var(--brew-ink);
 }
 
 a.app-nav-tab:hover {
-  background: #ffffff0a;
+  background: var(--brew-highlight);
   color: var(--brew-ink);
 }
 
@@ -199,7 +233,7 @@ a.app-nav-tab:hover {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--brew-space-sm);
   pointer-events: none;
 }
 
@@ -241,7 +275,7 @@ a.app-nav-tab:hover {
   overscroll-behavior: contain;
   padding: 16px 18px 11px;
   border: 1px solid var(--brew-line);
-  border-radius: 20px;
+  border-radius: var(--brew-radius-panel);
   background: linear-gradient(145deg, #222222f0, #141414ed 78%);
   box-shadow: var(--brew-panel-shadow);
   backdrop-filter: blur(18px);
@@ -267,14 +301,14 @@ a.app-nav-tab:hover {
 .brew-eyebrow {
   color: var(--brew-soft);
   font-size: 0.65rem;
-  font-weight: 660;
+  font-weight: var(--brew-type-eyebrow-weight);
   letter-spacing: 0.13em;
   margin-bottom: 4px;
 }
 
 #brew-studio h1 {
-  font-size: clamp(1.6rem, 4vw, 2.6rem);
-  font-weight: 565;
+  font-size: var(--brew-type-studio-title);
+  font-weight: var(--brew-type-studio-title-weight);
   line-height: 1.05;
   letter-spacing: -0.035em;
 }
@@ -302,7 +336,7 @@ a.app-nav-tab:hover {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: start;
-  gap: 8px;
+  gap: var(--brew-space-sm);
 }
 
 :is(#brew-studio, .brew-library) :is(.label, .brew-field-label) {
@@ -310,7 +344,7 @@ a.app-nav-tab:hover {
   min-width: 0;
   color: var(--brew-soft);
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: var(--brew-type-label-weight);
 }
 
 #brew-studio .fieldset {
@@ -320,10 +354,10 @@ a.app-nav-tab:hover {
 .brew-input {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--brew-control-height);
   padding: 8px 10px;
   border: 1px solid var(--brew-field-line);
-  border-radius: 9px;
+  border-radius: var(--brew-radius-field);
   background: var(--brew-inset);
   color: var(--brew-ink);
   box-shadow: none;
@@ -364,7 +398,7 @@ a.app-nav-tab:hover {
   color: var(--brew-primary-ink);
   border-color: transparent;
   box-shadow: none;
-  font-weight: 630;
+  font-weight: var(--brew-type-primary-action-weight);
 }
 
 #brew-studio .brew-primary {
@@ -373,7 +407,7 @@ a.app-nav-tab:hover {
 }
 #brew-studio .brew-primary:hover:not(:disabled),
 .library-primary:hover:not(:disabled) {
-  background: #ffffff;
+  background: var(--brew-primary-hover);
   color: var(--brew-primary-ink);
 }
 .brew-primary span {
@@ -432,7 +466,7 @@ a.app-nav-tab:hover {
   margin-block: 5px 9px;
   padding: 8px;
   border: 1px solid var(--brew-line);
-  border-radius: 9px;
+  border-radius: var(--brew-radius-field);
 }
 
 .brew-pour-row legend {
@@ -477,7 +511,7 @@ a.app-nav-tab:hover {
 .brew-stats div {
   padding: 7px 9px;
   border: 1px solid var(--brew-line);
-  border-radius: 9px;
+  border-radius: var(--brew-radius-field);
   background: var(--brew-inset);
   font-variant-numeric: tabular-nums;
 }
@@ -486,7 +520,7 @@ a.app-nav-tab:hover {
   display: block;
   color: var(--brew-ink);
   font-size: 1.15rem;
-  font-weight: 530;
+  font-weight: var(--brew-type-stat-weight);
   letter-spacing: -0.045em;
 }
 .brew-stats small {
@@ -530,7 +564,7 @@ a.app-nav-tab:hover {
 /* The notebook and timer use the same navigation and palette as studio. */
 .brew-library {
   min-height: 100dvh;
-  background: radial-gradient(ellipse at 12% 0%, #222222, #141414 46%, #0d0d0d 90%);
+  background: var(--brew-library-background);
   padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
     max(48px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
@@ -557,8 +591,8 @@ a.app-nav-tab:hover {
 
 .library-heading h1 {
   margin: 6px 0 8px;
-  font-size: clamp(2rem, 4vw, 3.25rem);
-  font-weight: 560;
+  font-size: var(--brew-type-page-title);
+  font-weight: var(--brew-type-page-title-weight);
   line-height: 1.08;
   letter-spacing: -0.04em;
   overflow-wrap: anywhere;
@@ -574,7 +608,7 @@ a.app-nav-tab:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: var(--brew-control-height);
   padding: 9px 15px;
   font-size: 0.875rem;
   text-decoration: none;
@@ -588,7 +622,7 @@ a.app-nav-tab:hover {
 }
 
 .library-danger {
-  color: #f0b7b7;
+  color: var(--brew-danger-ink);
 }
 
 .library-search {
@@ -620,7 +654,7 @@ a.app-nav-tab:hover {
 .storage-status {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--brew-space-sm);
   font-size: 0.82rem;
   color: var(--brew-soft);
   white-space: nowrap;
@@ -637,7 +671,7 @@ a.app-nav-tab:hover {
 .library-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
-  gap: 16px;
+  gap: var(--brew-space-lg);
 }
 
 .recipe-grid {
@@ -648,8 +682,8 @@ a.app-nav-tab:hover {
   min-width: 0;
   padding: 21px;
   border: 1px solid var(--brew-line);
-  border-radius: 16px;
-  background: #191919;
+  border-radius: var(--brew-radius-card);
+  background: var(--brew-card);
   overflow-wrap: anywhere;
 }
 
@@ -657,7 +691,7 @@ a.app-nav-tab:hover {
   margin: 5px 0 9px;
   color: var(--brew-ink);
   font-size: 1.45rem;
-  font-weight: 570;
+  font-weight: var(--brew-type-card-title-weight);
   line-height: 1.16;
   letter-spacing: -0.035em;
 }
@@ -671,7 +705,7 @@ a.app-nav-tab:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--brew-space-sm);
   min-height: 26px;
 }
 
@@ -682,7 +716,7 @@ a.app-nav-tab:hover {
 
 .revision-tag {
   padding: 3px 8px;
-  border-radius: 7px;
+  border-radius: var(--brew-radius-chip);
   background: #ffffff0b;
   color: var(--brew-soft);
   font-size: 0.76rem;
@@ -706,7 +740,7 @@ a.app-nav-tab:hover {
 .recipe-metrics dd {
   margin: 5px 0 0;
   font-variant-numeric: tabular-nums;
-  font-weight: 580;
+  font-weight: var(--brew-type-measure-weight);
   font-size: 1.25rem;
 }
 
@@ -722,7 +756,7 @@ a.app-nav-tab:hover {
 
 .library-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--brew-space-sm);
   flex-wrap: wrap;
   margin-top: 14px;
 }
@@ -755,7 +789,7 @@ a.app-nav-tab:hover {
   min-height: 205px;
   padding: 36px 20px;
   border: 1px dashed var(--brew-line-strong);
-  border-radius: 16px;
+  border-radius: var(--brew-radius-card);
   text-align: center;
 }
 
@@ -769,7 +803,7 @@ a.app-nav-tab:hover {
 .notebook-empty h2 {
   font-size: 1.2rem;
   margin: 0 0 8px;
-  font-weight: 570;
+  font-weight: var(--brew-type-card-title-weight);
 }
 
 .notebook-empty p {
@@ -790,7 +824,7 @@ a.app-nav-tab:hover {
   margin-block: 18px 14px;
   padding: 12px;
   border: 1px solid var(--brew-line);
-  border-radius: 10px;
+  border-radius: var(--brew-radius-control);
   background: var(--brew-inset);
   color: var(--brew-soft);
   font-size: 0.875rem;
@@ -823,14 +857,14 @@ a.app-nav-tab:hover {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   align-items: start;
-  gap: 20px;
+  gap: var(--brew-space-xl);
 }
 
 .timer-readout,
 .timer-timeline {
   padding: clamp(20px, 4vw, 32px);
-  border-radius: 20px;
-  background: #191919;
+  border-radius: var(--brew-radius-panel);
+  background: var(--brew-card);
 }
 
 .timer-readout {
@@ -841,11 +875,11 @@ a.app-nav-tab:hover {
 .timer-clock {
   display: block;
   margin: 10px 0 12px;
-  font-size: clamp(4.8rem, 10vw, 7.2rem);
-  font-weight: 500;
+  font-size: var(--brew-type-clock-size);
+  font-weight: var(--brew-type-clock-weight);
   line-height: 0.96;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.045em;
+  letter-spacing: var(--brew-type-clock-tracking);
 }
 
 #timer-cue {
@@ -863,7 +897,7 @@ a.app-nav-tab:hover {
 .timer-instruction strong {
   display: block;
   font-size: 2.15rem;
-  font-weight: 580;
+  font-weight: var(--brew-type-measure-weight);
   font-variant-numeric: tabular-nums;
 }
 
@@ -891,13 +925,13 @@ a.app-nav-tab:hover {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--brew-space-md);
   margin-bottom: 14px;
 }
 
 .timer-schedule-heading h2 {
   font-size: 1.125rem;
-  font-weight: 580;
+  font-weight: var(--brew-type-section-title-weight);
 }
 
 .timer-schedule-heading span {
@@ -915,7 +949,7 @@ a.app-nav-tab:hover {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: var(--brew-space-md);
   min-height: 68px;
   padding: 12px;
   border-bottom: 1px solid var(--brew-line);
@@ -926,7 +960,7 @@ a.app-nav-tab:hover {
 .timer-steps li[aria-current='step'] {
   border-radius: 12px;
   border: 1px solid var(--brew-line-strong);
-  background: #303030;
+  background: var(--brew-selected);
   color: var(--brew-ink);
 }
 
@@ -935,8 +969,8 @@ a.app-nav-tab:hover {
 }
 
 .timer-step-time {
-  font-size: 1.35rem;
-  font-weight: 580;
+  font-size: var(--brew-type-step-size);
+  font-weight: var(--brew-type-measure-weight);
 }
 
 .timer-step-time small {
@@ -969,7 +1003,7 @@ a.app-nav-tab:hover {
 
 .timer-form {
   display: grid;
-  gap: 12px;
+  gap: var(--brew-space-md);
   margin: 12px 0;
 }
 
@@ -983,13 +1017,13 @@ a.app-nav-tab:hover {
   }
   .brew-dock {
     padding: 12px 12px 9px;
-    border-radius: 16px;
+    border-radius: var(--brew-radius-card);
   }
   .brew-dock-heading {
     margin-bottom: 7px;
   }
   .app-navigation {
-    gap: 8px;
+    gap: var(--brew-space-sm);
   }
 
   .app-navigation.immersive {
@@ -997,7 +1031,7 @@ a.app-nav-tab:hover {
   }
 
   .brew-brand {
-    font-size: 0.74rem;
+    font-size: var(--brew-type-brand-size-small);
     gap: 5px;
   }
 
@@ -1019,7 +1053,7 @@ a.app-nav-tab:hover {
     padding-inline: 9px;
   }
   #brew-studio .brew-cameras button {
-    min-height: 44px;
+    min-height: var(--brew-control-height);
   }
   .brew-grid {
     gap: 5px;
@@ -1038,7 +1072,7 @@ a.app-nav-tab:hover {
     font-size: 0.61rem;
   }
   .brew-stats {
-    gap: 4px;
+    gap: var(--brew-space-xs);
   }
   .brew-stats div {
     padding: 5px;
@@ -1053,7 +1087,7 @@ a.app-nav-tab:hover {
     padding-inline: 7px;
   }
   .brew-transport {
-    gap: 4px;
+    gap: var(--brew-space-xs);
   }
   .brew-transport output {
     font-size: 0.69rem;
@@ -1088,7 +1122,7 @@ a.app-nav-tab:hover {
 
   .timer-layout {
     grid-template-columns: 1fr;
-    gap: 16px;
+    gap: var(--brew-space-lg);
   }
 
   .timer-readout,
@@ -1113,7 +1147,7 @@ a.app-nav-tab:hover {
 /* One instrument: unboxed measurements and a progressive disclosure rail. */
 #brew-setup {
   display: grid;
-  gap: 8px;
+  gap: var(--brew-space-sm);
 }
 
 .brew-dock:has(#brew-setup:not([hidden])) :is(.brew-eyebrow, .brew-fineprint) {
@@ -1147,13 +1181,13 @@ a.app-nav-tab:hover {
   min-height: 52px;
   cursor: text;
   padding-inline: 3px;
-  border-radius: 7px;
+  border-radius: var(--brew-radius-chip);
 }
 
 .brew-measure:focus-within {
   outline: 2px solid var(--brew-accent);
   outline-offset: -2px;
-  background: #ffffff0c;
+  background: var(--brew-highlight-strong);
 }
 
 .brew-measure:hover:not(:focus-within) {
@@ -1166,12 +1200,12 @@ a.app-nav-tab:hover {
   max-width: 100%;
   align-items: baseline;
   justify-content: center;
-  gap: 2px;
+  gap: var(--brew-type-unit-gap);
   color: var(--brew-ink);
-  font-size: clamp(1.11rem, 2.45vw, 1.59rem);
-  font-weight: 630;
+  font-size: var(--brew-type-reading-size);
+  font-weight: var(--brew-type-reading-weight);
   line-height: 1.12;
-  letter-spacing: -0.035em;
+  letter-spacing: var(--brew-type-reading-tracking);
 }
 
 .brew-measure-value input {
@@ -1198,11 +1232,14 @@ a.app-nav-tab:hover {
   outline: none;
 }
 .brew-measure-value > span {
-  font-size: 0.82em;
+  font-size: var(--brew-type-unit-scale);
+  color: var(--brew-type-unit-color);
 }
 .brew-measure-label {
   color: var(--brew-soft);
-  font-size: 0.82rem;
+  font-size: var(--brew-type-measure-label-size);
+  text-transform: var(--brew-type-measure-label-case);
+  letter-spacing: var(--brew-type-measure-label-tracking);
 }
 
 .brew-start-action {
@@ -1215,7 +1252,7 @@ a.app-nav-tab:hover {
 #brew-studio #brew-start {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--brew-control-height);
   padding-inline: 12px;
   border-color: transparent;
   border-radius: 11px;
@@ -1226,7 +1263,7 @@ a.app-nav-tab:hover {
 }
 
 #brew-studio #brew-start:hover:not(:disabled) {
-  background: #ffffff;
+  background: var(--brew-primary-hover);
 }
 
 .brew-tool-rail {
@@ -1251,7 +1288,7 @@ a.app-nav-tab:hover {
 .brew-tool-rail > details > summary {
   display: grid;
   place-items: center;
-  min-height: 44px;
+  min-height: var(--brew-control-height);
   padding: 4px;
   color: var(--brew-soft);
   font-size: 0.85rem;
@@ -1276,7 +1313,7 @@ a.app-nav-tab:hover {
 .brew-tool-rail > details > summary:hover,
 .brew-tool-rail > details[open] > summary {
   color: var(--brew-ink);
-  background: #ffffff0a;
+  background: var(--brew-highlight);
   text-decoration: none;
 }
 
@@ -1302,7 +1339,7 @@ a.app-nav-tab:hover {
   padding: 0 20px 20px;
   border: 1px solid var(--brew-line-strong);
   border-radius: 18px;
-  background: #1a1a1a;
+  background: var(--brew-surface);
   box-shadow: var(--brew-panel-shadow);
   scrollbar-width: thin;
 }
@@ -1314,18 +1351,18 @@ a.app-nav-tab:hover {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--brew-space-md);
   padding: 18px 0 14px;
   margin-bottom: 18px;
   border-bottom: 1px solid var(--brew-line);
-  background: #1a1a1a;
+  background: var(--brew-surface);
 }
 
 .inspector-heading h2 {
   margin: 0;
   color: var(--brew-ink);
   font-size: 1.2rem;
-  font-weight: 580;
+  font-weight: var(--brew-type-section-title-weight);
   letter-spacing: -0.025em;
 }
 
@@ -1337,17 +1374,17 @@ a.app-nav-tab:hover {
 #brew-studio .inspector-close {
   flex: 0 0 44px;
   width: 44px;
-  min-height: 44px;
+  min-height: var(--brew-control-height);
   padding: 0;
   border-color: transparent;
-  background: #ffffff0a;
+  background: var(--brew-highlight);
   font-size: 1.5rem;
   line-height: 1;
 }
 
 .inspector-section {
   display: grid;
-  gap: 12px;
+  gap: var(--brew-space-md);
   margin-bottom: 22px;
 }
 
@@ -1364,7 +1401,7 @@ a.app-nav-tab:hover {
 
 .inspector-total {
   font-variant-numeric: tabular-nums;
-  font-weight: 560;
+  font-weight: var(--brew-type-page-title-weight);
 }
 
 .equipment-field,
@@ -1458,7 +1495,7 @@ a.app-nav-tab:hover {
     }
 
     .brew-dock:has(#brew-setup:not([hidden])) h1 {
-      font-size: clamp(1.35rem, 2.55vw, 2.14rem);
+      font-size: var(--brew-type-studio-title-wide);
       line-height: 1.1;
     }
 
@@ -1498,7 +1535,7 @@ a.app-nav-tab:hover {
     background: linear-gradient(var(--brew-line), var(--brew-line)) left center / 1px 26px no-repeat;
   }
   .brew-measure:not(:first-child):focus-within {
-    background: #ffffff0c;
+    background: var(--brew-highlight-strong);
   }
   #brew-start {
     max-width: 36rem;
@@ -1510,7 +1547,7 @@ a.app-nav-tab:hover {
     font-size: 0.73rem;
   }
   .brew-measure-value {
-    font-size: 1.05rem;
+    font-size: var(--brew-type-reading-size-small);
   }
 }
 
@@ -1521,7 +1558,7 @@ a.app-nav-tab:hover {
 }
 
 .brew-dock:has(#brew-playback:not([hidden])) h1 {
-  font-size: clamp(1.35rem, 2.65vw, 2rem);
+  font-size: var(--brew-type-replay-title);
   line-height: 1.12;
 }
 
@@ -1544,7 +1581,7 @@ a.app-nav-tab:hover {
 
 #brew-playback .brew-stats span {
   font-size: clamp(0.94rem, 2.1vw, 1.5rem);
-  font-weight: 630;
+  font-weight: var(--brew-type-reading-weight);
   line-height: 1.12;
   white-space: nowrap;
 }
@@ -1559,7 +1596,7 @@ a.app-nav-tab:hover {
 }
 
 #brew-studio #brew-playback .brew-transport button {
-  min-height: 44px;
+  min-height: var(--brew-control-height);
 }
 
 #brew-studio #brew-play {
@@ -1574,7 +1611,7 @@ a.app-nav-tab:hover {
   background: #fff;
 }
 #brew-playback .brew-transport input[type='range'] {
-  min-height: 44px;
+  min-height: var(--brew-control-height);
 }
 
 #brew-playback .brew-steps {
@@ -1702,7 +1739,7 @@ a.app-nav-tab:hover {
   #brew-studio #brew-playback .brew-transport button,
   #brew-studio #brew-playback .brew-steps button,
   #brew-model > summary {
-    min-height: 44px;
+    min-height: var(--brew-control-height);
   }
   #brew-model > summary {
     padding-block: 7px;
@@ -1717,14 +1754,14 @@ a.app-nav-tab:hover {
   gap: 10px;
   padding: 8px 10px;
   border: 1px solid #a0a0a0;
-  border-radius: 10px;
-  background: #292929;
-  color: #f3f3f3;
+  border-radius: var(--brew-radius-control);
+  background: var(--brew-active);
+  color: var(--brew-ink);
 }
 .brew-validation-copy {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--brew-space-sm);
   min-width: 0;
 }
 .brew-validation-icon {
@@ -1754,7 +1791,7 @@ a.app-nav-tab:hover {
   flex-shrink: 0;
 }
 #brew-studio .brew-validation-actions button {
-  min-height: 44px;
+  min-height: var(--brew-control-height);
   white-space: nowrap;
   font-size: 0.8rem;
 }

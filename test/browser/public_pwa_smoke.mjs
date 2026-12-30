@@ -229,6 +229,49 @@ try {
   });
   await call('Page.reload');
   await until(ready, 'cached studio reload with server offline');
+
+  // Each edition uses the same semantic font roles. The precision profile
+  // changes secondary labels and readouts without changing primary titles.
+  await evaluate("document.documentElement.dataset.coffeeTheme = 'precision'");
+  await until(
+    () =>
+      evaluate(
+        "[...document.fonts].some(face => face.family.includes('Barlow Condensed') && face.status === 'loaded')"
+      ),
+    'precision font loaded offline'
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('#brew-studio h1')).fontFamily"),
+    /Geist/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.app-nav-tab')).fontFamily"),
+    /Barlow Condensed/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.brew-measure-value')).fontFamily"),
+    /Barlow Condensed/
+  );
+
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('#brew_title')).fontFamily"),
+    /Geist/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('#brew_coffee_g')).fontFamily"),
+    /Barlow Condensed/
+  );
+  await evaluate("document.documentElement.dataset.coffeeTheme = 'precision-hybrid'");
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.app-nav-tab')).fontFamily"),
+    /Geist/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.brew-measure-value')).fontFamily"),
+    /Barlow Condensed/
+  );
+  await evaluate('delete document.documentElement.dataset.coffeeTheme');
+
   await evaluate("document.querySelector('#brew-save-details').open=true");
   await click('#brew-save-revision');
   await until(

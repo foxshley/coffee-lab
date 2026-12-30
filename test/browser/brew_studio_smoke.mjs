@@ -177,6 +177,42 @@ try {
   await call('Page.navigate', { url: endpoint.href });
   await until(ready, 'baseline loaded and hooks mounted');
 
+  // The Phoenix edition consumes the same theme roles as the standalone PWA.
+  await evaluate("document.documentElement.dataset.coffeeTheme = 'precision'");
+  await until(
+    () =>
+      evaluate(
+        "[...document.fonts].some(face => face.family.includes('Barlow Condensed') && face.status === 'loaded')"
+      ),
+    'precision font ready'
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('#brew-studio h1')).fontFamily"),
+    /Geist/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.app-nav-tab')).fontFamily"),
+    /Barlow Condensed/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.brew-measure-value')).fontFamily"),
+    /Barlow Condensed/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('#brew_title')).fontFamily"),
+    /Geist/
+  );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('#brew_coffee_g')).fontFamily"),
+    /Barlow Condensed/
+  );
+  await evaluate("document.documentElement.dataset.coffeeTheme = 'precision-hybrid'");
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('.app-nav-tab')).fontFamily"),
+    /Geist/
+  );
+  await evaluate('delete document.documentElement.dataset.coffeeTheme');
+
   assert.equal(await shot('#brew-scene'), true, 'WebGL canvas active');
   assert.deepEqual(
     await evaluate(`(() => {

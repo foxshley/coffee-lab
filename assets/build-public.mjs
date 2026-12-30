@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import sveltePlugin from 'esbuild-svelte';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +31,10 @@ const result = await build({
 const script =
   '/' + basename(Object.keys(result.metafile.outputs).find((file) => file.endsWith('.js')));
 const styles = Buffer.concat([
+  await readFile(resolve(assets, 'css/fonts.css')),
+  Buffer.from('\n'),
+  await readFile(resolve(assets, 'css/theme.css')),
+  Buffer.from('\n'),
   await readFile(resolve(assets, 'css/public.css')),
   Buffer.from('\n'),
   await readFile(resolve(assets, 'css/brew.css'))
@@ -42,19 +46,30 @@ await writeFile(resolve(output, stylesheet.slice(1)), styles);
 const staticFiles = ['icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
 for (const file of staticFiles) await cp(resolve(source, file), resolve(output, file));
 
-const font = 'fonts/geist-sans-v1.9.2.woff2';
-await cp(resolve(assets, '../priv/static', font), resolve(output, font));
-await cp(
-  resolve(assets, '../priv/static/fonts/geist-OFL.txt'),
-  resolve(output, 'fonts/geist-OFL.txt')
-);
+// Copy the shared font assets and license notices. Cache every font so
+// optional typography themes remain available without a connection.
+const fontDirectory = resolve(assets, '../priv/static/fonts');
+const fontFiles = (await readdir(fontDirectory, { withFileTypes: true }))
+  .filter((file) => file.isFile() && /\.(woff2|txt)$/.test(file.name))
+  .map((file) => 'fonts/' + file.name)
+  .sort();
+
+for (const file of fontFiles) {
+  await cp(resolve(assets, '../priv/static', file), resolve(output, file));
+}
 
 const html = (await readFile(resolve(source, 'index.html'), 'utf8'))
   .replace('__STYLESHEET__', stylesheet)
   .replace('__SCRIPT__', script);
 await writeFile(resolve(output, 'index.html'), html);
 
-const files = ['/', script, stylesheet, ...staticFiles.map((file) => '/' + file), '/' + font];
+const files = [
+  '/',
+  script,
+  stylesheet,
+  ...staticFiles.map((file) => '/' + file),
+  ...fontFiles.map((file) => '/' + file)
+];
 const digest = createHash('sha256');
 
 for (const file of files) {

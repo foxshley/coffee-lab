@@ -1,0 +1,141 @@
+/* Shared design tokens for the studio, notebook, catalog and timer.
+   A theme changes the values here, while components own their arrangement. */
+:root {
+  /* Type families are assigned by purpose rather than by component. */
+  --brew-font-geist: Geist, ui-sans-serif, system-ui, sans-serif;
+  --brew-font-barlow: 'Barlow Condensed', var(--brew-font-geist);
+  --brew-font-primary: var(--brew-font-geist);
+  --brew-font-secondary: var(--brew-font-primary);
+  --brew-font-heading: var(--brew-font-primary);
+  --brew-font-instrument: var(--brew-font-primary);
+  --brew-font-brand: var(--brew-font-primary);
+  --brew-font-unit: var(--brew-font-primary);
+
+  /* Typography scale */
+  --brew-type-brand-size: 0.83rem;
+  --brew-type-brand-size-small: 0.74rem;
+  --brew-type-brand-weight: 620;
+  --brew-type-brand-tracking: 0.105em;
+  --brew-type-brand-mark-radius: 50%;
+  --brew-type-brand-mark-rotation: 0deg;
+  --brew-type-brand-mark-border: 1.5px;
+  --brew-type-studio-title: clamp(1.6rem, 4vw, 2.6rem);
+  --brew-type-studio-title-wide: clamp(1.35rem, 2.55vw, 2.14rem);
+  --brew-type-replay-title: clamp(1.35rem, 2.65vw, 2rem);
+  --brew-type-page-title: clamp(2rem, 4vw, 3.25rem);
+  --brew-type-studio-title-weight: 565;
+  --brew-type-page-title-weight: 560;
+  --brew-type-card-title-weight: 570;
+  --brew-type-section-title-weight: 580;
+  --brew-type-control-weight: 510;
+  --brew-type-control-active-weight: 620;
+  --brew-type-primary-action-weight: 630;
+  --brew-type-nav-weight: 530;
+  --brew-type-label-weight: 500;
+  --brew-type-eyebrow-weight: 660;
+  --brew-type-reading-size: clamp(1.11rem, 2.45vw, 1.59rem);
+  --brew-type-reading-size-small: 1.05rem;
+  --brew-type-reading-weight: 630;
+  --brew-type-reading-tracking: -0.035em;
+  --brew-type-unit-scale: 0.82em;
+  --brew-type-unit-gap: 2px;
+  --brew-type-unit-color: var(--brew-ink);
+  --brew-type-measure-label-size: 0.82rem;
+  --brew-type-measure-label-case: none;
+  --brew-type-measure-label-tracking: normal;
+  --brew-type-clock-size: clamp(4.8rem, 10vw, 7.2rem);
+  --brew-type-clock-weight: 500;
+  --brew-type-clock-tracking: -0.045em;
+  --brew-type-step-size: 1.35rem;
+  --brew-type-stat-weight: 530;
+  --brew-type-measure-weight: 580;
+
+  /* Palette */
+  --brew-ink: #f3f3f3;
+  --brew-soft: #bdbdbd;
+  --brew-accent: #ededed;
+  --brew-active: #292929;
+  --brew-primary-bg: #efefed;
+  --brew-primary-ink: #191919;
+  --brew-active-line: #8c8c8c;
+  --brew-line: #ffffff20;
+  --brew-line-strong: #ffffff46;
+  --brew-field-line: #ffffff48;
+  --brew-surface: #1a1a1a;
+  --brew-hover: #333333;
+  --brew-inset: #0e0e0e;
+  --brew-glass: #121212ee;
+  --brew-shadow: 0 2px 6px #0004, inset 0 1px #ffffff10;
+  --brew-panel-shadow: 0 16px 44px #0008;
+  --brew-page: #0a0a0a;
+  --brew-card: #191919;
+  --brew-nav-surface: #161616d9;
+  --brew-nav-active: #363636;
+  --brew-selected: #303030;
+  --brew-primary-hover: #ffffff;
+  --brew-danger-ink: #f0b7b7;
+  --brew-highlight: #ffffff0a;
+  --brew-highlight-strong: #ffffff0c;
+  --brew-studio-background: radial-gradient(ellipse at 50% 38%, #303030, #151515 52%, #0a0a0a 86%);
+  --brew-library-background: radial-gradient(ellipse at 12% 0%, #222222, #141414 46%, #0d0d0d 90%);
+
+  /* Shared spacing and shapes. Component-specific geometry stays in brew.css. */
+  --brew-space-xs: 4px;
+  --brew-space-sm: 8px;
+  --brew-space-md: 12px;
+  --brew-space-lg: 16px;
+  --brew-space-xl: 20px;
+  --brew-space-2xl: 24px;
+  --brew-radius-chip: 7px;
+  --brew-radius-field: 9px;
+  --brew-radius-control: 10px;
+  --brew-radius-nav: 13px;
+  --brew-radius-card: 16px;
+  --brew-radius-panel: 20px;
+  --brew-control-height: 44px;
+}
+
+/* Precision keeps primary text in Geist and applies the condensed face
+   to the instrument and wordmark. The secondary family is independent. */
+:root:is([data-coffee-theme='precision'], [data-coffee-theme='precision-hybrid']) {
+  --brew-font-instrument: var(--brew-font-barlow);
+  --brew-font-brand: var(--brew-font-barlow);
+  --brew-type-brand-size: 1.12rem;
+  --brew-type-brand-size-small: 0.96rem;
+  --brew-type-brand-weight: 600;
+  --brew-type-brand-tracking: 0.15em;
+  --brew-type-brand-mark-radius: 3px;
+  --brew-type-brand-mark-rotation: 45deg;
+  --brew-type-brand-mark-border: 1px;
+  --brew-type-studio-title-weight: 550;
+  --brew-type-page-title-weight: 550;
+  --brew-type-card-title-weight: 550;
+  --brew-type-section-title-weight: 550;
+  --brew-type-primary-action-weight: 530;
+  --brew-type-nav-weight: 460;
+  --brew-type-label-weight: 460;
+  --brew-type-eyebrow-weight: 460;
+  --brew-type-reading-size: clamp(1.45rem, 2.8vw, 1.9rem);
+  --brew-type-reading-size-small: 1.2rem;
+  --brew-type-reading-weight: 500;
+  --brew-type-reading-tracking: 0;
+  --brew-type-unit-scale: 0.68em;
+  --brew-type-unit-gap: 4px;
+  --brew-type-unit-color: var(--brew-soft);
+  --brew-type-measure-label-size: 0.74rem;
+  --brew-type-measure-label-case: uppercase;
+  --brew-type-measure-label-tracking: 0.06em;
+  --brew-type-clock-size: clamp(5.7rem, 12vw, 8rem);
+  --brew-type-clock-tracking: 0;
+  --brew-type-step-size: 1.65rem;
+  --brew-type-stat-weight: 500;
+  --brew-type-measure-weight: 500;
+}
+
+:root[data-coffee-theme='precision'] {
+  --brew-font-secondary: var(--brew-font-barlow);
+  --brew-type-control-weight: 500;
+  --brew-type-nav-weight: 500;
+  --brew-type-label-weight: 500;
+  --brew-type-eyebrow-weight: 500;
+}
