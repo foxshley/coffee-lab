@@ -18,6 +18,8 @@
     .brew-field-label,
     .label,
     .brew-eyebrow,
+    .brew-dock-context,
+    .library-heading p,
     .brew-measure-label,
     .recipe-metrics dt,
     .revision-tag,
@@ -320,7 +322,7 @@ a.app-nav-tab:hover {
   gap: 2px 9px;
   margin-top: 4px;
   color: var(--brew-soft);
-  font-size: 0.84rem;
+  font-size: var(--brew-type-context-size);
 }
 
 #brew-ratio-panel {

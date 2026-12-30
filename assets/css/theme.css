@@ -32,6 +32,7 @@
   --brew-type-primary-action-weight: 630;
   --brew-type-nav-weight: 530;
   --brew-type-label-weight: 500;
+  --brew-type-context-size: 0.84rem;
   --brew-type-eyebrow-weight: 660;
   --brew-type-reading-size: clamp(1.11rem, 2.45vw, 1.59rem);
   --brew-type-reading-size-small: 1.05rem;
@@ -134,6 +135,7 @@
 
 :root[data-coffee-theme='precision'] {
   --brew-font-secondary: var(--brew-font-barlow);
+  --brew-type-context-size: 0.96rem;
   --brew-type-control-weight: 500;
   --brew-type-nav-weight: 500;
   --brew-type-label-weight: 500;

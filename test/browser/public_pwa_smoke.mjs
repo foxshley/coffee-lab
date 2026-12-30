@@ -261,6 +261,10 @@ try {
     await evaluate("getComputedStyle(document.querySelector('#brew_coffee_g')).fontFamily"),
     /Barlow Condensed/
   );
+  assert.match(
+    await evaluate("getComputedStyle(document.querySelector('#brew-subtitle')).fontFamily"),
+    /Barlow Condensed/
+  );
   await evaluate("document.documentElement.dataset.coffeeTheme = 'precision-hybrid'");
   assert.match(
     await evaluate("getComputedStyle(document.querySelector('.app-nav-tab')).fontFamily"),
