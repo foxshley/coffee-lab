@@ -368,6 +368,22 @@ try {
         name + ' inspector fits horizontally'
       );
       await screenshot(width + 'x' + height + '-' + name);
+      if (name === 'templates') {
+        assert.equal(
+          await evaluate(
+            "Array.from(document.querySelectorAll('[data-template] strong')).filter(e=>e.textContent.trim()==='V60 Daily').length"
+          ),
+          1
+        );
+      }
+      if (name === 'model') {
+        const flow = '[data-model-group="flow"]';
+        assert.equal(await evaluate(`document.querySelector('${flow}').open`), false);
+        await click(flow + ' > summary');
+        assert.equal(await evaluate(`document.querySelector('${flow}').open`), true);
+        await screenshot(width + 'x' + height + '-model-expanded');
+        await click(flow + ' > summary');
+      }
       if (name === 'equipment') {
         const picker = '[data-equipment-picker="dripper"]';
         await click(picker + ' [data-selected-model]');
@@ -695,6 +711,16 @@ try {
   assert.equal(stored.title, 'Café Test');
   assert.match(stored.recipe_slug, /^cafe-test-[a-z0-9]+$/);
   assert.ok(stored.recipe_slug.length <= 80);
+
+  // Incomplete drawdown text must count as an unsaved change.
+  await click('#brew-save-details .inspector-close');
+  await click('#brew-pour-details > summary');
+  await fill('#brew_target_min', '2');
+  await click('#brew-pour-details .inspector-close');
+  await click('a[href="#recipes"]');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'incomplete timing draft protection');
+  await click('#brew-leave-discard');
+  await until(() => loaded('.library-heading h1'), 'discard invalid drawdown');
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);
 

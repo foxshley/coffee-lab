@@ -77,6 +77,15 @@
   let effective = $derived(effectiveModelSettings(draft, fields));
   let manualConductance = $derived(fields.drain_conductance_g_s_per_cm != null);
 
+  function summaryValue(section: ModelGroup): string {
+    const value = effective[section.keys[0]].value;
+    if (section.id === 'agitation' && value != null) {
+      return value === 0 ? 'Visual only' : `${display(value * 100)}% greater bed resistance`;
+    }
+
+    return `${display(value)} ${section.unit}`;
+  }
+
   function overrideLabel(section: ModelGroup) {
     const count = section.keys.filter((key) => fields[key] != null).length;
     return count ? `${count} custom` : 'Auto';
@@ -139,8 +148,7 @@
       <span>
         <strong>{section.label}</strong>
         <small>
-          {display(effective[section.keys[0]].value)}
-          {section.unit} · {effective[section.keys[0]].source}
+          {summaryValue(section)} · {effective[section.keys[0]].source}
         </small>
       </span>
       <span class="model-mode-label">{overrideLabel(section)}</span>
