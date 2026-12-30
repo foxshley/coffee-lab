@@ -47,6 +47,11 @@
     unavailable: { '3d': false, '2d': false }
   });
 
+  function selectCamera(mode: CameraMode) {
+    cameraMode = mode;
+    renderLoop?.wake();
+  }
+
   const cameras: CameraMode[] = ['auto', 'overhead', 'macro'];
   const views: ViewMode[] = ['3d', '2d'];
   let renderLoop: ReturnType<typeof mountRenderLoop> | undefined;
@@ -66,15 +71,18 @@
       if (!stage) return;
 
       const area = stage.getBoundingClientRect();
-      const controls = viewControls.getBoundingClientRect();
+      const controls = viewControls.hidden ? area.top : viewControls.getBoundingClientRect().bottom;
+      const navigation = stage.querySelector('.app-navigation')?.getBoundingClientRect();
       const panel = stage.querySelector<HTMLElement>('details[open] > .brew-inspector');
       const sheet = panel?.getBoundingClientRect();
-      const top = Math.max(0, controls.bottom - area.top + 9);
-      const bottom = Math.min(area.height, dockTop() - area.top - 12);
+      const top = Math.max(0, Math.max(controls, navigation?.bottom ?? area.top) - area.top + 9);
+      const bottom = Math.max(top + 1, Math.min(area.height, dockTop() - area.top - 12));
       let right = area.width;
 
-      if (sheet && sheet.width > 0) {
-        if (area.width >= 760) right = Math.max(1, sheet.left - area.left - 18);
+      if (sheet && sheet.width > 0 && panel?.getAttribute('aria-modal') !== 'true') {
+        if (area.width >= 760 && area.height > 500) {
+          right = Math.max(1, sheet.left - area.left - 18);
+        }
       }
 
       sceneViewport = { top, bottom, left: 0, right };
@@ -86,6 +94,8 @@
     if (stage) observer.observe(stage);
     if (dock) observer.observe(dock);
     observer.observe(viewControls);
+    const navigation = stage?.querySelector('.app-navigation');
+    if (navigation) observer.observe(navigation);
     for (const panel of stage?.querySelectorAll('.brew-inspector') ?? []) observer.observe(panel);
     stage?.addEventListener('toggle', measureScene, true);
 
@@ -174,13 +184,35 @@
         type="button"
         data-brew-camera={mode}
         aria-pressed={cameraMode === mode}
-        onclick={() => {
-          cameraMode = mode;
-          renderLoop?.wake();
-        }}
+        onclick={() => selectCamera(mode)}
       >
         {mode[0].toUpperCase() + mode.slice(1)}
       </button>
     {/each}
   </div>
+
+  <div class="brew-cameras compact-camera" hidden={view.mode !== '3d'}>
+    <label class="sr-only" for="brew-camera-select">Camera view</label>
+    <select
+      id="brew-camera-select"
+      value={cameraMode}
+      onchange={(event) => selectCamera(event.currentTarget.value as CameraMode)}
+    >
+      {#each cameras as mode}
+        <option value={mode}>{mode[0].toUpperCase() + mode.slice(1)}</option>
+      {/each}
+    </select>
+  </div>
 </div>
+
+<style>
+  #brew-camera-select {
+    min-height: var(--brew-control-height);
+    padding: 5px 10px;
+    border: 1px solid var(--brew-line-strong);
+    border-radius: var(--brew-radius-field);
+    background: var(--brew-surface);
+    color: var(--brew-ink);
+    font-size: 0.875rem;
+  }
+</style>

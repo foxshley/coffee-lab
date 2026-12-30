@@ -1,0 +1,291 @@
+/* One instrument: unboxed measurements and a progressive disclosure rail. */
+#brew-setup {
+  display: grid;
+  gap: var(--brew-space-sm);
+}
+
+.brew-dock:has(#brew-setup:not([hidden])) :is(.brew-eyebrow, .brew-fineprint) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  inset: 0 auto auto 0;
+  margin: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.brew-dock:has(#brew-setup:not([hidden])) {
+  overflow: visible;
+}
+
+.brew-measures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  font-variant-numeric: tabular-nums;
+}
+
+.brew-measure {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  min-height: 52px;
+  cursor: text;
+  padding-inline: 3px;
+  border-radius: var(--brew-radius-chip);
+}
+
+.brew-measure:focus-within {
+  outline: 2px solid var(--brew-accent);
+  outline-offset: -2px;
+  background: var(--brew-highlight-strong);
+}
+
+.brew-measure:hover:not(:focus-within) {
+  background: #ffffff08;
+}
+
+.brew-measure-value {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--brew-type-unit-gap);
+  color: var(--brew-ink);
+  font-size: var(--brew-type-reading-size);
+  font-weight: var(--brew-type-reading-weight);
+  line-height: 1.12;
+  letter-spacing: var(--brew-type-reading-tracking);
+}
+
+.brew-measure-value input {
+  field-sizing: content;
+  width: auto;
+  min-width: 1.15ch;
+  max-width: 100%;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  text-align: center;
+  font: inherit;
+}
+
+@supports not (field-sizing: content) {
+  .brew-measure-value input {
+    width: clamp(2ch, 4ch, 100%);
+  }
+}
+
+#brew-studio .brew-measure-value input:focus-visible {
+  outline: none;
+}
+.brew-measure-value > span {
+  font-size: var(--brew-type-unit-scale);
+  color: var(--brew-type-unit-color);
+}
+.brew-measure-label {
+  color: var(--brew-soft);
+  font-size: var(--brew-type-measure-label-size);
+  text-transform: var(--brew-type-measure-label-case);
+  letter-spacing: var(--brew-type-measure-label-tracking);
+}
+
+.brew-start-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+#brew-studio #brew-start {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--brew-control-height);
+  padding-inline: 12px;
+  border-color: transparent;
+  border-radius: 11px;
+  background: var(--brew-primary-bg);
+  color: var(--brew-primary-ink);
+  box-shadow: none;
+  font-size: 0.91rem;
+}
+
+#brew-studio #brew-start:hover:not(:disabled) {
+  background: var(--brew-primary-hover);
+}
+
+.brew-tool-rail {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: start;
+  border-top: 1px solid var(--brew-line);
+}
+
+.brew-tool-rail > details {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.brew-tool-rail > details[open] {
+  background: #ffffff06;
+}
+
+.brew-tool-rail > details > summary {
+  display: grid;
+  place-items: center;
+  min-height: var(--brew-control-height);
+  padding: 4px;
+  color: var(--brew-soft);
+  font-size: 0.85rem;
+  text-align: center;
+  list-style: none;
+}
+
+.brew-tool-rail > details > summary > span {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.gear-label-narrow {
+  display: none;
+}
+
+.brew-tool-rail > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.brew-tool-rail > details > summary:hover,
+.brew-tool-rail > details[open] > summary {
+  color: var(--brew-ink);
+  background: var(--brew-highlight);
+  text-decoration: none;
+}
+
+.brew-tool-rail > details > summary:focus-visible {
+  outline-offset: -3px;
+}
+
+.brew-tool-rail > details:not(:first-child):not([open]) > summary {
+  background: linear-gradient(var(--brew-line), var(--brew-line)) left center / 1px 18px no-repeat;
+}
+
+@media (min-width: 760px), (min-width: 600px) and (max-height: 500px) {
+  @supports (grid-template-columns: subgrid) {
+    /* The form keeps semantic ownership and shares its first row with the
+     dock heading using subgrid. Expanded panels occupy a lower row. */
+    .brew-dock:has(#brew-setup:not([hidden])) {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 2.35fr) minmax(124px, 0.92fr);
+      grid-template-rows: minmax(79px, auto) auto auto;
+      align-items: stretch;
+      padding: 0;
+    }
+
+    .brew-dock:has(#brew-setup:not([hidden])) .brew-dock-heading {
+      grid-area: 1 / 1 / 2 / 2;
+      align-self: center;
+      z-index: 1;
+      margin: 0;
+      padding: 14px 12px 14px clamp(14px, 2vw, 24px);
+    }
+
+    .brew-dock:has(#brew-setup:not([hidden])) h1 {
+      font-size: var(--brew-type-studio-title-wide);
+      line-height: 1.1;
+    }
+
+    #brew-setup {
+      grid-area: 1 / 1 / 4 / -1;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
+      align-items: center;
+      gap: 0;
+    }
+
+    .brew-measures {
+      grid-area: 1 / 2 / 2 / 3;
+      padding-inline: clamp(3px, 1vw, 14px);
+      border-inline: 1px solid var(--brew-line);
+    }
+
+    .brew-start-action {
+      grid-area: 1 / 3 / 2 / 4;
+      padding-inline: clamp(8px, 1.5vw, 20px);
+    }
+
+    #brew-setup > .brew-validation {
+      grid-area: 2 / 1 / 3 / -1;
+      margin: 0 24px 7px;
+    }
+
+    .brew-tool-rail {
+      grid-area: 3 / 1 / 4 / -1;
+      padding-inline: clamp(0px, 10vw, 160px);
+    }
+  }
+}
+
+@media (max-width: 759px) {
+  .brew-measure:not(:first-child) {
+    background: linear-gradient(var(--brew-line), var(--brew-line)) left center / 1px 26px no-repeat;
+  }
+  .brew-measure:not(:first-child):focus-within {
+    background: var(--brew-highlight-strong);
+  }
+  #brew-start {
+    max-width: 36rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .brew-tool-rail > details > summary {
+    font-size: 0.73rem;
+  }
+  .brew-measure-value {
+    font-size: var(--brew-type-reading-size-small);
+  }
+}
+
+/* The underline makes the instrument readings visibly editable without
+   introducing another row of controls. */
+.brew-measure-value input {
+  border-bottom: 1px dashed var(--brew-soft);
+  padding-bottom: 2px;
+}
+
+.brew-measure:focus-within .brew-measure-value input {
+  border-bottom-style: solid;
+}
+
+/* Zoomed or keyboard-constrained layouts can scroll the complete editor. */
+#brew-studio.brew-keyboard-open
+  .brew-dock:has(#brew-setup:not([hidden])):not(:has(.brew-inspector[aria-modal='true'])) {
+  overflow: auto;
+  max-height: calc(100% - 16px);
+}
+
+@media (max-height: 500px) and (min-width: 600px) {
+  .brew-dock:has(#brew-setup:not([hidden])) .brew-dock-heading {
+    padding-block: 6px;
+  }
+
+  .brew-dock:has(#brew-setup:not([hidden])) .brew-dock-context {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) and (max-height: 500px) {
+  #brew-start span {
+    display: none;
+  }
+}

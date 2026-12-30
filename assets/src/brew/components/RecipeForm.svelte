@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { mountInspectorNavigation } from './inspector-navigation';
   import type { ModelFields } from '../state/model-settings';
   import type { Recipe } from '../domain/recipe';
   import type { SaveState } from '../transport/recipe-save';
@@ -52,6 +53,8 @@
   let mismatch = $derived(waterMismatch(draft));
   let message = $derived(error || mismatch);
 
+  onMount(() => mountInspectorNavigation(form));
+
   async function focusWarning() {
     await tick();
     warning?.focus({ preventScroll: true });
@@ -66,13 +69,19 @@
     if (!invalid) return true;
 
     const details = invalid.closest('details');
-    if (details) details.open = true;
-
-    invalid.reportValidity();
+    if (details) {
+      details.open = true;
+    } else {
+      const open = form.querySelector<HTMLDetailsElement>('.brew-tool-rail > details[open]');
+      if (open) open.open = false;
+    }
     const label =
       invalid.getAttribute('aria-label') || invalid.closest('label')?.textContent?.trim();
     onError(`${label || 'Invalid recipe value'}: ${invalid.validationMessage}`);
-    void focusWarning();
+    void tick().then(() => {
+      invalid.reportValidity();
+      if (!details) void focusWarning();
+    });
 
     return false;
   }

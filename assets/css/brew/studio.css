@@ -1,0 +1,219 @@
+#brew-studio {
+  --brew-edge: max(clamp(18px, 4.5vw, 68px), env(safe-area-inset-right), env(safe-area-inset-left));
+
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--brew-studio-background);
+}
+
+#brew-studio [hidden] {
+  display: none !important;
+}
+
+#brew-scene,
+#brew-overhead-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#brew-fallback {
+  position: absolute;
+  inset: 18% 12% 42%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  color: var(--brew-soft);
+  pointer-events: none;
+}
+
+#brew-fallback p {
+  margin-block: 0.75rem 0.25rem;
+  color: var(--brew-ink);
+  font-size: 1.65rem;
+  font-weight: 550;
+  letter-spacing: -0.045em;
+}
+
+.brew-view-controls {
+  position: absolute;
+  z-index: 3;
+  top: calc(max(16px, env(safe-area-inset-top)) + 60px);
+  right: var(--brew-edge);
+  left: var(--brew-edge);
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--brew-space-sm);
+  pointer-events: none;
+}
+
+.brew-cameras {
+  display: flex;
+  gap: 2px;
+  pointer-events: auto;
+  padding: 3px;
+  border: 1px solid var(--brew-line);
+  border-radius: 12px;
+  background: #151515db;
+  backdrop-filter: blur(8px);
+}
+
+#brew-studio .brew-cameras button {
+  min-height: 40px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+#brew-studio .brew-cameras button[aria-pressed='false']:not(:hover) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.brew-dock {
+  position: absolute;
+  z-index: 4;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(1080px, calc(100% - (2 * var(--brew-edge))));
+  max-height: calc(
+    100% - max(24px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)) - 62px
+  );
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 11px;
+  border: 1px solid var(--brew-line);
+  border-radius: var(--brew-radius-panel);
+  background: linear-gradient(145deg, #222222f0, #141414ed 78%);
+  box-shadow: var(--brew-panel-shadow);
+  backdrop-filter: blur(18px);
+}
+
+.brew-dock-heading {
+  margin-bottom: 11px;
+}
+.brew-dock-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.brew-eyebrow {
+  color: var(--brew-soft);
+  font-size: 0.65rem;
+  font-weight: var(--brew-type-eyebrow-weight);
+  letter-spacing: 0.13em;
+  margin-bottom: 4px;
+}
+
+#brew-studio h1 {
+  font-size: var(--brew-type-studio-title);
+  font-weight: var(--brew-type-studio-title-weight);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+.brew-dock-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+  margin-top: 4px;
+  color: var(--brew-soft);
+  font-size: var(--brew-type-context-size);
+}
+
+#brew-ratio-panel {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#brew-ratio-panel::before {
+  content: '·';
+  margin-inline-end: 9px;
+}
+
+@media (max-width: 600px) {
+  #brew-studio {
+    --brew-edge: max(9px, env(safe-area-inset-right), env(safe-area-inset-left));
+  }
+  .brew-dock {
+    padding: 12px 12px 9px;
+    border-radius: var(--brew-radius-card);
+  }
+  .brew-dock-heading {
+    margin-bottom: 7px;
+  }
+  .brew-view-controls {
+    top: calc(max(16px, env(safe-area-inset-top)) + 60px);
+    justify-content: center;
+    gap: 6px;
+  }
+  #brew-studio #brew-views button {
+    padding-inline: 9px;
+  }
+  #brew-studio .brew-cameras button {
+    min-height: var(--brew-control-height);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .brew-dock,
+  .brew-cameras {
+    background: #121212;
+    backdrop-filter: none;
+  }
+}
+
+.compact-camera {
+  display: none;
+}
+
+/* Keep the camera selector on the same row as the render mode. */
+@media (max-width: 360px), (max-height: 500px) {
+  #brew-cameras {
+    display: none;
+  }
+
+  .compact-camera {
+    display: flex;
+  }
+
+  #brew-studio .brew-cameras button {
+    min-height: var(--brew-control-height);
+    min-width: var(--brew-control-height);
+  }
+}
+
+@media (min-width: 600px) and (max-height: 500px) {
+  .brew-view-controls {
+    top: max(16px, env(safe-area-inset-top));
+    left: calc(var(--brew-edge) + 128px);
+    right: auto;
+    flex-wrap: nowrap;
+  }
+}
+
+/* Only the on-screen keyboard reduces the studio's usable viewport. */
+#brew-studio {
+  bottom: var(--brew-keyboard-inset, 0px);
+}
+
+@media (max-width: 759px), (max-height: 500px) {
+  .brew-dock {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    padding: 10px 12px 8px;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 759px) and (max-height: 500px) {
+  .brew-view-controls {
+    left: calc(var(--brew-edge) + 112px);
+  }
+}

@@ -6,7 +6,9 @@
     if (!details) return;
 
     details.open = false;
-    details.querySelector('summary')?.focus({ preventScroll: true });
+    // Modal inspectors restore focus after their background has been released.
+    const summary = details.querySelector('summary');
+    if (!summary?.inert) summary?.focus({ preventScroll: true });
   }
 </script>
 

@@ -1,0 +1,313 @@
+/* The notebook and timer use the same navigation and palette as studio. */
+.brew-library {
+  min-height: 100dvh;
+  background: var(--brew-library-background);
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(48px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+
+.brew-library > * {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+
+.library-heading {
+  margin-block: 34px 26px;
+}
+
+.library-heading-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.library-heading-row > .library-button {
+  flex-shrink: 0;
+}
+
+.library-heading h1 {
+  margin: 6px 0 8px;
+  font-size: var(--brew-type-page-title);
+  font-weight: var(--brew-type-page-title-weight);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+
+.library-heading p,
+.library-card p,
+.library-note {
+  color: var(--brew-soft);
+}
+
+.library-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--brew-control-height);
+  padding: 9px 15px;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.library-quiet,
+.library-danger {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.library-danger {
+  color: var(--brew-danger-ink);
+}
+
+.library-search {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.library-search .fieldset {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.notebook-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.notebook-toolbar .library-search {
+  flex: 1;
+  margin: 0;
+}
+
+.storage-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--brew-space-sm);
+  font-size: 0.82rem;
+  color: var(--brew-soft);
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: var(--brew-space-lg);
+}
+
+.recipe-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+}
+
+.library-card {
+  min-width: 0;
+  padding: 21px;
+  border: 1px solid var(--brew-line);
+  border-radius: var(--brew-radius-card);
+  background: var(--brew-card);
+  overflow-wrap: anywhere;
+}
+
+.library-card h2 {
+  margin: 5px 0 9px;
+  color: var(--brew-ink);
+  font-size: 1.45rem;
+  font-weight: var(--brew-type-card-title-weight);
+  line-height: 1.16;
+  letter-spacing: -0.035em;
+}
+
+.library-card p {
+  font-size: 0.9rem;
+  margin: 6px 0;
+}
+
+.recipe-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--brew-space-sm);
+  min-height: 26px;
+}
+
+.recipe-card-head .brew-eyebrow {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.revision-tag {
+  padding: 3px 8px;
+  border-radius: var(--brew-radius-chip);
+  background: #ffffff0b;
+  color: var(--brew-soft);
+  font-size: 0.76rem;
+}
+
+.recipe-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 19px 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--brew-line);
+  border-bottom: 1px solid var(--brew-line);
+}
+
+.recipe-metrics dt {
+  color: var(--brew-soft);
+  font-size: 0.78rem;
+}
+
+.recipe-metrics dd {
+  margin: 5px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--brew-type-measure-weight);
+  font-size: 1.25rem;
+}
+
+.recipe-metrics dd small {
+  color: var(--brew-soft);
+  font-size: 0.74em;
+}
+
+.library-stats {
+  color: var(--brew-ink) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-actions {
+  display: flex;
+  gap: var(--brew-space-sm);
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.recipe-actions > .library-primary {
+  flex: 1;
+}
+
+.recipe-options {
+  margin-top: 12px;
+  border-top: 1px solid var(--brew-line);
+}
+
+.recipe-options summary,
+.notebook-utilities summary {
+  padding-block: 10px;
+  font-size: 0.875rem;
+  color: var(--brew-soft);
+  cursor: pointer;
+}
+
+.notebook-utilities {
+  margin-top: 24px;
+  padding-block: 5px;
+  border-top: 1px solid var(--brew-line);
+}
+
+.notebook-empty {
+  grid-column: 1 / -1;
+  min-height: 205px;
+  padding: 36px 20px;
+  border: 1px dashed var(--brew-line-strong);
+  border-radius: var(--brew-radius-card);
+  text-align: center;
+}
+
+.empty-recipe-mark {
+  font-size: 33px;
+  line-height: 1;
+  color: var(--brew-soft);
+  margin-bottom: 12px;
+}
+
+.notebook-empty h2 {
+  font-size: 1.2rem;
+  margin: 0 0 8px;
+  font-weight: var(--brew-type-card-title-weight);
+}
+
+.notebook-empty p {
+  color: var(--brew-soft);
+  margin-bottom: 18px;
+}
+
+.library-note {
+  margin-top: 12px;
+  font-size: 0.85rem;
+}
+
+.library-note:empty {
+  display: none;
+}
+
+.library-notice {
+  margin-block: 18px 14px;
+  padding: 12px;
+  border: 1px solid var(--brew-line);
+  border-radius: var(--brew-radius-control);
+  background: var(--brew-inset);
+  color: var(--brew-soft);
+  font-size: 0.875rem;
+}
+
+.library-back {
+  display: block;
+  width: fit-content;
+  margin-top: 22px;
+  color: var(--brew-ink);
+}
+
+.library-back:hover {
+  text-decoration: underline;
+}
+
+.library-history {
+  margin-top: 16px;
+}
+
+.library-pours {
+  margin: 12px 0 16px;
+  font-size: 0.875rem;
+  color: var(--brew-soft);
+  list-style: decimal inside;
+}
+
+@media (max-width: 600px) {
+  .library-heading {
+    margin-top: 24px;
+  }
+
+  .library-heading-row {
+    gap: 10px;
+  }
+
+  .library-heading-row > .library-button {
+    padding-inline: 11px;
+    font-size: 0.82rem;
+  }
+
+  .notebook-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .notebook-toolbar .library-search {
+    flex-basis: 100%;
+  }
+}

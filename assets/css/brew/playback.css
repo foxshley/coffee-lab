@@ -1,0 +1,366 @@
+.brew-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.brew-stats div {
+  padding: 7px 9px;
+  border: 1px solid var(--brew-line);
+  border-radius: var(--brew-radius-field);
+  background: var(--brew-inset);
+  font-variant-numeric: tabular-nums;
+}
+
+.brew-stats span {
+  display: block;
+  color: var(--brew-ink);
+  font-size: 1.15rem;
+  font-weight: var(--brew-type-stat-weight);
+  letter-spacing: -0.045em;
+}
+.brew-stats small {
+  color: var(--brew-soft);
+  font-size: 0.69rem;
+}
+
+.brew-transport {
+  margin-top: 8px;
+}
+.brew-transport :is(button, output) {
+  flex-shrink: 0;
+  font-size: 0.77rem;
+}
+.brew-transport output {
+  color: var(--brew-ink);
+  font-variant-numeric: tabular-nums;
+}
+.brew-transport input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--brew-accent);
+}
+
+.brew-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 5px;
+  margin-top: 8px;
+  max-height: 85px;
+  overflow: auto;
+}
+
+#brew-studio .brew-steps button {
+  min-height: 37px;
+  padding: 5px 8px;
+  font-size: 0.72rem;
+  text-align: left;
+}
+
+@media (max-width: 600px) {
+  .brew-stats {
+    gap: var(--brew-space-xs);
+  }
+  .brew-stats div {
+    padding: 5px;
+  }
+  .brew-stats span {
+    font-size: 0.96rem;
+  }
+  .brew-stats small {
+    font-size: 0.63rem;
+  }
+  #brew-studio .brew-transport button {
+    padding-inline: 7px;
+  }
+  .brew-transport {
+    gap: var(--brew-space-xs);
+  }
+  .brew-transport output {
+    font-size: 0.69rem;
+  }
+}
+
+/* Replay is the same instrument, with water balance taking the place of the
+   editable measurements. Keep the timeline and pour strip visually quiet. */
+.brew-dock:has(#brew-playback:not([hidden])) .brew-dock-heading {
+  margin-bottom: 8px;
+}
+
+.brew-dock:has(#brew-playback:not([hidden])) h1 {
+  font-size: var(--brew-type-replay-title);
+  line-height: 1.12;
+}
+
+#brew-playback .brew-stats {
+  gap: 0;
+}
+
+#brew-playback .brew-stats > div {
+  min-width: 0;
+  padding: 5px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+}
+
+#brew-playback .brew-stats > div + div {
+  background: linear-gradient(var(--brew-line), var(--brew-line)) left center / 1px 31px no-repeat;
+}
+
+#brew-playback .brew-stats span {
+  font-size: clamp(0.94rem, 2.1vw, 1.5rem);
+  font-weight: var(--brew-type-reading-weight);
+  line-height: 1.12;
+  white-space: nowrap;
+}
+
+#brew-playback .brew-stats small {
+  font-size: 0.72rem;
+}
+
+#brew-playback .brew-transport {
+  min-width: 0;
+  margin-top: 6px;
+}
+
+#brew-studio #brew-playback .brew-transport button {
+  min-height: var(--brew-control-height);
+}
+
+#brew-studio #brew-play {
+  width: 44px;
+  flex: 0 0 44px;
+  background: var(--brew-primary-bg);
+  color: var(--brew-primary-ink);
+  border-color: transparent;
+}
+
+#brew-studio #brew-play:hover {
+  background: #fff;
+}
+#brew-playback .brew-transport input[type='range'] {
+  min-height: var(--brew-control-height);
+}
+
+#brew-playback .brew-steps {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  margin-top: 5px;
+  padding: 2px;
+  overflow: auto;
+  max-height: none;
+}
+
+#brew-studio #brew-playback .brew-steps button {
+  flex: 1 0 auto;
+  min-height: 38px;
+  padding-inline: 10px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--brew-soft);
+  text-align: center;
+  white-space: nowrap;
+}
+
+#brew-studio #brew-playback .brew-steps button:hover,
+#brew-studio #brew-playback .brew-steps button[aria-current='step'] {
+  color: var(--brew-ink);
+  background: var(--brew-active);
+  border-color: var(--brew-line-strong);
+}
+
+#brew-model {
+  margin-top: 4px;
+  border: 0;
+  border-top: 1px solid var(--brew-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+#brew-model > summary {
+  min-height: 40px;
+  color: var(--brew-soft);
+}
+#brew-model[open] > summary {
+  color: var(--brew-ink);
+}
+
+.brew-dock:has(#brew-playback:not([hidden])) .brew-fineprint {
+  margin-top: 5px;
+}
+
+@media (min-width: 760px), (min-width: 600px) and (max-height: 500px) {
+  .brew-dock:has(#brew-playback:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 2.2fr);
+    align-items: center;
+    gap: 3px 12px;
+    padding: 12px 20px 9px;
+  }
+
+  .brew-dock:has(#brew-playback:not([hidden])) .brew-dock-heading {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+
+  /* The playback container has no semantic role; its children can share the
+     dock grid without introducing a wrapper box around the whole instrument. */
+  #brew-playback:not([hidden]) {
+    display: contents;
+  }
+  #brew-playback .brew-stats {
+    grid-area: 1 / 2;
+    border-left: 1px solid var(--brew-line);
+  }
+  #brew-playback .brew-transport {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  #brew-playback .brew-steps {
+    grid-area: 3 / 2;
+    margin: 0;
+  }
+  #brew-model {
+    grid-area: 3 / 1;
+    margin: 0;
+    border: 0;
+  }
+  #brew-model[open] {
+    grid-area: 4 / 1 / 5 / -1;
+    border-top: 1px solid var(--brew-line);
+  }
+  .brew-dock:has(#brew-model[open]) #brew-playback .brew-steps {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+  .brew-dock:has(#brew-playback:not([hidden])) .brew-fineprint {
+    grid-area: 5 / 1 / 6 / -1;
+  }
+}
+
+#brew-expand-replay {
+  display: none;
+}
+
+#brew-replay-details {
+  display: contents;
+}
+
+/* Secondary controls are available without competing with the live scene. */
+@media (max-width: 759px), (max-height: 500px) {
+  #brew-studio #brew-expand-replay {
+    display: block;
+    min-width: 44px;
+    padding-inline: 8px;
+  }
+
+  #brew-playback[data-replay-details='false'] #brew-replay-details {
+    display: none;
+  }
+
+  .brew-dock:has(#brew-playback:not([hidden])) {
+    max-height: min(70%, calc(100% - 78px));
+  }
+
+  .brew-dock:has(#brew-playback:not([hidden])) .brew-fineprint {
+    display: none;
+  }
+
+  #brew-playback .brew-transport {
+    gap: 4px;
+  }
+
+  #brew-playback .brew-transport output {
+    text-align: center;
+    font-size: 0.85rem;
+  }
+
+  #brew-studio #brew-playback .brew-transport button,
+  #brew-studio #brew-playback .brew-steps button,
+  #brew-model > summary {
+    min-height: var(--brew-control-height);
+    padding-inline: 8px;
+  }
+
+  #brew-playback .brew-stats small {
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-width: 599px), (max-width: 759px) and (min-height: 501px) {
+  #brew-playback .brew-transport {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  }
+
+  #brew-playback .brew-transport input[type='range'] {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+@media (max-width: 360px), (max-height: 500px) {
+  .brew-dock:has(#brew-playback:not([hidden])) .brew-dock-context {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #brew-playback .brew-transport output {
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .brew-dock:has(#brew-playback:not([hidden])) h1 {
+    font-size: 1.12rem;
+  }
+}
+
+@media (min-width: 600px) and (max-height: 500px) {
+  .brew-dock:has(#brew-playback:not([hidden])) {
+    padding: 8px 12px;
+  }
+
+  #brew-playback .brew-stats > div {
+    padding-block: 0;
+  }
+
+  #brew-playback .brew-stats span {
+    font-size: 1.12rem;
+  }
+
+  #brew-playback .brew-transport {
+    margin-top: 0;
+  }
+}
+
+/* Very short viewports (including desktop browser zoom) still need a
+   reachable timeline. Water readings reappear with the other replay details. */
+@media (max-width: 599px) and (max-height: 400px) {
+  #brew-playback[data-replay-details='false'] .brew-stats {
+    display: none;
+  }
+}
+
+@media (max-width: 360px), (max-height: 500px) {
+  .brew-dock:has(#brew-playback:not([hidden])) .brew-dock-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 3px;
+  }
+
+  .brew-dock:has(#brew-playback:not([hidden])) .brew-eyebrow {
+    order: 1;
+    font-size: 0.6rem;
+    letter-spacing: 0.045em;
+    margin: 0;
+  }
+}

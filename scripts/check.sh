@@ -11,7 +11,7 @@ case "${1:-}" in
     uvx --from ruff==0.11.13 ruff check setup.py deploy scripts
     uvx --from ruff==0.11.13 ruff format --check setup.py deploy scripts
     npm --prefix assets run format:check
-    prettier --check assets/css/brew.css 'test/browser/*.mjs'
+    prettier --check assets/css/brew.css 'assets/css/brew/*.css' 'test/browser/*.mjs'
     shfmt -i 2 -ci -d scripts/check.sh scripts/start_preview.sh deploy/pi/mcp-ready.sh deploy/docker/init-db.sh
     exit 0
     ;;

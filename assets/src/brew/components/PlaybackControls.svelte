@@ -17,6 +17,7 @@
 
   let { simulation, recipe, frame, running, displayCapped, onToggle, onSeek, onReset }: Props =
     $props();
+  let detailsOpen = $state(false);
   let done = $derived(frame.t >= simulation.duration_s);
   let stamp = $derived(`${formatTime(frame.t)} / ${formatTime(simulation.duration_s)}`);
   const grams = new Intl.NumberFormat(undefined, {
@@ -57,8 +58,8 @@
   );
 </script>
 
-<div id="brew-playback">
-  <div class="brew-stats" aria-label="Modeled water balance">
+<div id="brew-playback" data-replay-details={detailsOpen}>
+  <div class="brew-stats" id="brew-water-stats" aria-label="Modeled water balance">
     {#each stats as [key, label]}
       <div>
         <span id="brew-{key}">{grams.format(frame.sample[`${key}_g`])} g</span>
@@ -93,33 +94,44 @@
     />
     <output id="brew-time" for="brew-timeline">{stamp}</output>
     <button id="brew-reset" type="button" onclick={onReset}>Edit setup</button>
+    <button
+      id="brew-expand-replay"
+      type="button"
+      aria-expanded={detailsOpen}
+      aria-controls="brew-water-stats brew-replay-details"
+      onclick={() => (detailsOpen = !detailsOpen)}
+    >
+      {detailsOpen ? 'Less' : 'Details'}
+    </button>
   </div>
 
-  <div class="brew-steps" id="brew-steps" aria-label="Jump to pour">
-    {#each simulation.pours as pour, index}
-      <button
-        type="button"
-        data-brew-seek={pour.start_s}
-        aria-current={frame.step === index ? 'step' : undefined}
-        onclick={() => onSeek(pour.start_s)}
-      >
-        {formatTime(pour.start_s)} &nbsp;Pour {index + 1}
-      </button>
-    {/each}
-  </div>
-
-  <details class="brew-details brew-model" id="brew-model">
-    <summary>Model &amp; assumptions</summary>
-    <div class="brew-detail-body">
-      <p id="brew-assumptions">{assumptions}</p>
-      <p id="brew-target-drawdown">{target}</p>
-      <p>
-        The model is water-only. A grinder dial value is not a particle-size measurement. Agitation
-        can use an explicit assumption rather than a calibrated effect. No extraction or TDS is
-        predicted.
-      </p>
-
-      <MeasuredBrew {recipe} overrides={simulation.model_overrides} />
+  <div id="brew-replay-details">
+    <div class="brew-steps" id="brew-steps" aria-label="Jump to pour">
+      {#each simulation.pours as pour, index}
+        <button
+          type="button"
+          data-brew-seek={pour.start_s}
+          aria-current={frame.step === index ? 'step' : undefined}
+          onclick={() => onSeek(pour.start_s)}
+        >
+          {formatTime(pour.start_s)} &nbsp;Pour {index + 1}
+        </button>
+      {/each}
     </div>
-  </details>
+
+    <details class="brew-details brew-model" id="brew-model">
+      <summary>Model &amp; assumptions</summary>
+      <div class="brew-detail-body">
+        <p id="brew-assumptions">{assumptions}</p>
+        <p id="brew-target-drawdown">{target}</p>
+        <p>
+          The model is water-only. A grinder dial value is not a particle-size measurement.
+          Agitation can use an explicit assumption rather than a calibrated effect. No extraction or
+          TDS is predicted.
+        </p>
+
+        <MeasuredBrew {recipe} overrides={simulation.model_overrides} />
+      </div>
+    </details>
+  </div>
 </div>

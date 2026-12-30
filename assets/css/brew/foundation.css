@@ -1,0 +1,308 @@
+/* Shared components use the semantic roles defined in theme.css. */
+:where(#brew-studio, .brew-library) {
+  color: var(--brew-ink);
+  color-scheme: dark;
+  font-family: var(--brew-font-primary);
+}
+
+:is(#brew-studio, .brew-library) :is(h1, h2, h3, #brew-fallback p) {
+  font-family: var(--brew-font-heading);
+}
+
+:is(#brew-studio, .brew-library)
+  :is(
+    button,
+    summary,
+    .app-nav-tab,
+    .library-button,
+    .brew-field-label,
+    .label,
+    .brew-eyebrow,
+    .brew-dock-context,
+    .library-heading p,
+    .brew-measure-label,
+    .recipe-metrics dt,
+    .revision-tag,
+    .timer-stage-tag,
+    .brew-stats small
+  ) {
+  font-family: var(--brew-font-secondary);
+}
+
+/* Form labels describe the field, but the editable content remains primary
+   text. The compact numeric instrument inputs are the exception. */
+:is(#brew-studio, .brew-library) :is(input, select, textarea) {
+  font-family: var(--brew-font-primary);
+}
+
+:is(#brew-studio, .brew-library) .brew-measure-value input {
+  font-family: var(--brew-font-instrument);
+}
+
+:is(#brew-studio, .brew-library)
+  :is(
+    .brew-measure-value,
+    .brew-stats span,
+    .recipe-metrics dd,
+    .timer-clock,
+    .timer-instruction strong,
+    .timer-step-time,
+    .inspector-total,
+    .brew-transport output,
+    #brew-ratio-panel
+  ) {
+  font-family: var(--brew-font-instrument);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(#brew-studio, .brew-library)
+  :is(
+    .brew-measure-value > span,
+    .recipe-metrics dd small,
+    .timer-instruction strong small,
+    .timer-step-time small
+  ) {
+  font-family: var(--brew-font-unit);
+}
+
+:is(#brew-studio, .brew-library) :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--brew-accent);
+  outline-offset: 3px;
+}
+
+#brew-studio button,
+.library-button {
+  min-height: var(--brew-control-height);
+  padding: 8px 14px;
+  border: 1px solid var(--brew-line-strong);
+  border-radius: var(--brew-radius-control);
+  background: var(--brew-surface);
+  box-shadow: none;
+  color: var(--brew-ink);
+  cursor: pointer;
+  font-weight: var(--brew-type-control-weight);
+}
+
+#brew-studio button:hover,
+.library-button:hover {
+  background: var(--brew-hover);
+}
+
+#brew-studio button:disabled,
+.library-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+#brew-studio button[aria-pressed='true'],
+#brew-studio button[aria-current='step'] {
+  border-color: var(--brew-active-line);
+  background: var(--brew-active);
+  color: var(--brew-ink);
+  font-weight: var(--brew-type-control-active-weight);
+}
+
+.brew-actions,
+.brew-fineprint,
+.brew-transport {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 9px;
+}
+
+.brew-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--brew-space-sm);
+}
+
+:is(#brew-studio, .brew-library) :is(.label, .brew-field-label) {
+  display: block;
+  min-width: 0;
+  color: var(--brew-soft);
+  font-size: 0.875rem;
+  font-weight: var(--brew-type-label-weight);
+}
+
+#brew-studio .fieldset {
+  margin: 0;
+}
+
+.brew-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--brew-control-height);
+  padding: 8px 10px;
+  border: 1px solid var(--brew-field-line);
+  border-radius: var(--brew-radius-field);
+  background: var(--brew-inset);
+  color: var(--brew-ink);
+  box-shadow: none;
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.brew-input::placeholder {
+  color: var(--brew-soft);
+  opacity: 0.85;
+}
+.brew-input:disabled {
+  opacity: 0.54;
+}
+
+#brew-studio input[type='number'] {
+  appearance: textfield;
+}
+#brew-studio input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.brew-actions {
+  margin-top: 9px;
+}
+.brew-actions small,
+.brew-fineprint,
+.brew-help {
+  color: var(--brew-soft);
+  font-size: 0.73rem;
+}
+
+#brew-studio .brew-primary,
+.library-primary {
+  background: var(--brew-primary-bg);
+  color: var(--brew-primary-ink);
+  border-color: transparent;
+  box-shadow: none;
+  font-weight: var(--brew-type-primary-action-weight);
+}
+
+#brew-studio .brew-primary {
+  min-width: 137px;
+  white-space: nowrap;
+}
+#brew-studio .brew-primary:hover:not(:disabled),
+.library-primary:hover:not(:disabled) {
+  background: var(--brew-primary-hover);
+  color: var(--brew-primary-ink);
+}
+.brew-primary span {
+  margin-left: 10px;
+}
+.brew-fineprint {
+  margin-top: 9px;
+  font-size: 0.65rem;
+}
+
+.brew-error {
+  margin-top: 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--brew-accent);
+  color: var(--brew-ink);
+  font-size: 0.83rem;
+  font-weight: 560;
+}
+
+.brew-details {
+  margin-top: 8px;
+  border: 1px solid var(--brew-line);
+  border-radius: 11px;
+  background: #12121266;
+}
+
+.brew-details summary {
+  min-height: 38px;
+  padding: 8px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 540;
+}
+
+.brew-details summary span {
+  margin-left: 5px;
+  color: var(--brew-soft);
+  font-size: 0.7rem;
+  font-weight: 430;
+}
+
+.brew-detail-body {
+  padding: 0 9px 9px;
+}
+.brew-detail-body > .brew-grid + .brew-grid {
+  margin-top: 6px;
+}
+.brew-detail-body p {
+  margin-block: 4px 7px;
+  color: var(--brew-soft);
+  font-size: 0.77rem;
+}
+
+.brew-pour-row {
+  min-width: 0;
+  margin-block: 5px 9px;
+  padding: 8px;
+  border: 1px solid var(--brew-line);
+  border-radius: var(--brew-radius-field);
+}
+
+.brew-pour-row legend {
+  color: var(--brew-soft);
+  font-size: 0.73rem;
+  padding-inline: 4px;
+}
+
+.brew-pour-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr 1fr 1.1fr auto;
+  gap: 6px;
+  align-items: end;
+}
+
+.brew-field-label .brew-input {
+  display: block;
+  margin-top: 4px;
+}
+
+#brew-studio .brew-remove {
+  min-width: 38px;
+  align-self: end;
+  padding: 4px 8px;
+}
+
+#brew-save-status {
+  overflow-wrap: anywhere;
+  color: var(--brew-soft);
+  padding-top: 5px;
+}
+#brew-save-status a {
+  color: var(--brew-accent);
+}
+
+@media (max-width: 600px) {
+  .brew-grid {
+    gap: 5px;
+  }
+  :is(.brew-detail-body, .timer-form) > .brew-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .brew-pour-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .brew-input {
+    padding: 5px;
+    font-size: 1rem;
+  }
+  .brew-fineprint {
+    font-size: 0.61rem;
+  }
+  .brew-details summary {
+    min-height: 34px;
+    padding: 6px 8px;
+  }
+  .brew-details {
+    margin-top: 6px;
+  }
+}

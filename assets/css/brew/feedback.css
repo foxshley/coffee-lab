@@ -1,0 +1,67 @@
+/* Blocking feedback belongs to the primary dock, not a scrollable drawer. */
+.brew-validation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #a0a0a0;
+  border-radius: var(--brew-radius-control);
+  background: var(--brew-active);
+  color: var(--brew-ink);
+}
+.brew-validation-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--brew-space-sm);
+  min-width: 0;
+}
+.brew-validation-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  height: 24px;
+  border: 1px solid #ddd;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.brew-validation .brew-error {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.brew-validation .brew-error:focus {
+  outline: 2px solid #eee;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.brew-validation-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#brew-studio .brew-validation-actions button {
+  min-height: var(--brew-control-height);
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+#brew-studio #brew-rescale-pours {
+  border-color: #aaa;
+  background: #424242;
+}
+.brew-measure:has([aria-invalid='true']) {
+  outline: 1px solid #aaa;
+  outline-offset: -2px;
+  background: #ffffff0d;
+}
+@media (max-width: 759px) {
+  .brew-validation {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .brew-validation-actions button {
+    flex: 1;
+  }
+}

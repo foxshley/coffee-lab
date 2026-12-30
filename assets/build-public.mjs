@@ -30,15 +30,24 @@ const result = await build({
 
 const script =
   '/' + basename(Object.keys(result.metafile.outputs).find((file) => file.endsWith('.js')));
-const styles = Buffer.concat([
-  await readFile(resolve(assets, 'css/fonts.css')),
-  Buffer.from('\n'),
-  await readFile(resolve(assets, 'css/theme.css')),
-  Buffer.from('\n'),
-  await readFile(resolve(assets, 'css/public.css')),
-  Buffer.from('\n'),
-  await readFile(resolve(assets, 'css/brew.css'))
-]);
+const styleDirectory = resolve(assets, 'css');
+// Phoenix and the standalone app share this import list in the same order.
+const manifest = await readFile(resolve(styleDirectory, 'brew.css'), 'utf8');
+const featureStyles = manifest
+  .trim()
+  .split('\n')
+  .map((line) => {
+    const match = /^@import ['"](.+)['"];$/.exec(line);
+    if (!match) throw new Error('Invalid shared stylesheet import: ' + line);
+    return match[1];
+  });
+const styles = (
+  await Promise.all(
+    ['fonts.css', 'theme.css', 'public.css', ...featureStyles].map((file) =>
+      readFile(resolve(styleDirectory, file), 'utf8')
+    )
+  )
+).join('\n');
 const stylesheet =
   '/app-' + createHash('sha256').update(styles).digest('hex').slice(0, 12) + '.css';
 await writeFile(resolve(output, stylesheet.slice(1)), styles);

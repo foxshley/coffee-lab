@@ -1,0 +1,106 @@
+/* Navigation remains in the same order on each screen. */
+.app-navigation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--brew-space-md);
+  min-height: 48px;
+}
+
+.app-navigation.immersive {
+  position: absolute;
+  z-index: 2;
+  top: max(16px, env(safe-area-inset-top));
+  inset-inline: var(--brew-edge);
+  pointer-events: none;
+}
+
+.brew-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--brew-space-sm);
+  font-family: var(--brew-font-brand);
+  font-size: var(--brew-type-brand-size);
+  font-weight: var(--brew-type-brand-weight);
+  letter-spacing: var(--brew-type-brand-tracking);
+  white-space: nowrap;
+}
+
+.brand-mark {
+  width: 16px;
+  height: 16px;
+  display: inline-block;
+  flex-shrink: 0;
+  border: var(--brew-type-brand-mark-border) solid currentColor;
+  transform: rotate(var(--brew-type-brand-mark-rotation));
+  border-radius: var(--brew-type-brand-mark-radius);
+  background: radial-gradient(circle, currentColor 0 24%, transparent 27%);
+}
+
+.app-nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--brew-radius-nav);
+  border: 1px solid var(--brew-line);
+  background: var(--brew-nav-surface);
+  pointer-events: auto;
+}
+
+.app-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--brew-control-height);
+  padding: 0 16px;
+  border-radius: var(--brew-radius-field);
+  color: var(--brew-soft);
+  font-size: 0.875rem;
+  font-weight: var(--brew-type-nav-weight);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.app-nav-tab[aria-current='page'] {
+  background: var(--brew-nav-active);
+  color: var(--brew-ink);
+}
+
+a.app-nav-tab:hover {
+  background: var(--brew-highlight);
+  color: var(--brew-ink);
+}
+
+.app-nav-tab[aria-disabled='true'] {
+  opacity: 0.45;
+}
+
+#brew-save-status a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 600px), (max-width: 759px) and (max-height: 500px) {
+  .app-navigation {
+    gap: var(--brew-space-sm);
+  }
+
+  .app-navigation.immersive {
+    inset-inline: max(15px, var(--brew-edge));
+  }
+
+  .brew-brand {
+    font-size: var(--brew-type-brand-size-small);
+    gap: 5px;
+  }
+
+  .app-nav-tab {
+    padding-inline: 9px;
+    font-size: 0.8rem;
+  }
+
+  .brand-mark {
+    width: 13px;
+    height: 13px;
+  }
+}

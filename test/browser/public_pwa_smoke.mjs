@@ -183,6 +183,135 @@ try {
     'inspector closed'
   );
 
+  // Keep the scene visible on small screens. Covered editor controls must
+  // not remain keyboard reachable while a compact inspector is open.
+  async function keypress(key, code, virtualKey, modifiers = 0) {
+    const params = { key, code, windowsVirtualKeyCode: virtualKey, modifiers };
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', ...params });
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
+  }
+
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [640, 400],
+    [844, 390],
+    [1280, 850]
+  ]) {
+    await call('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: width < 1000
+    });
+    const compact = width < 760 || height <= 500;
+    const label = width + '×' + height;
+    const summary = '#brew-draft-details > summary';
+    const panel = '#brew-draft-details .brew-inspector';
+    await evaluate(`document.querySelector('${summary}').focus()`);
+    await click(summary);
+    await until(
+      () => evaluate("document.querySelector('#brew-draft-details').open"),
+      label + ' inspector'
+    );
+
+    assert.equal(
+      await evaluate(`document.querySelector('${panel}').getAttribute('aria-modal')`),
+      compact ? 'true' : null,
+      label + ' modal mode'
+    );
+    if (compact) {
+      assert.equal(
+        await evaluate(`document.activeElement === document.querySelector('${panel}')`),
+        true,
+        label + ' initial focus'
+      );
+      assert.equal(
+        await evaluate("!!document.querySelector('#brew-start').closest('[inert]')"),
+        true
+      );
+      assert.equal(
+        await evaluate("!!document.querySelector('.app-navigation').closest('[inert]')"),
+        true
+      );
+      assert.ok(
+        (await evaluate(`document.querySelector('${panel}').clientHeight`)) >=
+          Math.min(height - 32, 240)
+      );
+
+      await keypress('Tab', 'Tab', 9);
+      assert.equal(
+        await evaluate("document.activeElement.classList.contains('inspector-close')"),
+        true
+      );
+      await keypress('Tab', 'Tab', 9, 8);
+      assert.equal(
+        await evaluate(`document.querySelector('${panel}').contains(document.activeElement)`),
+        true
+      );
+      await keypress('Tab', 'Tab', 9);
+      assert.equal(
+        await evaluate("document.activeElement.classList.contains('inspector-close')"),
+        true
+      );
+    } else {
+      assert.equal(
+        await evaluate("!!document.querySelector('#brew-start').closest('[inert]')"),
+        false
+      );
+      await evaluate(`document.querySelector('${panel} .inspector-close').focus()`);
+    }
+
+    await keypress('Escape', 'Escape', 27);
+    await until(
+      () => evaluate("!document.querySelector('#brew-draft-details').open"),
+      label + ' Escape'
+    );
+    assert.equal(
+      await evaluate(`document.activeElement === document.querySelector('${summary}')`),
+      true
+    );
+    assert.equal(
+      await evaluate("!!document.querySelector('#brew-start').closest('[inert]')"),
+      false
+    );
+    await screenshot(label + '-setup');
+
+    await click('#brew-start');
+    await until(() => loaded('#brew-playback'), label + ' replay');
+    const visibleScene = await evaluate(`(() => {
+      const dock = document.querySelector('.brew-dock').getBoundingClientRect();
+      const nav = document.querySelector('.app-navigation').getBoundingClientRect();
+      const controls = document.querySelector('.brew-view-controls').getBoundingClientRect();
+      return dock.top - Math.max(nav.bottom, controls.bottom);
+    })()`);
+    assert.ok(visibleScene >= 130, label + ' visible scene: ' + visibleScene);
+    if (compact) {
+      const isVisible = (selector) =>
+        evaluate(`document.querySelector('${selector}').getClientRects().length > 0`);
+      assert.equal(await isVisible('#brew-model'), false);
+      for (const selector of [
+        '#brew-play',
+        '#brew-reset',
+        '#brew-expand-replay',
+        '#brew-timeline'
+      ]) {
+        assert.ok(
+          (await evaluate(
+            `document.querySelector('${selector}').getBoundingClientRect().height`
+          )) >= 44
+        );
+      }
+      await click('#brew-expand-replay');
+      assert.equal(await isVisible('#brew-model'), true);
+      await click('#brew-expand-replay');
+      assert.equal(await isVisible('#brew-model'), false);
+    }
+    await screenshot(label + '-replay');
+    await click('#brew-reset');
+    await until(() => evaluate("!document.querySelector('#brew-playback')"), label + ' reset');
+  }
+
   await click('a[href="#recipes"]');
   await until(() => motionNames.includes('route-fade-in'), 'crossfade animation');
   await until(() => loaded('.library-heading h1'), 'recipe route entered');
