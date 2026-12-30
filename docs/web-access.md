@@ -1,7 +1,6 @@
 # Production web access
 
-The production app has three web modes. Each runs one supervised Bandit
-listener on IPv4 loopback. A Plug checks requests before passing them to
+The production app has four web modes. Local, owner proxy, and demo modes use an IPv4 loopback listener. Cloud mode listens on the hosting platform’s network interface. A Plug checks requests before passing them to
 Phoenix, including WebSocket and longpoll requests. Phoenix's own HTTP
 listener is disabled.
 
@@ -47,6 +46,39 @@ Refreshing the page through Serve renews it.
 
 Changes to owner or origin require restarting with the updated configuration.
 The MCP listener is a separate loopback listener with its own OAuth authorization and is not exposed by the web proxy.
+
+## Hosted private app
+
+Cloud mode is for Render with an external PostgreSQL database. The web
+service serves a public HTTPS hostname, but requires owner authentication
+for application pages, assets, APIs and WebSockets.
+
+Set the following runtime variables:
+
+| Variable | Value |
+| --- | --- |
+| `COFFEE_LAB_WEB_MODE` | `cloud` |
+| `PHX_SERVER` | `true` |
+| `DATABASE_URL` | PostgreSQL connection URL |
+| `SECRET_KEY_BASE` | Random secret, at least 64 bytes |
+| `RELEASE_COOKIE` | Random release cookie |
+| `COFFEE_LAB_WEB_PASSWORD_SHA256` | Lowercase SHA-256 of a random owner password |
+| `POOL_SIZE` | `2` for a small instance |
+
+Render supplies `PORT` and `RENDER_EXTERNAL_HOSTNAME`. Use the repository's
+`deploy/build/Dockerfile`, root build context, `bin/start-cloud` as the Docker
+command and `/_health` as the health check. The startup script applies
+pending database migrations before starting the listener.
+
+Generate an owner password with `openssl rand -hex 32` and keep it in a
+password manager. The username is `owner`. The service stores only the
+password hash in its runtime configuration. The owner session uses a signed,
+secure, HttpOnly cookie valid for eight hours. The database connection
+requires verified TLS and SCRAM channel binding.
+
+Keep automatic deploys disabled if every release should be reviewed first.
+On a free plan the service can sleep, and usage beyond the included bandwidth
+may incur charges. Back up PostgreSQL independently of the container.
 
 ## Anonymous public demonstration (optional)
 

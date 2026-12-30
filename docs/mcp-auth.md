@@ -1,6 +1,6 @@
 # MCP authorization
 
-The MCP server is loopback-only and disabled by default. OAuth values and credentials are private runtime configuration, not source.
+The MCP server is disabled by default. Local mode uses a loopback listener. Cloud mode requires explicit OAuth configuration. OAuth values and credentials are private runtime configuration, not source.
 
 ## How authentication works
 
@@ -26,8 +26,7 @@ checks these requirements:
 Startup fails if the JWKS is missing or invalid. To rotate keys, replace the
 trusted public-key file and restart. There is no automatic discovery.
 
-The HTTP listener accepts only loopback requests with the expected Host
-and no browser Origin. Unauthenticated clients can read resource metadata
+The local HTTP listener accepts only loopback requests with the expected Host and no browser Origin. The hosted transport checks the canonical HTTPS host and rejects browser Origins. Unauthenticated clients can read resource metadata
 at the root, the local MCP discovery path and the RFC 9728 resource path.
 The 401 challenge points to the local discovery URL for the tunnel. The token
 audience and metadata resource are always the canonical HTTPS resource.
@@ -61,6 +60,15 @@ on the external provider.
 - `COFFEE_LAB_MCP_PORT` optional local port, default 4317.
 
 Development-only bearer mode remains available for local fixtures, explicitly mode `dev` (or default when opted in). Requires a random 64-character lowercase hex dev token, gated by runtime dev/test environment. Production never permits static dev bearer mode. No global or persistent credentials needed for local tests.
+
+### Hosted transport
+
+With `COFFEE_LAB_WEB_MODE=cloud`, set `COFFEE_LAB_CLOUD_MCP=1` instead of
+`COFFEE_LAB_LOCAL_MCP`. Register the exact hosted HTTPS URL ending in `/mcp`
+as the OAuth resource. Use the same issuer, owner subject, approved client,
+scopes and trusted JWKS requirements described above. The hosted 401 challenge
+points to its own HTTPS discovery document. A web login cookie does not grant
+MCP access, and an MCP bearer token does not authorize the web UI.
 
 ## Verification
 
