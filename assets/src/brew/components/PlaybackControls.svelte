@@ -53,8 +53,8 @@
 
   let target = $derived(
     recipe.target_drawdown_s
-      ? `Recipe target: ${formatTime(recipe.target_drawdown_s.min)}–${formatTime(recipe.target_drawdown_s.max)}. Not an observed time or an input to the solver.`
-      : 'No target drawdown is recorded.'
+      ? `Expected brew time: ${formatTime(recipe.target_drawdown_s.min)}–${formatTime(recipe.target_drawdown_s.max)}. Not a measured time or a simulation input.`
+      : 'No expected brew time is recorded.'
   );
 </script>
 

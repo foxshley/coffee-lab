@@ -43,12 +43,15 @@
     </div>
 
     <div class="inspector-section">
-      <h3>Drawdown target</h3>
+      <h3>Expected brew time</h3>
       <div class="brew-grid">
         <DrawdownInput id="brew_target_min" label="Minimum" bind:seconds={draft.targetMin} />
         <DrawdownInput id="brew_target_max" label="Maximum" bind:seconds={draft.targetMax} />
       </div>
-      <p class="brew-help">Optional. Use both bounds (e.g. 2:30–3:00), or leave both blank.</p>
+      <p class="brew-help">
+        From brew start until draining finishes. Optional reference, not a simulation input. Enter
+        both bounds (e.g. 2:30–3:00), or leave both blank.
+      </p>
     </div>
   </section>
 </details>

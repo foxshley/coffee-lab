@@ -91,7 +91,7 @@
     <p>
       {selected
         ? 'This loads the complete recipe, including its model assumptions.'
-        : 'This replaces the current pour schedule and drawdown target only.'}
+        : 'This replaces the current pour schedule and expected brew time only.'}
     </p>
 
     {#if confirming}
@@ -171,7 +171,7 @@
     <div class="template-group" role="group" aria-label="Pour patterns">
       <h3>Pour patterns</h3>
       <p class="brew-help inspector-note">
-        Keep the batch size, equipment and model. Replace pours and clear the target drawdown.
+        Keep the batch size, equipment and model. Replace pours and clear the expected brew time.
       </p>
       {#each POUR_TEMPLATES as [key, label] (key)}
         {const preview = $derived(patternPreview(key, draft.water))}

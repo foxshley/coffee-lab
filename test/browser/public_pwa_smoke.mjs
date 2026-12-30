@@ -333,6 +333,10 @@ try {
       await click('#brew-expand-replay');
       assert.equal(await isVisible('#brew-model'), false);
     }
+    assert.match(
+      await evaluate("document.querySelector('#brew-target-drawdown').textContent"),
+      /expected brew time/i
+    );
     await screenshot(label + '-replay');
     await click('#brew-reset');
     await until(() => evaluate("!document.querySelector('#brew-playback')"), label + ' reset');
@@ -521,6 +525,25 @@ try {
             "Array.from(document.querySelectorAll('[data-template] strong')).filter(e=>e.textContent.trim()==='V60 Daily').length"
           ),
           1
+        );
+      }
+      if (name === 'pours') {
+        const section = "document.querySelector('#brew_target_min').closest('.inspector-section')";
+        assert.equal(
+          await evaluate(`${section}.querySelector('h3').textContent`),
+          'Expected brew time'
+        );
+        assert.match(
+          await evaluate(`${section}.querySelector('.brew-help').textContent`),
+          /From brew start until draining finishes/
+        );
+        assert.match(
+          await evaluate(`${section}.querySelector('.brew-help').textContent`),
+          /not a simulation input/
+        );
+        assert.match(
+          await evaluate(`${section}.querySelector('.brew-help').textContent`),
+          /Enter\s+both bounds.*leave both blank/
         );
       }
       if (name === 'model') {
