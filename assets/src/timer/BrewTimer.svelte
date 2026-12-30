@@ -15,6 +15,8 @@
   let { controller, recipe, steps, canSave, historyUrl }: Props = $props();
 
   let view = $state(untrack(() => controller.snapshot()));
+  let current = $derived(view.activeStep < 0 ? undefined : steps[view.activeStep]);
+  let instruction = $derived(current ?? steps[view.activeStep + 1]);
 
   onMount(() => {
     const unsubscribe = controller.subscribe((snapshot) => {
@@ -32,58 +34,93 @@
   });
 </script>
 
-<section class="library-card timer-card">
-  <p class="brew-eyebrow">ELAPSED TIME · 1×</p>
-  <output id="timer-clock" class="timer-clock">{view.elapsed}</output>
-  <p id="timer-cue" role="status">{view.cue}</p>
+<section class="timer-layout" aria-label="Brew timer">
+  <div class="timer-readout">
+    <p class="brew-eyebrow">ELAPSED</p>
+    <output id="timer-clock" class="timer-clock">{view.elapsed}</output>
+    <p id="timer-cue" role="status">{view.cue}</p>
 
-  <div class="library-actions">
-    <button
-      id="timer-toggle"
-      type="button"
-      class="library-button library-primary"
-      onclick={controller.toggle}
-      disabled={!view.canToggle}
-    >
-      {view.toggleLabel}
-    </button>
-    <button
-      id="timer-reset"
-      type="button"
-      class="library-button"
-      onclick={controller.reset}
-      disabled={!view.canReset}
-    >
-      Reset
-    </button>
-    <button
-      id="timer-finish"
-      type="button"
-      class="library-button"
-      onclick={controller.finish}
-      disabled={!view.canFinish}
-    >
-      {canSave ? 'Finish & log' : 'Finish'}
-    </button>
+    {#if view.canToggle}
+      <div class="timer-instruction">
+        <p class="brew-eyebrow">{current ? 'CURRENT POUR' : 'FIRST POUR'}</p>
+        {#if instruction}
+          <strong>{instruction.grams}<small> g</small></strong>
+          <p>
+            {current ? 'Add water' : `At ${instruction.start_s} s`} · {instruction.cumulative_water} g
+            total
+          </p>
+        {/if}
+      </div>
+    {/if}
+
+    <div class="timer-actions library-actions">
+      <button
+        id="timer-toggle"
+        type="button"
+        class="library-button library-primary"
+        onclick={controller.toggle}
+        disabled={!view.canToggle}
+      >
+        {view.toggleLabel}
+      </button>
+      <button
+        id="timer-reset"
+        type="button"
+        class="library-button library-quiet"
+        onclick={controller.reset}
+        disabled={!view.canReset}
+      >
+        Reset
+      </button>
+      <button
+        id="timer-finish"
+        type="button"
+        class="library-button"
+        onclick={controller.finish}
+        disabled={!view.canFinish}
+      >
+        {canSave ? 'Finish & log' : 'Finish'}
+      </button>
+    </div>
   </div>
 
-  <ol class="timer-steps">
-    {#each steps as pour, index (index)}
-      <li data-timer-step={index} aria-current={index === view.activeStep ? 'step' : undefined}>
-        <strong>{pour.start_s} s · Pour {index + 1}</strong>
-        <span class="block">Add {pour.grams} g · {pour.cumulative_water} g total</span>
-        {#if pour.agitation}
-          <span class="block">Agitation: {pour.agitation}</span>
-        {/if}
-      </li>
-    {/each}
-  </ol>
+  <div class="timer-timeline">
+    <div class="timer-schedule-heading">
+      <h2>Pour schedule</h2>
+      <span>{steps.length} pours</span>
+    </div>
+    <ol class="timer-steps">
+      {#each steps as pour, index (index)}
+        <li
+          data-timer-step={index}
+          data-stage={index < view.activeStep
+            ? 'past'
+            : index === view.activeStep
+              ? 'current'
+              : index === view.activeStep + 1
+                ? 'next'
+                : 'upcoming'}
+          aria-current={index === view.activeStep ? 'step' : undefined}
+        >
+          <span class="timer-step-time">{pour.start_s}<small> s</small></span>
+          <div class="timer-step-description">
+            <strong>Pour {index + 1}</strong>
+            <span class="block">Add {pour.grams} g · {pour.cumulative_water} g total</span>
+            {#if pour.agitation}<span class="block">Agitation: {pour.agitation}</span>{/if}
+          </div>
+          {#if index === view.activeStep}<span class="timer-stage-tag">
+              Now
+            </span>{:else if index === view.activeStep + 1}<span class="timer-stage-tag">
+              Next
+            </span>{/if}
+        </li>
+      {/each}
+    </ol>
+  </div>
 </section>
 
 {#if !canSave}
-  <p class="library-notice">
-    Follow the pours at your own pace. This preview does not save brew logs.
-  </p>
+  <p class="library-notice">This edition does not save brew logs.</p>
 {/if}
 
 <BrewLogForm {controller} {view} plannedDose={recipe.coffee_g} {historyUrl} />

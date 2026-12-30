@@ -4,6 +4,8 @@
   import type { Recipe } from '../domain/recipe';
   import type { SaveState } from '../transport/recipe-save';
   import EquipmentFields from './EquipmentFields.svelte';
+  import PourSettings from './PourSettings.svelte';
+  import InspectorHeading from './InspectorHeading.svelte';
   import type { Catalog } from '../domain/catalog';
   import ModelSettings from './ModelSettings.svelte';
   import TemplatePicker from './TemplatePicker.svelte';
@@ -101,7 +103,7 @@
   }
 
   async function editPours() {
-    const details = form.querySelector<HTMLDetailsElement>('#brew-draft-details');
+    const details = form.querySelector<HTMLDetailsElement>('#brew-pour-details');
     if (details) details.open = true;
 
     await tick();
@@ -230,12 +232,14 @@
   <div class="brew-tool-rail">
     <TemplatePicker bind:draft {reference} />
     <EquipmentFields bind:draft {catalog} />
+    <PourSettings bind:draft />
     <ModelSettings bind:fields />
 
     <details class="brew-details" id="brew-save-details" name="brew-tools">
       <summary>{canSave ? 'Save' : 'Preview'}</summary>
 
-      <div class="brew-detail-body">
+      <section class="brew-detail-body brew-inspector" aria-label="Save recipe">
+        <InspectorHeading title={canSave ? 'Save recipe' : 'Preview'} />
         <p id="brew-current-revision" hidden={!canSave || !canUpdate}>Revision {recipe.revision}</p>
         {#if canSave}
           <p id="brew-draft-note">
@@ -267,6 +271,7 @@
         <div class="brew-actions" hidden={!canSave}>
           <button
             type="button"
+            class="brew-primary"
             id="brew-save-new"
             disabled={!canSave || saveState.pending}
             onclick={() => save(true)}
@@ -297,7 +302,7 @@
             </a>
           {/if}
         </p>
-      </div>
+      </section>
     </details>
   </div>
 </form>

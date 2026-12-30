@@ -31,12 +31,14 @@ defmodule CoffeeLabWeb.RecipesLive do
   @impl true
   def handle_params(params, _url, %{assigns: %{live_action: :index}} = socket) do
     query = search_query(params["q"])
+    recipes = Recipes.list_recipes(query: query, limit: 50)
 
     {:noreply,
      socket
      |> assign(:page_title, "Recipe library")
      |> assign(:query, to_form(%{"q" => query}, as: :search))
-     |> stream(:recipes, Recipes.list_recipes(query: query, limit: 50), reset: true)}
+     |> assign(:nav_recipe, List.first(recipes))
+     |> stream(:recipes, recipes, reset: true)}
   end
 
   def handle_params(%{"slug" => slug} = params, _url, socket) do
@@ -52,6 +54,7 @@ defmodule CoffeeLabWeb.RecipesLive do
            page_title: selected["title"],
            latest: latest,
            selected: selected,
+           nav_recipe: selected,
            revisions: revisions,
            revision_options: revision_options(history, latest),
            revision_form: revision_form(selected, compared),

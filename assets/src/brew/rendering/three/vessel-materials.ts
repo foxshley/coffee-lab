@@ -16,12 +16,12 @@ export function glassMaterial(
     roughness: smoke ? 0.14 : 0.059,
     ior: 1.46,
     specularIntensity: 1,
-    envMapIntensity: 1.28,
+    envMapIntensity: 1.5,
     transparent: !transmission,
     depthWrite: false,
     ...(transmission
       ? {
-          transmission: 0.987,
+          transmission: 0.96,
           thickness,
           attenuationColor: smoke ? 0xaaa9ae : 0xebf3ef,
           attenuationDistance: smoke ? 0.38 : 5.0

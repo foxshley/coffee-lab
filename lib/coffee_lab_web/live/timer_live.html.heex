@@ -1,18 +1,14 @@
 <Layouts.app flash={@flash} immersive>
-  <main id="brew-timer" class="brew-library">
-    <nav class="library-nav">
-      <.link
-        navigate={~p"/recipes/#{@recipe["recipe_slug"]}?revision=#{@recipe["revision"]}"}
-        class="brew-brand"
-      ><i></i> COFFEE LAB / BREW TIMER</.link>
-      <.link
-        navigate={~p"/brew/#{@recipe["recipe_slug"]}/#{@recipe["revision"]}"}
-        class="library-button"
-      >Open in studio</.link>
-    </nav>
+  <main id="brew-timer" class="brew-library timer-page">
+    <Layouts.coffee_navigation
+      current={:timer}
+      studio_path={~p"/brew/#{@recipe["recipe_slug"]}/#{@recipe["revision"]}"}
+      recipes_path={~p"/recipes"}
+      timer_path={~p"/timer/#{@recipe["recipe_slug"]}/#{@recipe["revision"]}"}
+    />
 
     <header class="library-heading">
-      <p class="brew-eyebrow">ACTUAL BREW · REVISION {@recipe["revision"]}</p>
+      <p class="brew-eyebrow">REAL BREW · REVISION {@recipe["revision"]}</p>
       <h1>{@recipe["title"]}</h1>
       <p>
         {@recipe["coffee_g"]} g coffee · {@recipe["water_g"]} g water · {@recipe["temp_c"]} °C
@@ -34,7 +30,7 @@
       data-can-save={to_string(@can_save)}
       data-history-url={~p"/recipes/#{@recipe["recipe_slug"]}?revision=#{@recipe["revision"]}"}
     >
-      <section class="library-card timer-card">
+      <section class="library-card timer-timeline">
         <p class="brew-eyebrow">BREW GUIDE</p>
         <p role="status">Enable JavaScript to use the interactive timer.</p>
         <ol class="timer-steps">

@@ -4,8 +4,9 @@
   import { createTimerController } from '../timer/timer-controller';
   import { browserTimerEnvironment } from '../timer/log-attempt';
   import type { Recipe } from '../brew/domain/recipe';
+  import AppNavigation from '../navigation/AppNavigation.svelte';
 
-  let { recipe }: { recipe: Recipe } = $props();
+  let { recipe, saved = false }: { recipe: Recipe; saved?: boolean } = $props();
   const selected = untrack(() => recipe);
 
   let total = 0;
@@ -24,14 +25,16 @@
   onDestroy(() => controller.dispose());
 </script>
 
-<main class="brew-library">
-  <nav class="library-nav">
-    <a class="brew-brand" href="#brew">COFFEE LAB</a>
-    <a class="library-button" href="#recipes">Recipes</a>
-  </nav>
+<main class="brew-library timer-page">
+  <AppNavigation
+    current="timer"
+    studioHref={saved ? `#brew/${selected.recipe_slug}/${selected.revision}` : '#brew'}
+    recipesHref="#recipes"
+    timerHref="#timer"
+  />
 
   <header class="library-heading">
-    <p class="brew-eyebrow">BREW TIMER</p>
+    <p class="brew-eyebrow">REAL BREW · 1×</p>
     <h1>{selected.title}</h1>
     <p>{selected.coffee_g} g coffee · {selected.water_g} g water · {selected.temp_c}°C</p>
   </header>

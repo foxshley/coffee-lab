@@ -9,14 +9,20 @@
   most of the screen. Keep text and material highlights bright and coffee
   naturally colored.
 - Use one compact floating control bar rather than a grid of cards. Align
-  labels and values, use consistent spacing and rounded corners. On desktop,
-  place the recipe name, four editable values and Start above secondary
-  controls. On phones, stack them. Put less common controls in drawers.
+  labels and values, and keep the main action visually distinct. On desktop,
+  place the recipe name, four editable values and the simulation action in one
+  row. On phones, stack them. Use a narrow contextual inspector on desktop and
+  a titled sheet on phones. Equipment and the pour schedule have separate
+  inspectors, so changes do not obscure the primary brewing controls.
 - Use broad, neutral light and soft contact shadows. Glass should look clear,
   not like gray plastic. Keep the server visible and equipment shapes distinct.
   Original procedural meshes use an illustrative five-centimetre scene unit. The models are approximate, not manufacturer measurements.
-- Use locally bundled Geist Sans with tabular numerals. Maintain legible text,
-  visible keyboard focus and clear error and disabled states.
+- Use locally bundled Geist Sans with tabular numerals. Keep the same
+  Studio, Recipes and Timer navigation across views. Use tonal surfaces for
+  secondary controls and an off-white fill for the primary action. Keep
+  labels readable, focus visible and touch targets large enough.
+- The notebook puts recipes before utilities. The timer emphasizes elapsed
+  time, the current pour and the upcoming schedule.
 - Visual changes must preserve recipe validation, templates, saved revisions,
   the water model, the real timer, accessibility and access restrictions.
 

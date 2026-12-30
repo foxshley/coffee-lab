@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InspectorHeading from './InspectorHeading.svelte';
   import { DEFAULT_WATER_PARAMETERS, WATER_PARAMETER_BOUNDS } from '../simulation/physics';
   import {
     modelFields,
@@ -14,7 +15,8 @@
 <details class="brew-details" id="brew-model-settings" name="brew-tools">
   <summary>Model</summary>
 
-  <div class="brew-detail-body">
+  <section class="brew-detail-body brew-inspector" aria-label="Water model">
+    <InspectorHeading title="Water model" description="Advanced simulation settings." />
     <p>
       These settings are illustrative, not measured. Auto conductance combines coffee-bed, filter
       and dripper resistance at the recipe temperature. Grinder dials are not directly convertible
@@ -49,5 +51,5 @@
     <button type="button" id="brew-model-reset" onclick={() => (fields = modelFields())}>
       Restore model defaults
     </button>
-  </div>
+  </section>
 </details>

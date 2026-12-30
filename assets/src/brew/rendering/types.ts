@@ -15,6 +15,14 @@ export type RenderState = ReplayState & {
   coffeeG?: number;
 };
 
+/** Visible scene area after persistent controls and contextual sheets. */
+export interface SceneViewport {
+  top: number;
+  bottom: number;
+  left?: number;
+  right?: number;
+}
+
 export interface Renderer {
   draw(state: RenderState): boolean | void;
   dispose(): void;

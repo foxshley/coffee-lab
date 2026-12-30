@@ -147,7 +147,7 @@
   {#if page === 'recipes'}
     <RecipeLibrary {repository} {recipes} {historyBySlug} {offlineStatus} {refresh} />
   {:else if page === 'timer'}
-    <LocalTimer recipe={selected} />
+    <LocalTimer recipe={selected} saved={canUpdate} />
   {:else}
     <main id="brew-studio">
       <BrewStudio

@@ -170,6 +170,18 @@ try {
     'V60 Daily'
   );
   await screenshot('public-desktop');
+  await evaluate("document.querySelector('#brew-draft-details').open=true");
+  await until(
+    () => evaluate("document.querySelector('#brew-draft-details').open"),
+    'equipment inspector'
+  );
+  await sleep(700);
+  await screenshot('public-desktop-equipment');
+  await click('#brew-draft-details .inspector-close');
+  await until(
+    () => evaluate("!document.querySelector('#brew-draft-details').open"),
+    'inspector closed'
+  );
 
   await click('a[href="#recipes"]');
   await until(() => motionNames.includes('route-fade-in'), 'crossfade animation');
@@ -246,12 +258,23 @@ try {
   await screenshot('public-library-mobile');
   await click('a[href="#brew/offline-test/2"]');
   await until(ready, 'open saved offline recipe');
+  await sleep(500);
+  await screenshot('public-mobile-studio');
+  await evaluate("document.querySelector('#brew-draft-details').open=true");
+  await sleep(700);
+  await screenshot('public-mobile-equipment');
+  await click('#brew-draft-details .inspector-close');
+  await until(
+    () => evaluate("!document.querySelector('#brew-draft-details').open"),
+    'mobile inspector closed'
+  );
   await click('[data-brew-view="2d"]');
   await click('#brew-start');
   await until(() => loaded('#brew-playback'), 'offline simulation');
   await screenshot('public-simulation-mobile');
   await click('a[href="#timer/offline-test/2"]');
   await until(() => loaded('#timer-toggle'), 'offline real timer');
+  await screenshot('public-timer-mobile');
   await click('#timer-toggle');
   await click('#timer-finish');
   await until(
@@ -267,6 +290,7 @@ try {
       ),
     'offline recipe listing'
   );
+  await evaluate("document.querySelector('.recipe-options').open=true");
   await evaluate(
     "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Delete').click()"
   );

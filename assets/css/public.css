@@ -73,9 +73,3 @@ fieldset {
 .library-history a:hover {
   text-decoration: underline;
 }
-
-.public-offline-status {
-  margin-top: 8px;
-  font-size: 0.8rem;
-  font-weight: 550;
-}

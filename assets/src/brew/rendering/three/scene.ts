@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { cameraPose, easeCameraPose, frameCamera } from './camera';
+import { cameraPose, easeCameraPose, frameCamera, sceneFraming } from './camera';
 import { createCoffee, updateCoffee } from './coffee-visuals';
 import { createStream, updateStream } from './pour-stream';
 import { createVessel } from './vessels';
 import { createVesselTextures } from './vessel-materials';
 import { visualEquipment } from '../equipment-visuals';
-import type { RenderState } from '../types';
+import type { RenderState, SceneViewport } from '../types';
 import type { VisualProfile } from '../equipment-visuals';
 
 const BACKGROUND = 0x0e0e0e;
@@ -55,9 +55,9 @@ function createStudioEnvironment(renderer: THREE.WebGLRenderer) {
     { width: 3.8, height: 1.5, intensity: 0.72, position: [3, 1.1, 5], roll: 0 },
     // A low strip box reveals the curved glass edge against the charcoal stage.
     {
-      width: 0.7,
-      height: 2.4,
-      intensity: 2.7,
+      width: 1.1,
+      height: 2.8,
+      intensity: 3.35,
       position: [-3.4, 1.0, 1.3],
       roll: 0.08,
       targetY: 0.7
@@ -90,7 +90,10 @@ function createStudioEnvironment(renderer: THREE.WebGLRenderer) {
  * Own the WebGL resources for one studio canvas. The caller supplies playback
  * state and destroys the scene when LiveView removes the hook.
  */
-export function createScene(canvas: HTMLCanvasElement) {
+export function createScene(
+  canvas: HTMLCanvasElement,
+  viewport: () => SceneViewport = () => ({ top: 0, bottom: canvas.clientHeight })
+) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -129,9 +132,9 @@ export function createScene(canvas: HTMLCanvasElement) {
   const stageContext = stage.getContext('2d');
   if (!stageContext) throw new Error('Canvas 2D unavailable');
   const stageGradient = stageContext.createRadialGradient(235, 224, 0, 235, 224, 345);
-  stageGradient.addColorStop(0, '#414141');
+  stageGradient.addColorStop(0, '#3b3b3b');
   stageGradient.addColorStop(0.2, '#303030');
-  stageGradient.addColorStop(0.48, '#202020');
+  stageGradient.addColorStop(0.48, '#242424');
   stageGradient.addColorStop(0.76, '#151515');
   stageGradient.addColorStop(1, '#0d0d0d');
   stageContext.fillStyle = stageGradient;
@@ -231,7 +234,8 @@ export function createScene(canvas: HTMLCanvasElement) {
 
   let smoothedPose: ReturnType<typeof cameraPose> | null = null;
   let lastTime: number | null = null;
-  let aimOffset: number | null = null;
+  let safeFraming: ReturnType<typeof sceneFraming> | null = null;
+  let appliedOffset: { x: number; y: number } | null = null;
 
   function draw(state: RenderState) {
     if (disposed) return;
@@ -257,20 +261,37 @@ export function createScene(canvas: HTMLCanvasElement) {
     lastTime = now;
     smoothedPose = easeCameraPose(smoothedPose, cameraPose(state), elapsed);
 
-    const framing = frameCamera(smoothedPose, width / height);
     const blend = 1 - Math.exp(-Math.min(0.1, elapsed) * 4.8);
-    // A relaxed hero framing in Auto idle; brewing cues retain their established
-    // framing, and the offset eases with the camera rather than popping.
-    const idleHero = state.idle && state.cameraMode === 'auto';
-    const wantedOffset = idleHero ? (width < 600 ? 0.064 : 0.07) : width < 600 ? 0.13 : 0.12;
-    const nextOffset =
-      aimOffset === null ? wantedOffset : aimOffset + (wantedOffset - aimOffset) * blend;
+    const wanted = sceneFraming(
+      width,
+      height,
+      viewport(),
+      !state.idle && state.cameraMode === 'auto'
+    );
 
-    if (resized || aimOffset === null || Math.abs(nextOffset - aimOffset) > 0.00002) {
-      aimOffset = nextOffset;
-      camera.setViewOffset(width, height, 0, height * aimOffset, width, height);
+    // Ease changes in available screen space just as we ease camera poses.
+    // The camera still sees the full viewport; the subject occupies the free region.
+    safeFraming = safeFraming
+      ? {
+          offsetX: safeFraming.offsetX + (wanted.offsetX - safeFraming.offsetX) * blend,
+          offsetY: safeFraming.offsetY + (wanted.offsetY - safeFraming.offsetY) * blend,
+          distanceScale:
+            safeFraming.distanceScale + (wanted.distanceScale - safeFraming.distanceScale) * blend
+        }
+      : wanted;
+
+    const pose = [...smoothedPose] as ReturnType<typeof cameraPose>;
+    pose[2] *= safeFraming.distanceScale;
+    const framing = frameCamera(pose, width / height);
+    if (
+      resized ||
+      !appliedOffset ||
+      Math.abs(appliedOffset.x - safeFraming.offsetX) > 0.35 ||
+      Math.abs(appliedOffset.y - safeFraming.offsetY) > 0.35
+    ) {
+      appliedOffset = { x: safeFraming.offsetX, y: safeFraming.offsetY };
+      camera.setViewOffset(width, height, appliedOffset.x, appliedOffset.y, width, height);
     }
-
     camera.position.set(framing.x, framing.y, framing.z);
     camera.lookAt(0, framing.targetY, 0);
 

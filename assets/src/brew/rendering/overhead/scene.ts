@@ -1,5 +1,5 @@
 import { dripperFillLevels, radiusAt, visualEquipment } from '../equipment-visuals';
-import type { RenderState } from '../types';
+import type { RenderState, SceneViewport } from '../types';
 
 type OverheadGeometry = ReturnType<typeof overheadGeometry>;
 
@@ -282,10 +282,7 @@ function drawBed(
   }
 }
 
-export function createOverheadScene(
-  canvas: HTMLCanvasElement,
-  viewport: () => { top: number; bottom: number }
-) {
+export function createOverheadScene(canvas: HTMLCanvasElement, viewport: () => SceneViewport) {
   const canvasContext = canvas.getContext('2d');
   if (!canvasContext) throw new Error('Canvas 2D unavailable');
   const context = canvasContext;
@@ -339,9 +336,9 @@ export function createOverheadScene(
     }
 
     const geometry = overheadGeometry(state);
-    const { top, bottom } = viewport();
+    const { top, bottom, left = 0, right = width } = viewport();
     const layout = overheadLayout(
-      width,
+      Math.max(1, right - left),
       top,
       bottom,
       geometry.rimRadius,
@@ -350,7 +347,7 @@ export function createOverheadScene(
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
     context.save();
-    context.translate(layout.x, layout.y);
+    context.translate(layout.x + left, layout.y);
     context.scale(layout.scale, layout.scale);
 
     if (cacheRim(geometry, layout.scale, ratio)) {

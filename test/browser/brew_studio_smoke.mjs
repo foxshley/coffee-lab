@@ -676,7 +676,7 @@ try {
 
   assert.match(await evaluate(`document.querySelector('#brew-error').textContent`), /90 g.*120 g/);
   assert.equal(
-    await evaluate(`document.querySelector('#brew-draft-details').open`),
+    await evaluate(`document.querySelector('#brew-pour-details').open`),
     false,
     'avoids burying the warning under a drawer'
   );
@@ -713,6 +713,11 @@ try {
   );
   assert.equal(await shot('#brew-error'), false);
 
+  await evaluate("document.querySelector('#brew-pour-details').open=true");
+  await until(
+    () => evaluate("document.querySelector('#brew-pour-details').open"),
+    'pour inspector open'
+  );
   await click('#brew-add-pour');
 
   assert.equal(await evaluate(`document.querySelector('#brew-pour-list').children.length`), 4);
@@ -721,9 +726,14 @@ try {
 
   assert.equal(await evaluate(`document.querySelector('#brew-pour-list').children.length`), 3);
 
+  await click('#brew-pour-details .inspector-close');
+  await evaluate("document.querySelector('#brew-draft-details').open=true");
   await fill('#brew_grinder_model', 'My test grinder');
+  await click('#brew-draft-details .inspector-close');
+  await evaluate("document.querySelector('#brew-pour-details').open=true");
   await fill('#brew-pour-list fieldset:first-child [data-pour="timing"]', 'rate');
   await fill('#brew-pour-list fieldset:first-child [data-pour="value"]', '4.5');
+  await click('#brew-pour-details .inspector-close');
   await click('#brew-start');
   await until(() => shot('#brew-playback'), 'model replay shown');
 

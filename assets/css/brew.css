@@ -13,17 +13,18 @@
   --brew-soft: #bdbdbd;
   --brew-accent: #ededed;
   --brew-active: #292929;
-  --brew-primary-bg: #242424;
+  --brew-primary-bg: #efefed;
+  --brew-primary-ink: #191919;
   --brew-active-line: #8c8c8c;
-  --brew-line: #ffffff24;
-  --brew-line-strong: #ffffff56;
-  --brew-field-line: #ffffff66;
-  --brew-surface: #171717;
+  --brew-line: #ffffff20;
+  --brew-line-strong: #ffffff46;
+  --brew-field-line: #ffffff48;
+  --brew-surface: #1a1a1a;
   --brew-hover: #333333;
   --brew-inset: #0e0e0e;
   --brew-glass: #121212ee;
   --brew-shadow: 0 2px 6px #0004, inset 0 1px #ffffff10;
-  --brew-panel-shadow: 0 24px 60px #0008, inset 0 1px #ffffff12;
+  --brew-panel-shadow: 0 16px 44px #0008;
 
   color: var(--brew-ink);
   color-scheme: dark;
@@ -79,12 +80,12 @@
 
 #brew-studio button,
 .library-button {
-  min-height: 40px;
-  padding: 7px 13px;
+  min-height: 44px;
+  padding: 8px 14px;
   border: 1px solid var(--brew-line-strong);
   border-radius: 10px;
   background: var(--brew-surface);
-  box-shadow: var(--brew-shadow);
+  box-shadow: none;
   color: var(--brew-ink);
   cursor: pointer;
   font-weight: 510;
@@ -109,56 +110,82 @@
   font-weight: 620;
 }
 
-.brew-header {
-  position: absolute;
-  z-index: 2;
-  top: max(16px, env(safe-area-inset-top));
-  inset-inline: var(--brew-edge);
+/* Navigation remains in the same order on each screen. */
+.app-navigation {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  min-height: 48px;
+}
+
+.app-navigation.immersive {
+  position: absolute;
+  z-index: 2;
+  top: max(16px, env(safe-area-inset-top));
+  inset-inline: var(--brew-edge);
   pointer-events: none;
-  text-shadow: 0 1px 5px #000c;
 }
 
 .brew-brand {
-  font-size: 0.71rem;
-  font-weight: 690;
-  letter-spacing: 0.14em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.83rem;
+  font-weight: 620;
+  letter-spacing: 0.105em;
+  white-space: nowrap;
 }
 
-.brew-brand i {
+.brand-mark {
+  width: 16px;
+  height: 16px;
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 5px;
+  flex-shrink: 0;
+  border: 1.5px solid currentColor;
   border-radius: 50%;
-  background: var(--brew-accent);
-  box-shadow: 0 0 9px #ffffff46;
+  background: radial-gradient(circle, currentColor 0 24%, transparent 27%);
 }
 
-.brew-header .brew-brand {
-  font-size: 0.82rem;
-}
-
-.brew-header-actions {
+.app-nav-tabs {
   display: flex;
   align-items: center;
-  gap: clamp(14px, 3vw, 36px);
-}
-
-.brew-library-link {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  padding-inline: 3px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 13px;
+  border: 1px solid var(--brew-line);
+  background: #161616d9;
   pointer-events: auto;
-  color: var(--brew-ink);
-  font-size: 0.84rem;
 }
 
-.brew-library-link:hover,
+.app-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 9px;
+  color: var(--brew-soft);
+  font-size: 0.875rem;
+  font-weight: 530;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.app-nav-tab[aria-current='page'] {
+  background: #363636;
+  color: var(--brew-ink);
+}
+
+a.app-nav-tab:hover {
+  background: #ffffff0a;
+  color: var(--brew-ink);
+}
+
+.app-nav-tab[aria-disabled='true'] {
+  opacity: 0.45;
+}
+
 #brew-save-status a:hover {
   text-decoration: underline;
 }
@@ -166,7 +193,7 @@
 .brew-view-controls {
   position: absolute;
   z-index: 3;
-  top: calc(max(16px, env(safe-area-inset-top)) + 52px);
+  top: calc(max(16px, env(safe-area-inset-top)) + 60px);
   right: var(--brew-edge);
   left: var(--brew-edge);
   display: flex;
@@ -182,16 +209,16 @@
   pointer-events: auto;
   padding: 3px;
   border: 1px solid var(--brew-line);
-  border-radius: 30px;
-  background: #161616bf;
-  backdrop-filter: blur(12px);
+  border-radius: 12px;
+  background: #151515db;
+  backdrop-filter: blur(8px);
 }
 
 #brew-studio .brew-cameras button {
-  min-height: 36px;
-  padding: 5px 13px;
-  border-radius: 20px;
-  font-size: 0.78rem;
+  min-height: 40px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
 }
 
 #brew-studio .brew-cameras button[aria-pressed='false']:not(:hover) {
@@ -206,7 +233,7 @@
   bottom: max(14px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: min(1100px, calc(100% - (2 * var(--brew-edge))));
+  width: min(1080px, calc(100% - (2 * var(--brew-edge))));
   max-height: calc(
     100% - max(24px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)) - 62px
   );
@@ -214,8 +241,8 @@
   overscroll-behavior: contain;
   padding: 16px 18px 11px;
   border: 1px solid var(--brew-line);
-  border-radius: 21px;
-  background: linear-gradient(160deg, #222222ed, #141414ed 80%);
+  border-radius: 20px;
+  background: linear-gradient(145deg, #222222f0, #141414ed 78%);
   box-shadow: var(--brew-panel-shadow);
   backdrop-filter: blur(18px);
 }
@@ -249,7 +276,7 @@
   font-size: clamp(1.6rem, 4vw, 2.6rem);
   font-weight: 565;
   line-height: 1.05;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.035em;
 }
 
 .brew-dock-context {
@@ -259,7 +286,7 @@
   gap: 2px 9px;
   margin-top: 4px;
   color: var(--brew-soft);
-  font-size: 0.78rem;
+  font-size: 0.84rem;
 }
 
 #brew-ratio-panel {
@@ -282,8 +309,8 @@
   display: block;
   min-width: 0;
   color: var(--brew-soft);
-  font-size: 0.71rem;
-  font-weight: 510;
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 
 #brew-studio .fieldset {
@@ -293,16 +320,16 @@
 .brew-input {
   width: 100%;
   min-width: 0;
-  min-height: 40px;
-  padding: 6px 9px;
+  min-height: 44px;
+  padding: 8px 10px;
   border: 1px solid var(--brew-field-line);
   border-radius: 9px;
   background: var(--brew-inset);
   color: var(--brew-ink);
-  box-shadow: inset 0 1px 3px #0005;
+  box-shadow: none;
   font: inherit;
-  font-size: 0.91rem;
-  font-weight: 510;
+  font-size: 0.94rem;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -334,21 +361,20 @@
 #brew-studio .brew-primary,
 .library-primary {
   background: var(--brew-primary-bg);
-  color: var(--brew-ink);
-  border-color: var(--brew-active-line);
-  box-shadow:
-    0 3px 9px #0009,
-    inset 0 1px #ffffff20;
-  font-weight: 700;
+  color: var(--brew-primary-ink);
+  border-color: transparent;
+  box-shadow: none;
+  font-weight: 630;
 }
 
 #brew-studio .brew-primary {
   min-width: 137px;
   white-space: nowrap;
 }
-#brew-studio .brew-primary:hover,
-.library-primary:hover {
-  background: var(--brew-hover);
+#brew-studio .brew-primary:hover:not(:disabled),
+.library-primary:hover:not(:disabled) {
+  background: #ffffff;
+  color: var(--brew-primary-ink);
 }
 .brew-primary span {
   margin-left: 10px;
@@ -501,37 +527,40 @@
   text-align: left;
 }
 
-/* Notebook and utility pages share the instrument palette without a canvas. */
+/* The notebook and timer use the same navigation and palette as studio. */
 .brew-library {
   min-height: 100dvh;
-  background: radial-gradient(ellipse at 50% 38%, #303030, #151515 52%, #0a0a0a 86%);
+  background: radial-gradient(ellipse at 12% 0%, #222222, #141414 46%, #0d0d0d 90%);
   padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
-    max(50px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    max(48px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 
 .brew-library > * {
-  max-width: 960px;
+  max-width: 1080px;
   margin-inline: auto;
 }
-.library-nav {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 9px;
-}
-.library-nav .brew-brand {
-  margin-inline-end: auto;
-}
+
 .library-heading {
-  margin-top: 45px;
-  margin-bottom: 24px;
+  margin-block: 34px 26px;
 }
+
+.library-heading-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.library-heading-row > .library-button {
+  flex-shrink: 0;
+}
+
 .library-heading h1 {
-  margin: 8px 0 11px;
-  font-size: clamp(2.55rem, 6vw, 4.3rem);
-  font-weight: 555;
-  line-height: 1.04;
-  letter-spacing: -0.07em;
+  margin: 6px 0 8px;
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 560;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
   overflow-wrap: anywhere;
 }
 
@@ -545,75 +574,226 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 42px;
-  padding: 8px 14px;
-  font-size: 0.84rem;
+  min-height: 44px;
+  padding: 9px 15px;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.library-quiet,
+.library-danger {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.library-danger {
+  color: #f0b7b7;
 }
 
 .library-search {
   display: flex;
   align-items: flex-end;
-  gap: 9px;
-  margin-bottom: 22px;
+  gap: 10px;
+  margin-bottom: 24px;
 }
+
 .library-search .fieldset {
   flex: 1;
   min-width: 0;
   margin: 0;
 }
+
+.notebook-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.notebook-toolbar .library-search {
+  flex: 1;
+  margin: 0;
+}
+
+.storage-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--brew-soft);
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .library-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: 16px;
+}
+
+.recipe-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
 }
 
 .library-card {
   min-width: 0;
-  padding: 19px;
+  padding: 21px;
   border: 1px solid var(--brew-line);
-  border-radius: 17px;
-  background: #151515;
-  box-shadow: var(--brew-shadow);
+  border-radius: 16px;
+  background: #191919;
   overflow-wrap: anywhere;
 }
 
 .library-card h2 {
-  margin: 8px 0;
+  margin: 5px 0 9px;
   color: var(--brew-ink);
-  font-size: 1.75rem;
-  font-weight: 550;
-  line-height: 1.12;
-  letter-spacing: -0.05em;
+  font-size: 1.45rem;
+  font-weight: 570;
+  line-height: 1.16;
+  letter-spacing: -0.035em;
 }
+
 .library-card p {
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   margin: 6px 0;
 }
-.library-card .library-stats {
-  color: var(--brew-ink);
-  font-variant-numeric: tabular-nums;
-}
-.library-card > :is(.library-button, .library-actions) + .library-button {
-  margin-top: 9px;
-}
-.library-actions {
+
+.recipe-card-head {
   display: flex;
-  gap: 9px;
-  flex-wrap: wrap;
-  margin-top: 15px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
 }
-.library-note {
-  margin-top: 15px;
+
+.recipe-card-head .brew-eyebrow {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.revision-tag {
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: #ffffff0b;
+  color: var(--brew-soft);
+  font-size: 0.76rem;
+}
+
+.recipe-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 19px 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--brew-line);
+  border-bottom: 1px solid var(--brew-line);
+}
+
+.recipe-metrics dt {
+  color: var(--brew-soft);
   font-size: 0.78rem;
 }
+
+.recipe-metrics dd {
+  margin: 5px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 580;
+  font-size: 1.25rem;
+}
+
+.recipe-metrics dd small {
+  color: var(--brew-soft);
+  font-size: 0.74em;
+}
+
+.library-stats {
+  color: var(--brew-ink) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.recipe-actions > .library-primary {
+  flex: 1;
+}
+
+.recipe-options {
+  margin-top: 12px;
+  border-top: 1px solid var(--brew-line);
+}
+
+.recipe-options summary,
+.notebook-utilities summary {
+  padding-block: 10px;
+  font-size: 0.875rem;
+  color: var(--brew-soft);
+  cursor: pointer;
+}
+
+.notebook-utilities {
+  margin-top: 24px;
+  padding-block: 5px;
+  border-top: 1px solid var(--brew-line);
+}
+
+.notebook-empty {
+  grid-column: 1 / -1;
+  min-height: 205px;
+  padding: 36px 20px;
+  border: 1px dashed var(--brew-line-strong);
+  border-radius: 16px;
+  text-align: center;
+}
+
+.empty-recipe-mark {
+  font-size: 33px;
+  line-height: 1;
+  color: var(--brew-soft);
+  margin-bottom: 12px;
+}
+
+.notebook-empty h2 {
+  font-size: 1.2rem;
+  margin: 0 0 8px;
+  font-weight: 570;
+}
+
+.notebook-empty p {
+  color: var(--brew-soft);
+  margin-bottom: 18px;
+}
+
+.library-note {
+  margin-top: 12px;
+  font-size: 0.85rem;
+}
+
+.library-note:empty {
+  display: none;
+}
+
 .library-notice {
-  margin-block: 20px 14px;
+  margin-block: 18px 14px;
   padding: 12px;
   border: 1px solid var(--brew-line);
   border-radius: 10px;
   background: var(--brew-inset);
   color: var(--brew-soft);
-  font-size: 0.84rem;
+  font-size: 0.875rem;
 }
 
 .library-back {
@@ -622,64 +802,177 @@
   margin-top: 22px;
   color: var(--brew-ink);
 }
+
 .library-back:hover {
   text-decoration: underline;
 }
+
 .library-history {
-  display: grid;
-  gap: 14px;
-  margin-top: 22px;
+  margin-top: 16px;
 }
+
 .library-pours {
   margin: 12px 0 16px;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   color: var(--brew-soft);
   list-style: decimal inside;
 }
 
-.timer-card {
-  text-align: center;
+/* The real timer has a focused readout and a distinct, chronological schedule. */
+.timer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
 }
+
+.timer-readout,
+.timer-timeline {
+  padding: clamp(20px, 4vw, 32px);
+  border-radius: 20px;
+  background: #191919;
+}
+
+.timer-readout {
+  text-align: center;
+  background: linear-gradient(145deg, #222222, #161616 75%);
+}
+
 .timer-clock {
   display: block;
-  color: var(--brew-ink);
-  font-size: clamp(4rem, 13vw, 7rem);
+  margin: 10px 0 12px;
+  font-size: clamp(4.8rem, 10vw, 7.2rem);
   font-weight: 500;
-  line-height: 1.05;
+  line-height: 0.96;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.065em;
+  letter-spacing: -0.045em;
 }
-.timer-card .library-actions {
+
+#timer-cue {
+  color: var(--brew-soft);
+  font-size: 0.9rem;
+  min-height: 1.6em;
+}
+
+.timer-instruction {
+  padding: 17px 0 4px;
+  margin-top: 22px;
+  border-top: 1px solid var(--brew-line);
+}
+
+.timer-instruction strong {
+  display: block;
+  font-size: 2.15rem;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-instruction p:last-child {
+  color: var(--brew-soft);
+  font-size: 0.875rem;
+  margin-top: 4px;
+}
+
+.timer-instruction strong small {
+  color: var(--brew-soft);
+  font-size: 0.55em;
+}
+
+.timer-actions {
   justify-content: center;
+  margin-top: 20px;
+}
+
+.timer-actions > .library-primary {
+  min-width: 116px;
+}
+
+.timer-schedule-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.timer-schedule-heading h2 {
+  font-size: 1.125rem;
+  font-weight: 580;
+}
+
+.timer-schedule-heading span {
+  color: var(--brew-soft);
+  font-size: 0.8rem;
 }
 
 .timer-steps {
-  margin: 18px auto 0;
+  margin: 0;
+  padding: 0;
   list-style: none;
-  max-width: 420px;
-  text-align: left;
-  font-variant-numeric: tabular-nums;
 }
+
 .timer-steps li {
-  padding: 9px;
-  border: 1px solid var(--brew-line);
-  border-radius: 9px;
-  margin: 6px 0;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 12px;
+  border-bottom: 1px solid var(--brew-line);
+  font-variant-numeric: tabular-nums;
   color: var(--brew-soft);
 }
+
 .timer-steps li[aria-current='step'] {
-  border-color: var(--brew-active-line);
-  background: var(--brew-active);
+  border-radius: 12px;
+  border: 1px solid var(--brew-line-strong);
+  background: #303030;
   color: var(--brew-ink);
 }
+
+.timer-steps li[data-stage='past'] {
+  opacity: 0.62;
+}
+
+.timer-step-time {
+  font-size: 1.35rem;
+  font-weight: 580;
+}
+
+.timer-step-time small {
+  font-size: 0.7em;
+  font-weight: 450;
+}
+
+.timer-step-description {
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.timer-step-description strong {
+  color: var(--brew-ink);
+  font-weight: 550;
+}
+
+.timer-stage-tag {
+  align-self: start;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #ffffff0e;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
 .timer-log {
   margin-top: 18px;
 }
+
 .timer-form {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   margin: 12px 0;
 }
+
 #brew-timer [hidden] {
   display: none !important;
 }
@@ -695,14 +988,30 @@
   .brew-dock-heading {
     margin-bottom: 7px;
   }
-  .brew-header {
+  .app-navigation {
     gap: 8px;
   }
-  .brew-header {
+
+  .app-navigation.immersive {
     inset-inline: max(15px, var(--brew-edge));
   }
+
+  .brew-brand {
+    font-size: 0.74rem;
+    gap: 5px;
+  }
+
+  .app-nav-tab {
+    padding-inline: 9px;
+    font-size: 0.8rem;
+  }
+
+  .brand-mark {
+    width: 13px;
+    height: 13px;
+  }
   .brew-view-controls {
-    top: calc(max(16px, env(safe-area-inset-top)) + 49px);
+    top: calc(max(16px, env(safe-area-inset-top)) + 60px);
     justify-content: center;
     gap: 6px;
   }
@@ -710,7 +1019,7 @@
     padding-inline: 9px;
   }
   #brew-studio .brew-cameras button {
-    min-height: 39px;
+    min-height: 44px;
   }
   .brew-grid {
     gap: 5px;
@@ -757,7 +1066,39 @@
     margin-top: 6px;
   }
   .library-heading {
-    margin-top: 30px;
+    margin-top: 24px;
+  }
+
+  .library-heading-row {
+    gap: 10px;
+  }
+
+  .library-heading-row > .library-button {
+    padding-inline: 11px;
+    font-size: 0.82rem;
+  }
+
+  .notebook-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .notebook-toolbar .library-search {
+    flex-basis: 100%;
+  }
+
+  .timer-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .timer-readout,
+  .timer-timeline {
+    padding: 20px;
+  }
+
+  .timer-steps li {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 9px;
   }
 }
 
@@ -861,7 +1202,7 @@
 }
 .brew-measure-label {
   color: var(--brew-soft);
-  font-size: 0.72rem;
+  font-size: 0.82rem;
 }
 
 .brew-start-action {
@@ -876,20 +1217,21 @@
   min-width: 0;
   min-height: 44px;
   padding-inline: 12px;
-  border-color: #999;
-  border-radius: 13px;
-  background: #181818;
-  box-shadow: 0 2px 8px #0005;
-  font-size: 0.89rem;
+  border-color: transparent;
+  border-radius: 11px;
+  background: var(--brew-primary-bg);
+  color: var(--brew-primary-ink);
+  box-shadow: none;
+  font-size: 0.91rem;
 }
 
 #brew-studio #brew-start:hover:not(:disabled) {
-  background: #292929;
+  background: #ffffff;
 }
 
 .brew-tool-rail {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: start;
   border-top: 1px solid var(--brew-line);
 }
@@ -912,9 +1254,19 @@
   min-height: 44px;
   padding: 4px;
   color: var(--brew-soft);
-  font-size: 0.77rem;
+  font-size: 0.85rem;
   text-align: center;
   list-style: none;
+}
+
+.brew-tool-rail > details > summary > span {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.gear-label-narrow {
+  display: none;
 }
 
 .brew-tool-rail > details > summary::-webkit-details-marker {
@@ -924,8 +1276,8 @@
 .brew-tool-rail > details > summary:hover,
 .brew-tool-rail > details[open] > summary {
   color: var(--brew-ink);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  background: #ffffff0a;
+  text-decoration: none;
 }
 
 .brew-tool-rail > details > summary:focus-visible {
@@ -936,21 +1288,153 @@
   background: linear-gradient(var(--brew-line), var(--brew-line)) left center / 1px 18px no-repeat;
 }
 
-/* Native disclosure stays in the rail while the edit surface opens above it.
-   Scrolling belongs to the drawer; the primary action and all tabs stay put. */
-.brew-tool-rail > details > .brew-detail-body {
+/* Contextual editors stay within the studio. Desktop uses a narrow side
+   inspector; phones use a single titled sheet over the collapsed dock. */
+.brew-tool-rail > details > .brew-inspector {
   position: absolute;
-  z-index: 2;
-  inset-inline: 0;
-  bottom: calc(100% + 8px);
-  max-height: max(88px, min(54dvh, calc(100dvh - 335px)));
+  z-index: 5;
+  right: 0;
+  bottom: calc(100% + 12px);
+  width: min(430px, 100%);
+  max-height: min(62dvh, calc(100dvh - 260px));
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 13px 15px;
-  border: 1px solid var(--brew-line);
-  border-radius: 16px;
-  background: #151515f7;
+  padding: 0 20px 20px;
+  border: 1px solid var(--brew-line-strong);
+  border-radius: 18px;
+  background: #1a1a1a;
   box-shadow: var(--brew-panel-shadow);
+  scrollbar-width: thin;
+}
+
+.inspector-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 0 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--brew-line);
+  background: #1a1a1a;
+}
+
+.inspector-heading h2 {
+  margin: 0;
+  color: var(--brew-ink);
+  font-size: 1.2rem;
+  font-weight: 580;
+  letter-spacing: -0.025em;
+}
+
+.inspector-heading p {
+  font-size: 0.85rem;
+  margin: 5px 0 0;
+}
+
+#brew-studio .inspector-close {
+  flex: 0 0 44px;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: #ffffff0a;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.inspector-section {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.inspector-section + .inspector-section {
+  border-top: 1px solid var(--brew-line);
+  padding-top: 20px;
+}
+
+.inspector-section h3 {
+  color: var(--brew-ink);
+  font-size: 0.92rem;
+  font-weight: 570;
+}
+
+.inspector-total {
+  font-variant-numeric: tabular-nums;
+  font-weight: 560;
+}
+
+.equipment-field,
+.brew-inspector .brew-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.equipment-field {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr);
+}
+
+.brew-inspector .brew-pour-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.brew-inspector .brew-pour-row {
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.brew-inspector .brew-actions {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.brew-inspector .brew-actions > .brew-field-label {
+  flex: 1 1 100%;
+}
+
+.brew-inspector p,
+.brew-inspector .brew-help {
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 759px) {
+  #brew-studio:has(.brew-tool-rail details[open]) .brew-view-controls {
+    visibility: hidden;
+  }
+
+  .brew-tool-rail > details > .brew-inspector {
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    min-height: 220px;
+    max-height: min(78dvh, calc(100dvh - 86px));
+    padding: 0 16px 16px;
+  }
+
+  .brew-dock:has(#brew-validation:not([hidden])) .brew-inspector {
+    bottom: calc(100% + 8px);
+    max-height: min(50dvh, calc(100dvh - 330px));
+    min-height: 0;
+  }
+
+  .brew-tool-rail > details > summary {
+    font-size: 0.79rem;
+  }
+
+  .brew-tool-rail > details > summary > .gear-label-wide {
+    display: none;
+  }
+
+  .brew-tool-rail > details > summary > .gear-label-narrow {
+    display: inline;
+  }
 }
 
 @media (min-width: 760px) {
@@ -1004,7 +1488,7 @@
 
     .brew-tool-rail {
       grid-area: 3 / 1 / 4 / -1;
-      padding-inline: clamp(0px, 16vw, 220px);
+      padding-inline: clamp(0px, 10vw, 160px);
     }
   }
 }
@@ -1023,7 +1507,7 @@
 
 @media (max-width: 360px) {
   .brew-tool-rail > details > summary {
-    font-size: 0.71rem;
+    font-size: 0.73rem;
   }
   .brew-measure-value {
     font-size: 1.05rem;
@@ -1075,10 +1559,22 @@
 }
 
 #brew-studio #brew-playback .brew-transport button {
-  min-height: 40px;
+  min-height: 44px;
+}
+
+#brew-studio #brew-play {
+  width: 44px;
+  flex: 0 0 44px;
+  background: var(--brew-primary-bg);
+  color: var(--brew-primary-ink);
+  border-color: transparent;
+}
+
+#brew-studio #brew-play:hover {
+  background: #fff;
 }
 #brew-playback .brew-transport input[type='range'] {
-  min-height: 30px;
+  min-height: 44px;
 }
 
 #brew-playback .brew-steps {
@@ -1179,8 +1675,29 @@
 }
 
 @media (max-width: 759px) {
+  #brew-playback .brew-transport {
+    display: grid;
+    grid-template-columns: 44px 1fr auto;
+    gap: 6px 10px;
+  }
+
+  #brew-playback .brew-transport input[type='range'] {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .brew-dock:has(#brew-playback:not([hidden])) .brew-fineprint {
+    display: none;
+  }
+
+  #brew-playback .brew-transport output {
+    text-align: center;
+    font-size: 0.875rem;
+  }
+
   #brew-playback .brew-stats small {
-    font-size: 0.65rem;
+    font-size: 0.76rem;
   }
   #brew-studio #brew-playback .brew-transport button,
   #brew-studio #brew-playback .brew-steps button,
@@ -1260,7 +1777,6 @@
   }
 }
 
-
 /* Keep navigation on the compositor. No large slides or blur over the 3D scene. */
 @view-transition {
   navigation: auto;
@@ -1277,11 +1793,15 @@
 }
 
 @keyframes route-fade-out {
-  to { opacity: 0; }
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes route-fade-in {
-  from { opacity: 0; }
+  from {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

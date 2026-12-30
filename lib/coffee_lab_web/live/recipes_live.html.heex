@@ -1,23 +1,26 @@
 <Layouts.app flash={@flash} immersive>
   <main id="brew-library" class="brew-library">
-    <nav class="library-nav" aria-label="Coffee Lab">
-      <.link navigate={~p"/recipes"} class="brew-brand"><i></i> COFFEE LAB / RECIPES</.link>
-      <.link navigate={~p"/brew"} class="library-button">Open studio ↗</.link>
-      <.link :if={!@read_only} navigate={~p"/catalog"} class="library-button">Catalog</.link>
-    </nav>
+    <Layouts.coffee_navigation
+      current={:recipes}
+      timer_path={
+        if @nav_recipe, do: ~p"/timer/#{@nav_recipe["recipe_slug"]}/#{@nav_recipe["revision"]}"
+      }
+    />
     <p :if={@read_only} class="library-notice">
       Explore a recipe, simulate it, or brew along with the timer. Changes are not saved in this preview.
     </p>
 
     <%= if @live_action == :index do %>
-      <header class="library-heading">
-        <p class="brew-eyebrow">
-          {if @read_only, do: "RECIPE COLLECTION", else: "YOUR BREW NOTEBOOK"}
-        </p><h1>Recipe library.</h1><p>
-          {if @read_only,
-            do: "Find a recipe and explore the brewing process.",
-            else: "Find a recipe, review its history or open it in the studio."}
-        </p>
+      <header class="library-heading library-heading-row">
+        <div>
+          <p class="brew-eyebrow">NOTEBOOK</p>
+          <h1>Recipes</h1>
+          <p>{if @read_only, do: "Reference collection", else: "Your saved brewing recipes"}</p>
+        </div>
+        <div class="library-actions">
+          <.link :if={!@read_only} navigate={~p"/catalog"} class="library-button library-quiet">Catalog</.link>
+          <.link navigate={~p"/brew"} class="library-button library-primary">+ New recipe</.link>
+        </div>
       </header>
       <.form
         for={@query}
@@ -37,31 +40,45 @@
         />
         <button type="submit" class="library-button">Search</button>
       </.form>
-      <div id="recipe-list" phx-update="stream" class="library-grid">
+      <div id="recipe-list" phx-update="stream" class="library-grid recipe-grid">
         <p id="recipe-empty" class="hidden only:block">No matching recipes.</p>
-        <article :for={{dom_id, recipe} <- @streams.recipes} id={dom_id} class="library-card">
-          <p class="brew-eyebrow">
-            {device(recipe)}<span :if={!@read_only}> · Revision {recipe["revision"]}</span>
-          </p>
+        <article
+          :for={{dom_id, recipe} <- @streams.recipes}
+          id={dom_id}
+          class="library-card recipe-card"
+        >
+          <div class="recipe-card-head">
+            <p class="brew-eyebrow">
+              {device(recipe)}
+            </p><span :if={!@read_only} class="revision-tag">V{recipe["revision"]}</span>
+          </div>
           <h2>{recipe["title"]}</h2>
           <p :if={recipe["bean"]}>{recipe["bean"]}</p>
-          <p class="library-stats">
-            {recipe["coffee_g"]} g coffee · {recipe["water_g"]} g water · 1:{ratio(recipe)}
-          </p>
-          <div class="library-actions">
-            <.link
-              navigate={~p"/recipes/#{recipe["recipe_slug"]}?revision=#{recipe["revision"]}"}
-              class="library-button"
-            >Recipe details</.link>
+          <dl class="recipe-metrics">
+            <div>
+              <dt>Dose</dt><dd>{recipe["coffee_g"]}<small> g</small></dd>
+            </div>
+            <div>
+              <dt>Water</dt><dd>{recipe["water_g"]}<small> g</small></dd>
+            </div>
+            <div>
+              <dt>Ratio</dt><dd>1:{ratio(recipe)}</dd>
+            </div>
+          </dl>
+          <div class="library-actions recipe-actions">
             <.link
               navigate={~p"/brew/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
-              class="library-button"
-            >Open in studio</.link>
+              class="library-button library-primary"
+            >Open recipe</.link>
             <.link
               navigate={~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
-              class="library-button library-primary"
-            >Brew timer</.link>
+              class="library-button"
+            >Timer</.link>
           </div>
+          <.link
+            navigate={~p"/recipes/#{recipe["recipe_slug"]}?revision=#{recipe["revision"]}"}
+            class="library-button library-quiet"
+          >Details &amp; history</.link>
         </article>
       </div>
       <p :if={!@read_only} class="library-note">Showing up to 50 matching recipes.</p>

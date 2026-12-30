@@ -2,7 +2,7 @@ import { createOverheadScene } from './overhead/scene';
 import { createScene } from './three/scene';
 import { createViewController } from './view-controller';
 import { shouldContinueRendering, shouldDrawFrame } from './frame-pacing';
-import type { Renderer, RenderState, ViewMode, ViewState } from './types';
+import type { Renderer, RenderState, SceneViewport, ViewMode, ViewState } from './types';
 
 export type { CameraMode, RenderEquipment, RenderState, ViewMode, ViewState } from './types';
 
@@ -15,7 +15,7 @@ interface Frame {
 interface Options {
   canvas: HTMLCanvasElement;
   overhead: HTMLCanvasElement;
-  viewport: () => { top: number; bottom: number };
+  viewport: () => SceneViewport;
   getFrame: (now: number) => Frame;
   onFrame?: (displayCapped: boolean) => void;
   onViewChange?: (view: ViewState) => void;
@@ -23,7 +23,7 @@ interface Options {
 }
 
 interface RendererFactories {
-  create3D: (canvas: HTMLCanvasElement) => Renderer;
+  create3D: (canvas: HTMLCanvasElement, viewport: Options['viewport']) => Renderer;
   create2D: (canvas: HTMLCanvasElement, viewport: Options['viewport']) => Renderer;
 }
 
@@ -55,7 +55,7 @@ export function mountRenderLoop(
   const listenerOptions = { signal: abort.signal };
   const views = createViewController({
     initialView: readPreference(),
-    create3D: () => factories.create3D(options.canvas),
+    create3D: () => factories.create3D(options.canvas, options.viewport),
     create2D: () => factories.create2D(options.overhead, options.viewport)
   });
 

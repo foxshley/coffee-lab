@@ -1,5 +1,5 @@
 import type { CameraCue } from '../../simulation/replay';
-import type { CameraMode } from '../types';
+import type { CameraMode, SceneViewport } from '../types';
 
 // Pose: azimuth, elevation, distance, look target Y, vertical FOV.
 type Pose = [azimuth: number, elevation: number, distance: number, targetY: number, fov: number];
@@ -61,5 +61,30 @@ export function frameCamera(pose: Pose, aspect: number) {
     z: Math.cos(azimuth) * Math.cos(elevation) * d,
     targetY,
     fov
+  };
+}
+
+/** Fit the subject into the unobstructed scene, excluding the dock and inspector. */
+export function sceneFraming(
+  width: number,
+  height: number,
+  viewport: SceneViewport,
+  close: boolean
+) {
+  const left = Math.max(0, viewport.left ?? 0);
+  const right = Math.min(width, viewport.right ?? width);
+  const top = Math.max(0, viewport.top);
+  const bottom = Math.min(height, viewport.bottom);
+  const freeWidth = Math.max(width * 0.15, right - left);
+  const freeHeight = Math.max(height * 0.22, bottom - top);
+
+  return {
+    offsetX: width / 2 - (left + right) / 2,
+    offsetY: height / 2 - (top + bottom) / 2,
+    distanceScale: Math.max(
+      1,
+      ((close ? 0.84 : 0.68) * height) / freeHeight,
+      (0.65 * width) / freeWidth
+    )
   };
 }

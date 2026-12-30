@@ -81,6 +81,39 @@ defmodule CoffeeLabWeb.Layouts do
     """
   end
 
+  @doc "Shared Coffee Lab navigation for the LiveView notebook and timer."
+  attr :current, :atom, required: true, values: [:studio, :recipes, :timer]
+  attr :studio_path, :string, default: "/brew"
+  attr :recipes_path, :string, default: "/recipes"
+  attr :timer_path, :string, default: nil
+
+  def coffee_navigation(assigns) do
+    assigns =
+      assign(assigns, :routes, [
+        {:studio, "Studio", assigns.studio_path},
+        {:recipes, "Recipes", assigns.recipes_path},
+        {:timer, "Timer", assigns.timer_path}
+      ])
+
+    ~H"""
+    <header class="app-navigation">
+      <div class="brew-brand"><span class="brand-mark" aria-hidden="true"></span> COFFEE LAB</div>
+      <nav class="app-nav-tabs" aria-label="Coffee Lab">
+        <%= for {page, label, path} <- @routes do %>
+          <%= cond do %>
+            <% page == @current -> %>
+              <span class="app-nav-tab" aria-current="page">{label}</span>
+            <% path -> %>
+              <.link navigate={path} class="app-nav-tab">{label}</.link>
+            <% true -> %>
+              <span class="app-nav-tab" aria-disabled="true">{label}</span>
+          <% end %>
+        <% end %>
+      </nav>
+    </header>
+    """
+  end
+
   @doc """
   Shows the flash group with standard titles and content.
 

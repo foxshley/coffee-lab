@@ -9,6 +9,7 @@ defmodule CoffeeLabWeb.CatalogLive do
      socket
      |> assign(:page_title, "Coffee catalog")
      |> assign(:can_save, Recipes.persistence_available?())
+     |> assign(:timer_path, timer_path())
      |> assign(:bean_form, to_form(%{}, as: :bean))
      |> assign(:equipment_form, to_form(%{}, as: :equipment))
      |> refresh()}
@@ -20,6 +21,13 @@ defmodule CoffeeLabWeb.CatalogLive do
 
   def handle_event("create_equipment", %{"equipment" => attrs}, socket),
     do: save(Catalog.create_equipment(attrs), :equipment_form, "equipment", socket)
+
+  defp timer_path do
+    case Recipes.list_recipes(limit: 1) do
+      [recipe] -> ~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"
+      [] -> nil
+    end
+  end
 
   defp refresh(socket) do
     socket

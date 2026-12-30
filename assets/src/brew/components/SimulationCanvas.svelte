@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import AppNavigation from '../../navigation/AppNavigation.svelte';
+  import type { SceneViewport } from '../rendering/types';
   import {
     mountRenderLoop,
     type CameraMode,
@@ -48,6 +50,7 @@
   const cameras: CameraMode[] = ['auto', 'overhead', 'macro'];
   const views: ViewMode[] = ['3d', '2d'];
   let renderLoop: ReturnType<typeof mountRenderLoop> | undefined;
+  let sceneViewport: SceneViewport = { top: 0, bottom: 600 };
 
   // The caller supplies playback state. This component owns only the visual
   // controls, canvas layout and lifetime of the rendering engine.
@@ -56,13 +59,40 @@
   }
 
   onMount(() => {
+    const stage = canvas.closest<HTMLElement>('#brew-studio');
+    const dock = stage?.querySelector<HTMLElement>('.brew-dock');
+
+    function measureScene() {
+      if (!stage) return;
+
+      const area = stage.getBoundingClientRect();
+      const controls = viewControls.getBoundingClientRect();
+      const panel = stage.querySelector<HTMLElement>('details[open] > .brew-inspector');
+      const sheet = panel?.getBoundingClientRect();
+      const top = Math.max(0, controls.bottom - area.top + 9);
+      const bottom = Math.min(area.height, dockTop() - area.top - 12);
+      let right = area.width;
+
+      if (sheet && sheet.width > 0) {
+        if (area.width >= 760) right = Math.max(1, sheet.left - area.left - 18);
+      }
+
+      sceneViewport = { top, bottom, left: 0, right };
+      renderLoop?.wake();
+    }
+
+    measureScene();
+    const observer = new ResizeObserver(measureScene);
+    if (stage) observer.observe(stage);
+    if (dock) observer.observe(dock);
+    observer.observe(viewControls);
+    for (const panel of stage?.querySelectorAll('.brew-inspector') ?? []) observer.observe(panel);
+    stage?.addEventListener('toggle', measureScene, true);
+
     renderLoop = mountRenderLoop({
       canvas,
       overhead,
-      viewport: () => ({
-        top: viewControls.getBoundingClientRect().bottom + 8,
-        bottom: dockTop() - 8
-      }),
+      viewport: () => sceneViewport,
       getFrame: (now) => getFrame(now, cameraMode),
       onFrame: (capped) => onFrame(capped),
       onViewChange(value) {
@@ -73,6 +103,8 @@
     });
 
     return () => {
+      observer.disconnect();
+      stage?.removeEventListener('toggle', measureScene, true);
       renderLoop?.dispose();
       renderLoop = undefined;
     };
@@ -98,33 +130,17 @@
   <small>Modelled water and timing are available without 3D.</small>
 </div>
 
-<header class="brew-header">
-  <div class="brew-brand">COFFEE LAB</div>
-  <nav class="brew-header-actions" aria-label="Coffee Lab">
-    <a
-      href={libraryHref}
-      class="brew-library-link"
-      data-phx-link={liveNavigation ? 'redirect' : undefined}
-      data-phx-link-state={liveNavigation ? 'push' : undefined}
-    >
-      Recipes
-    </a>
-    <a
-      href={timerHref}
-      data-phx-link={liveNavigation ? 'redirect' : undefined}
-      data-phx-link-state={liveNavigation ? 'push' : undefined}
-      class="brew-library-link"
-      id="brew-real-timer"
-      aria-label="Real brew timer"
-      title="Uses the saved recipe revision, not the unsaved draft"
-    >
-      Timer
-    </a>
-    <span class="sr-only" id="brew-renderer-tag" role="status">
-      {view.mode === '3d' ? '3D view' : view.mode === '2d' ? '2D overhead view' : 'Step guide'}
-    </span>
-  </nav>
-</header>
+<AppNavigation
+  current="studio"
+  studioHref={liveNavigation ? '/brew' : '#brew'}
+  recipesHref={libraryHref}
+  {timerHref}
+  live={liveNavigation}
+  immersive
+/>
+<span class="sr-only" id="brew-renderer-tag" role="status">
+  {view.mode === '3d' ? '3D view' : view.mode === '2d' ? '2D overhead view' : 'Step guide'}
+</span>
 
 <div
   class="brew-view-controls"

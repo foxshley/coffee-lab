@@ -1,9 +1,7 @@
 <Layouts.app flash={@flash} immersive>
   <main class="brew-library" id="coffee-catalog">
-    <nav class="library-nav">
-      <.link navigate={~p"/recipes"} class="brew-brand"><i></i> COFFEE LAB / CATALOG</.link>
-      <.link navigate={~p"/brew"} class="library-button">Studio ↗</.link>
-    </nav>
+    <Layouts.coffee_navigation current={:recipes} timer_path={@timer_path} />
+    <.link navigate={~p"/recipes"} class="library-back">← All recipes</.link>
     <header class="library-heading">
       <p class="brew-eyebrow">REUSABLE PRESETS</p><h1>Beans &amp; equipment.</h1><p>
         Keep your beans and equipment together for future recipes.

@@ -2,6 +2,7 @@
   import type { Recipe } from '../brew/domain/recipe';
   import type { RecipeRepository } from './recipe-repository';
   import { withLibraryLock } from './recipe-repository';
+  import AppNavigation from '../navigation/AppNavigation.svelte';
 
   interface Props {
     repository: RecipeRepository;
@@ -80,84 +81,71 @@
 </script>
 
 <main class="brew-library">
-  <nav class="library-nav">
-    <a class="brew-brand" href="#brew">COFFEE LAB</a>
-    <a class="library-button library-primary" href="#brew">New recipe</a>
-  </nav>
+  <AppNavigation current="recipes" studioHref="#brew" recipesHref="#recipes" timerHref="#timer" />
 
-  <header class="library-heading">
-    <p class="brew-eyebrow">YOUR NOTEBOOK</p>
-    <h1>Recipes</h1>
-    <p>Saved on this device. No account required.</p>
-    <p class="public-offline-status" role="status">{offlineStatus}</p>
+  <header class="library-heading library-heading-row">
+    <div>
+      <p class="brew-eyebrow">NOTEBOOK</p>
+      <h1>Recipes</h1>
+      <p>{recipes.length} {recipes.length === 1 ? 'recipe' : 'recipes'} · Saved on this device</p>
+    </div>
+    <a class="library-button library-primary" href="#brew">+ New recipe</a>
   </header>
 
-  <div class="library-actions">
-    <button class="library-button" type="button" onclick={exportBackup}>Export backup</button>
-    <label class="library-button public-import">
-      Import backup
-      <input type="file" accept=".json,application/json" onchange={importBackup} disabled={busy} />
+  <div class="notebook-toolbar">
+    <label class="library-search">
+      <span class="sr-only">Search recipes</span>
+      <input
+        class="brew-input"
+        type="search"
+        placeholder="Search recipes, beans or brewers"
+        bind:value={query}
+      />
     </label>
+    <span class="storage-status" role="status">
+      <span class="status-dot" aria-hidden="true"></span>{offlineStatus}
+    </span>
   </div>
 
-  <p class="library-note">Clearing browser data removes local recipes. Keep an exported backup.</p>
   <p class="library-note" role="status">{status}</p>
 
-  <label class="library-search">
-    <span class="sr-only">Search recipes</span>
-    <input
-      class="brew-input"
-      type="search"
-      placeholder="Search by recipe, bean or dripper"
-      bind:value={query}
-    />
-  </label>
-
-  <div class="library-grid">
+  <div class="library-grid recipe-grid">
     {#each matches as recipe (recipe.recipe_slug)}
-      <article class="library-card">
-        <p class="brew-eyebrow">{recipe.equipment.dripper.model}</p>
+      <article class="library-card recipe-card">
+        <div class="recipe-card-head">
+          <p class="brew-eyebrow">{recipe.equipment.dripper.model}</p>
+          <span class="revision-tag">V{recipe.revision}</span>
+        </div>
         <h2>{recipe.title}</h2>
-        <p class="library-stats">{recipe.coffee_g} g / {recipe.water_g} g · {recipe.temp_c}°C</p>
         {#if recipe.bean}<p>{recipe.bean}</p>{/if}
 
-        <div class="library-actions">
+        <dl class="recipe-metrics">
+          <div>
+            <dt>Dose</dt>
+            <dd>{recipe.coffee_g}<small> g</small></dd>
+          </div>
+          <div>
+            <dt>Water</dt>
+            <dd>{recipe.water_g}<small> g</small></dd>
+          </div>
+          <div>
+            <dt>Temp</dt>
+            <dd>{recipe.temp_c}<small>°C</small></dd>
+          </div>
+        </dl>
+
+        <div class="library-actions recipe-actions">
           <a
             class="library-button library-primary"
             href="#brew/{recipe.recipe_slug}/{recipe.revision}"
           >
-            Open
+            Open recipe
           </a>
           <a class="library-button" href="#timer/{recipe.recipe_slug}/{recipe.revision}">Timer</a>
-          <button
-            type="button"
-            class="library-button"
-            onclick={() => (deleting = recipe.recipe_slug)}
-            disabled={busy}
-          >
-            Delete
-          </button>
         </div>
 
-        {#if deleting === recipe.recipe_slug}
-          <p>Delete this recipe and all saved versions?</p>
-          <div class="library-actions">
-            <button
-              class="library-button"
-              type="button"
-              onclick={() => remove(recipe)}
-              disabled={busy}
-            >
-              Confirm delete
-            </button>
-            <button class="library-button" type="button" onclick={() => (deleting = null)}>
-              Cancel
-            </button>
-          </div>
-        {/if}
-
-        <details class="library-history">
-          <summary>Version history</summary>
+        <details class="recipe-options library-history">
+          <summary>History &amp; options</summary>
           {#each historyBySlug.get(recipe.recipe_slug) ?? [] as version (version.revision)}
             <p>
               <a href="#brew/{version.recipe_slug}/{version.revision}">
@@ -165,14 +153,60 @@
               </a>
             </p>
           {/each}
+          <button
+            type="button"
+            class="library-button library-danger"
+            onclick={() => (deleting = recipe.recipe_slug)}
+            disabled={busy}
+          >
+            Delete
+          </button>
+          {#if deleting === recipe.recipe_slug}
+            <p>Delete this recipe and all saved versions?</p>
+            <div class="library-actions">
+              <button
+                type="button"
+                class="library-button library-danger"
+                onclick={() => remove(recipe)}
+                disabled={busy}
+              >
+                Confirm delete
+              </button>
+              <button type="button" class="library-button" onclick={() => (deleting = null)}>
+                Cancel
+              </button>
+            </div>
+          {/if}
         </details>
       </article>
     {:else}
-      <p class="library-notice">
-        {query
-          ? 'No matching recipes.'
-          : 'No saved recipes yet. Start with a template to create one.'}
-      </p>
+      <section class="notebook-empty">
+        <div class="empty-recipe-mark" aria-hidden="true">○</div>
+        <h2>{query ? 'No matching recipes' : 'Your notebook is empty'}</h2>
+        <p>
+          {query ? 'Try a different search.' : 'Start with a template and save your first brew.'}
+        </p>
+        {#if !query}<a class="library-button library-primary" href="#brew">Create a recipe</a>{/if}
+      </section>
     {/each}
   </div>
+
+  <details class="notebook-utilities">
+    <summary>Manage local backups</summary>
+    <p class="library-note">
+      Clearing browser data removes local recipes. Keep an exported backup.
+    </p>
+    <div class="library-actions">
+      <button class="library-button" type="button" onclick={exportBackup}>Export backup</button>
+      <label class="library-button public-import">
+        Import backup
+        <input
+          type="file"
+          accept=".json,application/json"
+          onchange={importBackup}
+          disabled={busy}
+        />
+      </label>
+    </div>
+  </details>
 </main>

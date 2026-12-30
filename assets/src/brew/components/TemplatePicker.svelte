@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InspectorHeading from './InspectorHeading.svelte';
   import type { Recipe } from '../domain/recipe';
   import { FULL_RECIPE_TEMPLATES, POUR_TEMPLATES, recipeTemplate } from '../domain/templates';
   import { applyPourPattern, editableRecipe, type EditorDraft } from '../state/editor';
@@ -27,7 +28,11 @@
 <details id="brew-templates" class="brew-details" name="brew-tools">
   <summary>Templates</summary>
 
-  <div class="brew-detail-body">
+  <section class="brew-detail-body brew-inspector" aria-label="Templates">
+    <InspectorHeading
+      title="Templates"
+      description="Start from a complete recipe or a pour pattern."
+    />
     <div class="brew-actions">
       <label class="brew-field-label">
         Starting point
@@ -60,5 +65,5 @@
       grind to suit your beans. These are recipe guides, not measured brews.
     </p>
     <p id="brew-template-status" role="status">{status}</p>
-  </div>
+  </section>
 </details>
