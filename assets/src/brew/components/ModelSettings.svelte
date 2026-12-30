@@ -77,6 +77,11 @@
   let effective = $derived(effectiveModelSettings(draft, fields));
   let manualConductance = $derived(fields.drain_conductance_g_s_per_cm != null);
 
+  function overrideLabel(section: ModelGroup) {
+    const count = section.keys.filter((key) => fields[key] != null).length;
+    return count ? `${count} custom` : 'Auto';
+  }
+
   function display(value: number | null) {
     if (value == null) return '—';
     return new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(value);
@@ -125,8 +130,6 @@
 {/snippet}
 
 {#snippet groupDisclosure(section: ModelGroup)}
-  {@const manual = section.keys.filter((key) => fields[key] != null).length}
-  {@const primary = effective[section.keys[0]]}
   <details
     class="model-group-panel"
     id={section.id === 'geometry' ? 'brew-model-advanced' : undefined}
@@ -135,9 +138,12 @@
     <summary class="model-group-summary">
       <span>
         <strong>{section.label}</strong>
-        <small>{display(primary.value)} {section.unit} · {primary.source}</small>
+        <small>
+          {display(effective[section.keys[0]].value)}
+          {section.unit} · {effective[section.keys[0]].source}
+        </small>
       </span>
-      <span class="model-mode-label">{manual ? `${manual} custom` : 'Auto'}</span>
+      <span class="model-mode-label">{overrideLabel(section)}</span>
       <span class="model-chevron" aria-hidden="true"></span>
     </summary>
     {@render group(section)}
