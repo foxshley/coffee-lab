@@ -5,6 +5,7 @@
   import type { SaveReply, SaveRequest } from '../brew/transport/recipe-save';
   import RecipeLibrary from './RecipeLibrary.svelte';
   import LocalTimer from './LocalTimer.svelte';
+  import OfflineUpdateNotice from './OfflineUpdateNotice.svelte';
   import { createRecipeRepository, STORAGE_KEY, withLibraryLock } from './recipe-repository';
   import { starterCatalog, starterRecipe } from './starter';
   import {
@@ -171,29 +172,11 @@
     }
   }
 
-  async function registerOffline() {
-    if (!('serviceWorker' in navigator)) {
-      offlineStatus = 'Offline installation unavailable';
-      return;
-    }
-
-    if (navigator.serviceWorker.controller) offlineStatus = 'Ready offline';
-
-    try {
-      await navigator.serviceWorker.register('/sw.js');
-      await navigator.serviceWorker.ready;
-      offlineStatus = 'Ready offline';
-    } catch {
-      if (!navigator.serviceWorker.controller) offlineStatus = 'Offline installation unavailable';
-    }
-  }
-
   onMount(() => {
     position = positionInHistory() ?? 0;
     committedHash = location.hash;
     markPosition(position);
     navigate();
-    void registerOffline();
     const storageChanged = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY || event.key === null) refresh();
     };
@@ -215,6 +198,8 @@
 {#if storageError}
   <div class="public-storage-error" role="alert">Recipe storage unavailable: {storageError}</div>
 {/if}
+
+<OfflineUpdateNotice onStatus={(status) => (offlineStatus = status)} />
 
 {#key routeKey}
   {#if page === 'recipes'}
