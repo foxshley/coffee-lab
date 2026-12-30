@@ -338,6 +338,47 @@ try {
     await until(() => evaluate("!document.querySelector('#brew-playback')"), label + ' reset');
   }
 
+  // Composite translucent card layers over the opaque inspector before
+  // comparing text contrast, so notes on pour cards are checked too.
+  function copyContrast(selector) {
+    const panel = document.querySelector(selector);
+    const rgb = (color) =>
+      color
+        .slice(color.indexOf('(') + 1, -1)
+        .split(',')
+        .map(Number);
+    const luminance = (color) =>
+      color
+        .slice(0, 3)
+        .map((channel) => {
+          const s = channel / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        })
+        .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+
+    return Array.from(
+      panel.querySelectorAll(
+        '.inspector-note, p:not(.inspector-meta), .brew-help:not(.inspector-meta), .inspector-copy'
+      )
+    ).every((item) => {
+      const layers = [];
+      for (let ancestor = item; ancestor; ancestor = ancestor.parentElement) {
+        layers.unshift(rgb(getComputedStyle(ancestor).backgroundColor));
+        if (ancestor === panel) break;
+      }
+      const background = layers.reduce(
+        (color, layer) => {
+          const alpha = layer[3] ?? 1;
+          return color.map((channel, index) => channel * (1 - alpha) + layer[index] * alpha);
+        },
+        [0, 0, 0]
+      );
+      const foreground = rgb(getComputedStyle(item).color);
+      const [low, high] = [luminance(background), luminance(foreground)].sort((a, b) => a - b);
+      return (high + 0.05) / (low + 0.05) >= 4.5;
+    });
+  }
+
   // Capture each inspector in the two most constrained common layouts
   // and verify the shared focus/scroll boundary stays intact.
   for (const [width, height] of [
@@ -369,8 +410,7 @@ try {
       );
       const roles = await evaluate(`(() => {
         const panel = document.querySelector('${panel}');
-        const style = selector => {
-          const item = panel.querySelector(selector);
+        const styleElement = item => {
           if (!item) return null;
           const computed = getComputedStyle(item);
           return { family: computed.fontFamily, size: parseFloat(computed.fontSize),
@@ -378,13 +418,18 @@ try {
             color: computed.color, lineHeight: parseFloat(computed.lineHeight),
             tracking: parseFloat(computed.letterSpacing) };
         };
+        const style = selector => styleElement(panel.querySelector(selector));
         return {
           title: style('.inspector-heading h2'),
           label: style('.brew-field-label'),
           reading: style('input[type=number], .inspector-reading'),
           name: style('.inspector-value'),
           button: style('.inspector-close'),
-          copy: style('.inspector-heading p, .brew-help:not(.inspector-meta), .inspector-copy'),
+          copy: style('.inspector-heading p, .brew-help:not(.inspector-meta, .inspector-note), .inspector-copy'),
+          notes: Array.from(panel.querySelectorAll('.inspector-note'), styleElement),
+          critical: Array.from(panel.querySelectorAll(
+            'p:not(.inspector-meta, .inspector-note), .brew-help:not(.inspector-meta, .inspector-note), .inspector-copy:not(.inspector-note)'
+          ), styleElement),
           unit: style('.inspector-unit'),
           meta: style('.inspector-meta'),
           caption: style('.inspector-label'),
@@ -420,6 +465,23 @@ try {
         assert.equal(roles.copy.color, 'rgb(189, 189, 189)');
         assert.ok(Math.abs(roles.copy.lineHeight / roles.copy.size - 1.55) < 0.01);
       }
+      for (const note of roles.notes) {
+        assert.match(note.family, /Geist/);
+        assert.equal(note.weight, 400);
+        assert.ok(Math.abs(note.size - 12.8) < 0.05);
+        assert.equal(note.color, 'rgb(189, 189, 189)');
+        assert.ok(note.lineHeight / note.size >= 1.5 && note.lineHeight / note.size <= 1.56);
+      }
+      for (const instruction of roles.critical) {
+        assert.match(instruction.family, /Geist/);
+        assert.equal(instruction.weight, 400);
+        assert.ok(instruction.size >= 13.4 - 0.05 && instruction.size <= 14);
+        assert.equal(instruction.color, 'rgb(189, 189, 189)');
+      }
+      assert.ok(
+        await evaluate(`(${copyContrast.toString()})('${panel}')`),
+        name + ' note and instruction contrast meets WCAG AA'
+      );
       if (roles.unit) {
         assert.match(roles.unit.family, /Geist/);
         assert.ok(roles.unit.size >= 12 && roles.unit.size <= 13);
@@ -499,6 +561,12 @@ try {
           ),
           'expanded geometry fits horizontally'
         );
+        assert.equal(
+          await evaluate(
+            `getComputedStyle(document.querySelector('${geometry} .inspector-note')).fontSize`
+          ),
+          '12.8px'
+        );
         await screenshot(width + 'x' + height + '-model-geometry');
 
         await fill(area, '40');
@@ -527,6 +595,22 @@ try {
         );
         await screenshot(width + 'x' + height + '-equipment-options');
         await click(picker + ' [data-selected-model]');
+        if (width === 1280) {
+          const filter = '[data-equipment-picker="filter"]';
+          await click(filter + ' [data-selected-model]');
+          await click(filter + ' [data-other-filters]');
+          await click(filter + ' [data-model="Wave 155 paper"]');
+          await until(() => loaded('.equipment-warning'), 'incompatible filter warning');
+          assert.equal(
+            await evaluate(
+              "getComputedStyle(document.querySelector('.equipment-warning')).fontSize"
+            ),
+            '13.4px'
+          );
+          assert.ok(await evaluate(`(${copyContrast.toString()})('${panel}')`));
+          await click(filter + ' [data-selected-model]');
+          await click(filter + ' [data-picker-none]');
+        }
       }
       if (name === 'pours') {
         const firstStep = '#brew-pour-list .pour-step:first-child .step-toggle';

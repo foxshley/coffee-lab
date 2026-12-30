@@ -35,6 +35,15 @@
   overflow-wrap: anywhere;
 }
 
+/* Routine context is secondary to controls. Instructions and warnings
+   retain the standard copy size unless explicitly marked as a note. */
+#brew-studio .brew-inspector .inspector-note {
+  font: var(--brew-inspector-note-type);
+  color: var(--brew-inspector-copy-ink);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
 #brew-studio .brew-inspector :is(h3, .inspector-section-title) {
   margin: 0;
   font: var(--brew-inspector-section-type);

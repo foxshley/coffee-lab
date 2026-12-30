@@ -136,7 +136,7 @@
 
     <div class="template-group" role="group" aria-label="Complete recipes">
       <h3>Complete recipes</h3>
-      <p class="brew-help">Replace dose, equipment, pours and model settings.</p>
+      <p class="brew-help inspector-note">Replace dose, equipment, pours and model settings.</p>
       {#each completeRecipes as { key, recipe } (key)}
         <button
           type="button"
@@ -170,7 +170,7 @@
 
     <div class="template-group" role="group" aria-label="Pour patterns">
       <h3>Pour patterns</h3>
-      <p class="brew-help">
+      <p class="brew-help inspector-note">
         Keep the batch size, equipment and model. Replace pours and clear the target drawdown.
       </p>
       {#each POUR_TEMPLATES as [key, label] (key)}

@@ -121,7 +121,7 @@
             </label>
           {/if}
         {:else if kind === 'dripper' && draft.dripper}
-          <p class="brew-help profile-note">
+          <p class="brew-help profile-note inspector-note">
             {dripperProfile
               ? `${dripperProfile} family · illustrative geometry and water model`
               : 'Generic brewer approximation. Adjust water assumptions in Model.'}
@@ -133,7 +133,7 @@
               dripper. You can still use it.
             </p>
           {:else if !knownPreset('filter', draft.filter)}
-            <p class="brew-help profile-note">
+            <p class="brew-help profile-note inspector-note">
               No named resistance profile. Adjust water assumptions in Model if needed.
             </p>
           {/if}

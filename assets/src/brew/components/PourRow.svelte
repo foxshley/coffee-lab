@@ -97,7 +97,7 @@
     </label>
 
     {#if pour.timing === 'unknown'}
-      <p class="brew-help">Simulation uses the model's assumed rate.</p>
+      <p class="brew-help inspector-note">Simulation uses the model's assumed rate.</p>
     {:else}
       <div class="timing-values">
         <label class="brew-field-label">

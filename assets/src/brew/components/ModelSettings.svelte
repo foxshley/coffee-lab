@@ -114,7 +114,7 @@
 {#snippet group(group: ModelGroup)}
   <fieldset class="model-group">
     <legend class="sr-only">{group.label}</legend>
-    <p class="brew-help">{group.description}</p>
+    <p class="brew-help inspector-note">{group.description}</p>
 
     {#each group.keys as key (key)}
       {const label = $derived(fieldLabel(key))}
@@ -209,7 +209,7 @@
         Restore Auto
       </button>
     </div>
-    <p class="brew-help">Expand any group to inspect or override its assumptions.</p>
+    <p class="brew-help inspector-note">Expand any group to inspect or override its assumptions.</p>
 
     {#if manualConductance}
       <p class="model-notice" role="status">

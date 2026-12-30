@@ -61,6 +61,7 @@
   --brew-inspector-value-type: 500 1rem / 1.3 var(--brew-font-primary);
   --brew-inspector-reading-type: 500 1.1875rem / 1.2 var(--brew-font-instrument);
   --brew-inspector-copy-type: 400 0.8375rem / 1.55 var(--brew-font-primary);
+  --brew-inspector-note-type: 400 0.8rem / 1.55 var(--brew-font-primary);
   --brew-inspector-unit-type: 400 0.8125rem / 1.3 var(--brew-font-unit);
   --brew-inspector-meta-type: 400 0.78125rem / 1.4 var(--brew-font-primary);
   --brew-inspector-action-type: 500 0.875rem / 1.3 var(--brew-font-primary);
