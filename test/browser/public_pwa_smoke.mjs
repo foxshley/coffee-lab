@@ -371,7 +371,11 @@ try {
       if (name === 'equipment') {
         const picker = '[data-equipment-picker="dripper"]';
         await click(picker + ' [data-selected-model]');
+        await evaluate(
+          `document.querySelector('${picker} [data-selected-model]').scrollIntoView({block: 'start'})`
+        );
         await screenshot(width + 'x' + height + '-equipment-options');
+        await click(picker + ' [data-selected-model]');
       }
       await click('#' + id + ' .inspector-close');
       await until(() => evaluate(`!document.querySelector('#${id}').open`), name + ' closed');

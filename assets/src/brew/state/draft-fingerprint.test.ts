@@ -29,3 +29,17 @@ test('fingerprint captures invalid edits, pours, and model fields', () => {
   fields.assumed_pour_rate_g_s = 4;
   assert.notEqual(draftFingerprint(draft, fields), original);
 });
+
+test('an invalid drawdown edit differs from an absent target', () => {
+  const draft = editableRecipe(starterRecipe);
+  draft.targetMin = null;
+  draft.targetMax = null;
+  const fields = modelFields();
+  const original = draftFingerprint(draft, fields);
+
+  draft.targetMin = NaN;
+  assert.notEqual(draftFingerprint(draft, fields), original);
+
+  draft.targetMin = null;
+  assert.equal(draftFingerprint(draft, fields), original);
+});

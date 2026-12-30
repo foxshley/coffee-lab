@@ -8,6 +8,7 @@
   import PourSettings from './PourSettings.svelte';
   import InspectorHeading from './InspectorHeading.svelte';
   import type { Catalog } from '../domain/catalog';
+  import { grinderSettingUnit } from '../domain/equipment';
   import ModelSettings from './ModelSettings.svelte';
   import TemplatePicker from './TemplatePicker.svelte';
   import { scaleDraftPours, waterMismatch, type EditorDraft } from '../state/editor';
@@ -54,6 +55,7 @@
   let warning: HTMLParagraphElement;
   let startButton: HTMLButtonElement;
   let mismatch = $derived(waterMismatch(draft));
+  let grindUnit = $derived(grinderSettingUnit(draft.grinder, draft.grindUnit));
   let message = $derived(error || mismatch);
 
   onMount(() => mountInspectorNavigation(form));
@@ -206,7 +208,7 @@
         <input
           id="brew_grind_setting"
           name="brew[grind_setting]"
-          aria-label={draft.grindUnit ? `Grind setting (${draft.grindUnit})` : 'Grind setting'}
+          aria-label={grindUnit ? `Grind setting (${grindUnit})` : 'Grind setting'}
           type="text"
           inputmode="decimal"
           maxlength="40"
@@ -214,7 +216,7 @@
           bind:value={draft.grindSetting}
         />
       </span>
-      <span class="brew-measure-label">Grind{draft.grindUnit ? ` · ${draft.grindUnit}` : ''}</span>
+      <span class="brew-measure-label">Grind{grindUnit ? ` · ${grindUnit}` : ''}</span>
     </label>
   </div>
 
