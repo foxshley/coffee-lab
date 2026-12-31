@@ -1033,13 +1033,52 @@ try {
           'competing draft did not become an observation'
         );
       }
-      await evaluate(
-        "[...document.querySelectorAll('#recipe-brew-logs summary')].filter(summary => summary.textContent.trim() === 'Compare with simulation').forEach(summary => summary.click())"
-      );
-      await until(
-        () => evaluate("!!document.querySelector('[data-brew-comparison-result]')"),
-        'recorded brew comparison'
-      );
+      // Server-rendered history text can appear before LiveView mounts the
+      // comparison hooks. Require both interactive controls before clicking.
+      const comparisonSummaries = `[...document.querySelectorAll('#recipe-brew-logs summary')].filter(summary => summary.textContent.trim() === 'Compare with simulation')`;
+      try {
+        await until(
+          () =>
+            evaluate(
+              `${comparisonSummaries}.length === 2 && !!document.querySelector('.phx-connected')`
+            ),
+          'both recorded brew comparison controls mounted'
+        );
+        assert.equal(
+          await evaluate(`(() => {
+            const summaries = ${comparisonSummaries};
+            summaries.forEach(summary => {
+              if (!summary.closest('details').open) summary.click();
+            });
+            return summaries.filter(summary => summary.closest('details').open).length;
+          })()`),
+          2,
+          'both comparison panels opened'
+        );
+        await until(
+          () =>
+            evaluate(
+              `document.querySelectorAll('[data-brew-comparison-result], [data-brew-comparison-unavailable]').length === 2`
+            ),
+          'both recorded brew comparison outcomes'
+        );
+        assert.equal(
+          await evaluate("document.querySelectorAll('[data-brew-comparison-result]').length"),
+          1,
+          await evaluate(
+            "[...document.querySelectorAll('[data-brew-comparison-unavailable]')].map(result => result.textContent).join(' | ')"
+          )
+        );
+      } catch (error) {
+        const diagnostic = await evaluate(`(() => ({
+          summaries: ${comparisonSummaries}.map(summary => ({ open: summary.closest('details').open })),
+          resultCount: document.querySelectorAll('[data-brew-comparison-result]').length,
+          unavailable: [...document.querySelectorAll('[data-brew-comparison-unavailable]')].map(result => result.textContent)
+        }))()`);
+        throw new Error(`Recorded comparison failed: ${JSON.stringify(diagnostic)}`, {
+          cause: error
+        });
+      }
       assert.match(
         await evaluate("document.querySelector('[data-brew-comparison-result]').textContent"),
         /Observed beverage: 50.0 g/
