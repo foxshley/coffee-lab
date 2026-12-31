@@ -15,7 +15,7 @@
     "three": "0.188.0"
   },
   "devDependencies": {
-    "@types/node": "22.20.8",
+    "@types/node": "26.6.12",
     "@types/phoenix": "1.6.8",
     "@types/three": "0.188.0",
     "esbuild": "0.28.2",
