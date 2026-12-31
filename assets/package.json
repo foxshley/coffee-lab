@@ -12,12 +12,12 @@
   },
   "dependencies": {
     "svelte": "5.63.1",
-    "three": "0.180.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/phoenix": "1.6.8",
-    "@types/three": "0.180.0",
+    "@types/three": "0.188.0",
     "esbuild": "0.28.2",
     "esbuild-svelte": "0.9.5",
     "prettier": "3.10.3",

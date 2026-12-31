@@ -1317,7 +1317,12 @@ try {
   await click('#brew-play');
   await click('#brew-steps button:nth-child(2)');
   await until(
-    () => evaluate(`document.querySelector('#brew-poured').textContent === '18.0 g'`),
+    () =>
+      evaluate(
+        `document.querySelector('#brew-time').value.startsWith('0:30 /') &&
+          document.querySelector('#brew-poured').textContent === '18.0 g' &&
+          document.querySelector('#brew-play').getAttribute('aria-label') === 'Resume replay'`
+      ),
     'seek to second pour'
   );
 
