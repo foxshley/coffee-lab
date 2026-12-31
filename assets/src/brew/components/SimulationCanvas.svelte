@@ -52,6 +52,10 @@
     renderLoop?.wake();
   }
 
+  // Only contextual editors in the tool rail are positioned beside the scene.
+  // Inline dock details can share inspector typography without occupying that space.
+  const sideInspector = '.brew-tool-rail > details > .brew-inspector';
+
   const cameras: CameraMode[] = ['auto', 'overhead', 'macro'];
   const views: ViewMode[] = ['3d', '2d'];
   let renderLoop: ReturnType<typeof mountRenderLoop> | undefined;
@@ -73,7 +77,9 @@
       const area = stage.getBoundingClientRect();
       const controls = viewControls.hidden ? area.top : viewControls.getBoundingClientRect().bottom;
       const navigation = stage.querySelector('.app-navigation')?.getBoundingClientRect();
-      const panel = stage.querySelector<HTMLElement>('details[open] > .brew-inspector');
+      const panel = stage.querySelector<HTMLElement>(
+        '.brew-tool-rail > details[open] > .brew-inspector'
+      );
       const sheet = panel?.getBoundingClientRect();
       const top = Math.max(0, Math.max(controls, navigation?.bottom ?? area.top) - area.top + 9);
       const bottom = Math.max(top + 1, Math.min(area.height, dockTop() - area.top - 12));
@@ -96,7 +102,7 @@
     observer.observe(viewControls);
     const navigation = stage?.querySelector('.app-navigation');
     if (navigation) observer.observe(navigation);
-    for (const panel of stage?.querySelectorAll('.brew-inspector') ?? []) observer.observe(panel);
+    for (const panel of stage?.querySelectorAll(sideInspector) ?? []) observer.observe(panel);
     stage?.addEventListener('toggle', measureScene, true);
 
     renderLoop = mountRenderLoop({

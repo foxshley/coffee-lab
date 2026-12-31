@@ -1260,6 +1260,72 @@ try {
   await until(() => loaded('.last-actual-brew'), 'return to last actual brew');
   await click('a[href="#brew/offline-test/2/experiment"]');
   await until(() => loaded('#brew-experiment'), 'open the one-change draft');
+
+  // The inline experiment dock can share inspector typography, but must not
+  // be treated as an open side panel. Verify real drawn 2D pixels rather than
+  // the canvas element's dimensions (which remain full width even if clipped).
+  const overheadCentered = (expectedWidth) =>
+    evaluate(`(() => {
+      const canvas = document.querySelector('#brew-overhead-scene');
+      if (!canvas || canvas.hidden || canvas.width !== ${expectedWidth}) return false;
+      const context = canvas.getContext('2d');
+      const {width, height} = canvas;
+      const {data} = context.getImageData(0, 0, width, height);
+      let left = width, right = 0;
+      for (let y = 0; y < height; y += 4) {
+        for (let x = 0; x < width; x += 4) {
+          if (data[(y * width + x) * 4 + 3] < 180) continue;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+        }
+      }
+      const center = (left + right) / 2;
+      return right - left > 80 && Math.abs(center - width / 2) < width * 0.09;
+    })()`);
+
+  await click('[data-brew-view="2d"]');
+  for (const [width, height] of [
+    [1280, 850],
+    [1024, 768]
+  ]) {
+    await call('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      mobile: false,
+      deviceScaleFactor: 1
+    });
+    await until(
+      () => overheadCentered(width),
+      `experiment overhead centered at ${width} × ${height}`
+    );
+    await screenshot(`public-experiment-2d-${width}`);
+  }
+  await click('[data-brew-view="3d"]');
+  await until(
+    () => evaluate("!document.querySelector('#brew-scene').hidden"),
+    'experiment 3D shares the desktop scene'
+  );
+  await screenshot('public-experiment-3d-1024');
+  await call('Emulation.setDeviceMetricsOverride', {
+    width: 1280,
+    height: 850,
+    mobile: false,
+    deviceScaleFactor: 1
+  });
+  await until(
+    () => evaluate("document.querySelector('#brew-scene').getBoundingClientRect().width === 1280"),
+    'desktop experiment resized in 3D'
+  );
+  await screenshot('public-experiment-3d-1280');
+
+  await click('[data-brew-view="2d"]');
+  await call('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    mobile: true,
+    deviceScaleFactor: 1
+  });
+  await until(() => overheadCentered(390), 'experiment returns to centered mobile overhead');
   const previousTemp = await evaluate(
     'Number(document.querySelector(\'[aria-label="Temperature (°C)"]\').value)'
   );
