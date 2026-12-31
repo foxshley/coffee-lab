@@ -187,6 +187,7 @@ release workflow. Report bugs and suggest improvements in
 ## License
 
 Coffee Lab is licensed under the [GNU Affero General Public License v3.0](LICENSE)
-(`AGPL-3.0-only`). Third-party components retain their own licenses.
+(`AGPL-3.0-only`). See [third-party notices](THIRD_PARTY_NOTICES.md) for
+components under other licenses.
 
 Copyright (c) 2026 Coffee Lab contributors.
