@@ -34,7 +34,11 @@
             class="library-button library-quiet"
           >Trash</.link>
           <.link :if={@trashed?} patch={~p"/recipes"} class="library-button library-quiet">All recipes</.link>
-          <.link :if={!@trashed?} navigate={~p"/brew"} class="library-button library-primary">+ New recipe</.link>
+          <.link
+            :if={!@trashed?}
+            navigate={~p"/brew?new=1"}
+            class="library-button library-primary"
+          >+ New recipe</.link>
         </div>
       </header>
       <.form
