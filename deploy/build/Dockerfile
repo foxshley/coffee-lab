@@ -54,6 +54,7 @@ RUN mix assets.setup && mix assets.deploy \
  && test -s _build/prod/rel/coffee_lab/lib/coffee_lab-*/priv/static/legal/index.html \
  && test -s _build/prod/rel/coffee_lab/lib/coffee_lab-*/priv/static/legal/LICENSE.txt \
  && case "$TARGETARCH" in arm64) file _build/prod/rel/coffee_lab/erts-*/bin/beam.smp | grep -i "ARM aarch64" ;; amd64) file _build/prod/rel/coffee_lab/erts-*/bin/beam.smp | grep -i "x86-64" ;; esac \
+ && cp LICENSE _build/prod/rel/coffee_lab/LICENSE \
  && rm _build/prod/rel/coffee_lab/releases/COOKIE
 
 FROM build AS archive

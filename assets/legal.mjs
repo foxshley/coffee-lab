@@ -88,7 +88,7 @@ async function collectNpm(root, files, inventory, metafile) {
     const outputPath = 'notices/npm/' + identity.replaceAll('/', '__');
     addNotices(files, outputPath, notices);
     inventory.push(
-      `npm ${installed.name} ${installed.version}: ${expected.license} (${outputPath}/)`
+      `npm ${installed.name} ${installed.version}: ${expected.license} (${outputPath}/)\n  Source: https://www.npmjs.com/package/${installed.name}/v/${installed.version}`
     );
   }
 }
@@ -217,7 +217,9 @@ async function collectServer(root, files, inventory) {
     } else {
       const { notices, ids } = await hexNotices(root, directory, name, entry.version);
       addNotices(files, outputPath, notices);
-      inventory.push(`Hex ${name} ${entry.version}: ${ids.join(', ')} (${outputPath}/)`);
+      inventory.push(
+        `Hex ${name} ${entry.version}: ${ids.join(', ')} (${outputPath}/)\n  Source: https://hex.pm/packages/${name}/${entry.version}`
+      );
 
       // LGPLv3 incorporates GPLv3. The published library contains its LGPL
       // notice but no separate copy of the GPLv3 text.

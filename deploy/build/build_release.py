@@ -15,6 +15,11 @@ ROOT = Path(__file__).resolve().parents[2]
 FILES = (
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
+    "licenses/Apache-2.0.txt",
+    "licenses/GPL-3.0.txt",
+    "licenses/is-reference-3.0.3.txt",
+    "licenses/locate-character-3.0.0.txt",
+    "licenses/topbar-3.0.0.txt",
     "mix.exs",
     "mix.lock",
     "config/config.exs",
@@ -49,7 +54,6 @@ FILES = (
     ".dockerignore",
 )
 TREES = {
-    "licenses": {".txt"},
     "lib": {".ex", ".heex"},
     "priv/repo/migrations": {".exs"},
     "priv/gettext": {".po", ".pot"},
@@ -128,7 +132,14 @@ def verify(export: Path) -> None:
         names = {Path(member.name) for member in archive.getmembers()}
     if Path("bin/coffee_lab") not in names or Path("releases/COOKIE") in names:
         raise ValueError("Release entrypoint missing, or generated COOKIE leaked")
-    legal_files = {name.name for name in names if "legal" in name.parts}
+    legal_files = {
+        name.name
+        for name in names
+        if len(name.parts) == 6
+        and name.parts[0] == "lib"
+        and name.parts[1].startswith("coffee_lab-")
+        and name.parts[2:5] == ("priv", "static", "legal")
+    }
     if not {"index.html", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"} <= legal_files:
         raise ValueError("Release is missing its legal notices")
     if any(any(part.startswith(".env") for part in name.parts) for name in names):
