@@ -24,6 +24,6 @@
     "prettier-plugin-svelte": "4.2.0",
     "svelte-check": "4.8.2",
     "tsx": "4.23.18",
-    "typescript": "6.0.3"
+    "typescript": "7.1.2"
   }
 }
