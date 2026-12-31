@@ -1,40 +1,85 @@
-# Coffee Lab
+<p align="center">
+  <img src="assets/public/icon-192.png" alt="Coffee Lab logo" width="108" height="108">
+</p>
 
-A coffee recipe manager built with Phoenix, LiveView, PostgreSQL and Three.js.
-Run it with a backend or as an offline web app.
+<h1 align="center">Coffee Lab</h1>
 
-- Recipe library with revision comparison and equipment presets
-- Interactive 3D and lightweight 2D pour-over simulation
-- Brew timer, measured pour schedules, scale trace imports and tasting notes
-- MCP tools for reading and saving recipes
+<p align="center">
+  Design, simulate and refine pour-over coffee recipes.
+</p>
 
-## Server-backed web app
+<p align="center">
+  <a href="https://github.com/foxshley/coffee-lab/actions/workflows/ci.yml"><img src="https://github.com/foxshley/coffee-lab/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="CI status"></a>
+  <a href="https://github.com/foxshley/coffee-lab/releases/latest"><img src="https://img.shields.io/github/v/release/foxshley/coffee-lab?display_name=tag" alt="Latest release"></a>
+  <a href="docs/offline-web-app.md"><img src="https://img.shields.io/badge/PWA-offline--first-444444" alt="Offline-first PWA"></a>
+</p>
 
-Interactive deployment:
+<p align="center">
+  <a href="https://coffee-lab-public.onrender.com/">Try the web app</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="https://github.com/foxshley/coffee-lab/releases">Releases</a>
+</p>
 
-```sh
-python3 setup.py
-```
+Coffee Lab is a recipe library, interactive brew studio and journal for
+pour-over coffee. Plan a recipe, rehearse the pour sequence, record the actual
+brew and compare the result before trying another recipe.
 
-Targets: Raspberry Pi, local Docker and remote Linux over SSH.
-See the [deployment guide](deploy/README.md) for requirements and configuration.
+Use it as an offline web app or run a server-backed installation with
+PostgreSQL and optional MCP recipe access.
 
-## Offline web app
+## Features
 
-The offline web app stores recipe revisions in the browser. It uses the shared
-brewing studio without a server, account or database.
+- **Brew studio:** equipment presets, grind settings, water temperature and
+  timed pours. Interactive 3D view with physically based materials or a
+  lightweight 2D overhead view.
+- **Recipe library:** reusable templates, immutable revisions, draft recovery,
+  revision comparison and recoverable deletion.
+- **Brew journal:** guided timer, tasting notes, ratings, optional measurements
+  and scale trace imports.
+- **Experiments:** repeat an exact brewed revision or change one variable and
+  compare the planned and measured results.
+- **Offline and server-backed:** local browser storage and JSON backups, or a
+  Phoenix server with PostgreSQL and MCP tools for reading and saving recipes.
+
+The water model accounts for flow, retention, resistance and agitation using
+approximate equipment profiles. It does not predict extraction yield or TDS.
+See [model assumptions](docs/physics.md).
+
+## Getting started
+
+Choose an installation that suits your workflow.
+
+| Offline web app | Server-backed web app |
+| --- | --- |
+| No server or account required | PostgreSQL-backed recipe library |
+| Recipes stored in the browser | Persistent data with optional MCP access |
+| [Try the hosted app](https://coffee-lab-public.onrender.com/) | [Deployment guide](deploy/README.md) |
+
+### Offline web app
+
+Requires Node.js and npm.
 
 ```sh
 npm ci --prefix assets
 npm run build:public --prefix assets
 ```
 
-Publish `assets/public-dist` on an HTTPS static host.
-See the [offline web app guide](docs/offline-web-app.md).
+Publish `assets/public-dist` on an HTTPS static host. The app works offline
+after its first successful load. See the [offline web app guide](docs/offline-web-app.md).
+
+### Server-backed web app
+
+Run the deployment wizard:
+
+```sh
+python3 setup.py
+```
+
+Supports Raspberry Pi, local Docker and remote Linux over SSH. See the
+[deployment guide](deploy/README.md) for requirements and configuration.
 
 ## Development
-
-See [Contributing](CONTRIBUTING.md) for coding conventions.
 
 Requires Elixir/OTP, Hex and Node.js.
 
@@ -58,7 +103,8 @@ Studio: `/brew`. Library: `/recipes`. Edit and replay a sample recipe without sa
 ./scripts/start_preview.sh lan <your-private-ipv4>
 ```
 
-Binds to the specified private IPv4 address for LAN access. Database writes, MCP, the development dashboard, live reload and debug errors are disabled.
+Binds to the specified private IPv4 address for LAN access. Database writes,
+MCP, the development dashboard, live reload and debug errors are disabled.
 
 **Development with PostgreSQL (Docker):**
 
@@ -72,53 +118,31 @@ mix ecto.setup
 PORT=4100 mix phx.server
 ```
 
-PostgreSQL configuration is in `compose.yaml`. Credentials are generated in
-`.env.db-password` outside version control. `docker compose stop db` preserves
-the database volume.
+Credentials are generated in `.env.db-password` outside version control.
+`docker compose stop db` preserves the database volume. Back up existing
+databases before running `mix ecto.migrate`. Build production assets with
+`mix assets.deploy`.
 
-Back up existing databases before running `mix ecto.migrate`. Build production
-assets with `mix assets.deploy`.
+## Architecture
 
-## Brew studio
+Built with Phoenix and LiveView, PostgreSQL, Svelte, TypeScript and Three.js.
+The server-backed and offline apps share the recipe editor and simulation.
 
-- Selectable drippers and servers, with approximate models for custom equipment.
-- Reusable pour templates and editable recipe drafts.
-- Adjustable water temperature, flow, retention, resistance and agitation.
-- 3D view with physically based materials, or a lightweight 2D overhead view.
-- Measured-brew comparison against the water model.
+| Directory | Responsibility |
+| --- | --- |
+| `lib/coffee_lab/` | Domain logic, validation and persistence |
+| `lib/coffee_lab_web/live/` | LiveView interfaces |
+| `assets/src/brew/` | Recipe editor, simulation and rendering |
+| `assets/src/timer/` | Brew timer and log recovery |
+| `assets/src/public/` | Offline web app and browser storage |
+| `lib/coffee_lab/mcp/` | Opt-in MCP tools and authorization |
+| `priv/recipes/` | Reference recipes and water-model parameters |
+| `deploy/` | Deployment targets and configuration |
 
-See the [water model](docs/physics.md) for model assumptions and limitations.
-The simulation does not predict TDS.
+## Testing
 
-## Repeat a brew or try one change
-
-Save an actual brew in the timer. Its tasting note and measured results appear
-under **Last actual brew** in the offline library or the server recipe's
-**Details & history** page.
-
-- **Repeat unchanged** opens the exact brewed revision in the timer.
-- **Try one change** opens a draft from that same revision. Review the
-  before-and-after settings, then save explicitly. A water target and its pour
-  amounts count as one change. If a newer revision exists, save a separate
-  recipe to avoid replacing newer work.
-
-Actual measurements remain with the original brew log. They are not defaults
-for a new brew.
-
-## Project structure
-
-- `lib/coffee_lab/`: domain logic, validation and persistence.
-- `priv/recipes/`: reference data and water-model parameters.
-- `lib/coffee_lab_web/live/`: LiveView interfaces.
-- `assets/src/brew/`: recipe editor, playback, water model and rendering.
-- `assets/src/timer/`: actual brew timer and log recovery.
-- `assets/src/public/`: offline web app and browser storage.
-- `lib/coffee_lab/mcp/`: MCP tools and authorization, disabled by default.
-
-## Tests
-
-CI runs style and source tests, the Linux amd64 server release browser test,
-and the offline browser test. The CI gate requires all three jobs to pass.
+CI runs source tests and browser smoke tests against the packaged Linux amd64
+server and offline build. All three jobs must pass to merge into `main`.
 
 Style checks require uv, the locked frontend dependencies and shfmt 3.14.1.
 Add `assets/node_modules/.bin` to PATH for the CSS and browser-script formatter.
@@ -143,18 +167,18 @@ python3 scripts/mcp_smoke.py
 python3 scripts/mcp_smoke.py --persisted
 ```
 
-See [local MCP](docs/mcp-local.md).
-
 ## Documentation
 
-- [Recipe schema](docs/recipe-contract.md)
-- [Water model](docs/physics.md)
-- [Visual design](docs/visual-direction.md)
-- [MCP authorization](docs/mcp-auth.md)
-- [Brew log recovery](docs/brew-log-recovery.md)
-- [Local backup and restore](docs/backup-and-recovery.md)
-- [Test a local production build](docs/local-release.md)
-- [Build for ARM64](deploy/build/README.md)
-- [Install on a Raspberry Pi](deploy/pi/README.md)
-- [Deployment, upgrades and recovery](docs/deployment-runbook.md)
-- [Web access and demo isolation](docs/web-access.md)
+| Area | Guides |
+| --- | --- |
+| Brewing | [Recipe schema](docs/recipe-contract.md), [water model](docs/physics.md), [brew log recovery](docs/brew-log-recovery.md) |
+| Design | [Visual design](docs/visual-direction.md) |
+| MCP | [Local MCP](docs/mcp-local.md), [authorization](docs/mcp-auth.md) |
+| Deployment | [Setup guide](deploy/README.md), [ARM64 build](deploy/build/README.md), [Raspberry Pi](deploy/pi/README.md), [local release](docs/local-release.md) |
+| Operations | [Backup and restore](docs/backup-and-recovery.md), [upgrades and recovery](docs/deployment-runbook.md), [web access](docs/web-access.md) |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for coding conventions, tests and the
+release workflow. Report bugs and suggest improvements in
+[GitHub Issues](https://github.com/foxshley/coffee-lab/issues).
