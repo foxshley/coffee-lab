@@ -8,6 +8,11 @@ RUN npm ci --no-audit --no-fund
 
 FROM hexpm/elixir:1.20.5-erlang-29.2.1-debian-trixie-20261218@sha256:b51d552ca94777715279a436ab50898627a01b2e08eedfb3079acb6b2d598a58 AS build
 ARG TARGETARCH
+ARG COFFEE_LAB_SOURCE_URL
+ARG COFFEE_LAB_REQUIRE_SOURCE
+ARG RENDER_GIT_COMMIT
+ARG RENDER_GIT_REPO_SLUG
+ARG RENDER
 ENV MIX_ENV=prod \
     MIX_REBAR3=/usr/local/bin/rebar3 \
     RELEASE_DISTRIBUTION=none
@@ -33,6 +38,8 @@ COPY config/config.exs config/prod.exs config/
 RUN mix deps.get --only prod --check-locked && mix deps.compile
 
 COPY config/runtime.exs config/
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
+COPY licenses/ licenses/
 COPY lib/ lib/
 COPY priv/ priv/
 COPY assets/ assets/
@@ -44,6 +51,8 @@ RUN mix assets.setup && mix assets.deploy \
  && mix release --no-compile --overwrite \
  && test -x _build/prod/rel/coffee_lab/bin/coffee_lab \
  && test -s _build/prod/rel/coffee_lab/lib/coffee_lab-*/priv/static/cache_manifest.json \
+ && test -s _build/prod/rel/coffee_lab/lib/coffee_lab-*/priv/static/legal/index.html \
+ && test -s _build/prod/rel/coffee_lab/lib/coffee_lab-*/priv/static/legal/LICENSE.txt \
  && case "$TARGETARCH" in arm64) file _build/prod/rel/coffee_lab/erts-*/bin/beam.smp | grep -i "ARM aarch64" ;; amd64) file _build/prod/rel/coffee_lab/erts-*/bin/beam.smp | grep -i "x86-64" ;; esac \
  && rm _build/prod/rel/coffee_lab/releases/COOKIE
 

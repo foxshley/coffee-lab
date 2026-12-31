@@ -3,14 +3,18 @@
 
 import argparse
 import hashlib
+import os
 import shutil
 import subprocess
 import tarfile
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = (
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
     "mix.exs",
     "mix.lock",
     "config/config.exs",
@@ -20,6 +24,8 @@ FILES = (
     "assets/package-lock.json",
     "assets/tsconfig.json",
     "assets/build.mjs",
+    "assets/legal.mjs",
+    "assets/source-offer.mjs",
     "priv/recipes/ud71_v1.json",
     "priv/recipes/water-model-v2.json",
     "priv/brews/observation-v1.json",
@@ -43,6 +49,7 @@ FILES = (
     ".dockerignore",
 )
 TREES = {
+    "licenses": {".txt"},
     "lib": {".ex", ".heex"},
     "priv/repo/migrations": {".exs"},
     "priv/gettext": {".po", ".pot"},
@@ -80,6 +87,31 @@ def stage(context: Path) -> None:
         shutil.copyfile(source, destination)
 
 
+def source_build_args() -> list[str]:
+    """Forward only public source metadata into the release builder."""
+    args = []
+    if source := os.environ.get("COFFEE_LAB_SOURCE_URL"):
+        try:
+            url = urlsplit(source)
+            valid = (
+                url.scheme == "https"
+                and url.hostname
+                and not url.username
+                and not url.password
+                and not url.query
+                and not url.fragment
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("COFFEE_LAB_SOURCE_URL must be a public HTTPS URL without credentials")
+        args.extend(("--build-arg", f"COFFEE_LAB_SOURCE_URL={source}"))
+
+    if os.environ.get("COFFEE_LAB_REQUIRE_SOURCE") == "1":
+        args.extend(("--build-arg", "COFFEE_LAB_REQUIRE_SOURCE=1"))
+    return args
+
+
 def verify(export: Path) -> None:
     """Reject invalid or incomplete archives before publishing the artifact."""
     bundle = export / "coffee-lab-linux-arm64.tar.gz"
@@ -96,6 +128,9 @@ def verify(export: Path) -> None:
         names = {Path(member.name) for member in archive.getmembers()}
     if Path("bin/coffee_lab") not in names or Path("releases/COOKIE") in names:
         raise ValueError("Release entrypoint missing, or generated COOKIE leaked")
+    legal_files = {name.name for name in names if "legal" in name.parts}
+    if not {"index.html", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"} <= legal_files:
+        raise ValueError("Release is missing its legal notices")
     if any(any(part.startswith(".env") for part in name.parts) for name in names):
         raise ValueError("Environment files are not allowed in the release")
 
@@ -141,6 +176,7 @@ def main() -> None:
                     "artifact",
                     "--progress",
                     "plain",
+                    *source_build_args(),
                     "--file",
                     str(context / "deploy/build/Dockerfile"),
                     "--output",

@@ -1,5 +1,9 @@
 # Default-deny. The build wrapper further stages a clean, source-only context.
 **
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!licenses/
+!licenses/*.txt
 !mix.exs
 !mix.lock
 !config/
@@ -50,6 +54,8 @@ priv/repo/migrations/.*
 !assets/css/**/
 !assets/css/**/*.css
 !assets/build.mjs
+!assets/legal.mjs
+!assets/source-offer.mjs
 !assets/src/
 !assets/src/**/
 !assets/src/**/*.ts
