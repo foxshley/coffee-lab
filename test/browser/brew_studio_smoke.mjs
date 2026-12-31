@@ -155,6 +155,34 @@ try {
     return result.result.value;
   };
 
+  async function openBlankTab() {
+    const response = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {
+      method: 'PUT'
+    });
+    assert.ok(response.ok, 'create an isolated timer tab');
+
+    return response.json();
+  }
+
+  async function closeTab(tab) {
+    const response = await fetch(`http://127.0.0.1:${port}/json/close/${tab.id}`);
+    assert.ok(response.ok, 'close the timer tab');
+  }
+
+  async function openTimerTab(url) {
+    await call('Page.enable');
+    await call('Log.enable');
+    await call('Runtime.enable');
+    await call('Page.navigate', { url });
+    await until(
+      () =>
+        evaluate(
+          "!!document.querySelector('#timer-toggle') && !!document.querySelector('.phx-connected')"
+        ),
+      'isolated timer ready'
+    );
+  }
+
   const click = (selector) =>
     evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`, true);
   const fill = (selector, value) =>
@@ -866,6 +894,18 @@ try {
       );
       if (process.env.BREW_TEST_RECOVERY === '1') {
         const timerUrl = new URL(`/timer/${slug}/2`, origin).href;
+        const originalConnection = socket;
+        const competingTab = await openBlankTab();
+        const competingConnection = await connectPage(competingTab);
+        socket = competingConnection;
+
+        await openTimerTab(timerUrl);
+        await click('#timer-toggle');
+        await sleep(1100);
+        await click('#timer-finish');
+        await fill('#log_tasting_notes', 'Competing draft');
+        socket = originalConnection;
+
         await evaluate(`(() => {
           const connection = window.liveSocket.getSocket().conn;
           const send = connection.send.bind(connection);
@@ -881,30 +921,46 @@ try {
             return send(data);
           };
 
-          connection.addEventListener('message', (event) => {
-            if (typeof event.data !== 'string') return;
-            const [, ref, , name, payload] = JSON.parse(event.data);
+          const receive = connection.onmessage;
+          if (typeof receive !== 'function') throw new Error('Missing Phoenix socket receive handler');
 
-            if (brewRef !== undefined && ref === brewRef && name === 'phx_reply' && payload.response?.diff?.r?.ok === true) {
-              window.__dropBrewReply = true;
-              event.stopImmediatePropagation();
+          connection.onmessage = (event) => {
+            if (typeof event.data === 'string') {
+              const [, ref, , name, payload] = JSON.parse(event.data);
+
+              if (brewRef !== undefined && ref === brewRef && name === 'phx_reply' && payload.response?.diff?.r?.ok === true) {
+                window.__dropBrewReply = true;
+                return;
+              }
             }
-          }, true);
+
+            receive.call(connection, event);
+          };
         })()`);
         await click('#timer-save');
         await until(() => evaluate('window.__dropBrewReply === true'), 'drop committed brew reply');
 
-        const replacement = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {
-          method: 'PUT'
-        }).then((response) => response.json());
-        const closed = await fetch(`http://127.0.0.1:${port}/json/close/${page.id}`);
-        assert.ok(closed.ok, 'close original timer tab after losing the reply');
-        socket.close();
+        socket = competingConnection;
+        await click('#timer-save');
+        await until(
+          () =>
+            evaluate(
+              "document.querySelector('#timer-log-status')?.textContent.includes('Another tab')"
+            ),
+          'competing tab cannot overwrite a durable attempt'
+        );
+        assert.equal(
+          await evaluate("document.querySelector('#log_tasting_notes').value"),
+          'Competing draft'
+        );
+
+        const replacement = await openBlankTab();
+        await closeTab(competingTab);
+        competingConnection.close();
+        await closeTab(page);
+        originalConnection.close();
         socket = await connectPage(replacement);
-        await call('Page.enable');
-        await call('Log.enable');
-        await call('Runtime.enable');
-        await call('Page.navigate', { url: timerUrl });
+        await openTimerTab(timerUrl);
 
         await until(
           () =>
@@ -969,6 +1025,10 @@ try {
           history.split('Disposable browser test').length - 1,
           1,
           'reconciled save appears once'
+        );
+        assert.ok(
+          !history.includes('Competing draft'),
+          'competing draft did not become an observation'
         );
       }
       await evaluate(
