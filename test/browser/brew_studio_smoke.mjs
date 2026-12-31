@@ -185,8 +185,13 @@ try {
       };`
   });
   await size(1280, 850);
-  await call('Page.navigate', { url: endpoint.href });
+  await call('Page.navigate', { url: new URL('/', origin).href });
   await until(ready, 'baseline loaded and hooks mounted');
+  assert.equal(await evaluate('location.pathname'), '/brew');
+  await until(
+    () => evaluate("document.title === 'Brew Studio · Coffee Lab'"),
+    'tab title: Brew Studio'
+  );
 
   // The Phoenix edition consumes the same theme roles as the standalone PWA.
   // Precision Hybrid is the default with no profile attribute.
@@ -293,10 +298,18 @@ try {
     () => evaluate("location.pathname === '/recipes' && !!document.querySelector('#brew-library')"),
     'recipe library route'
   );
+  await until(
+    () => evaluate("document.title === 'Recipe library · Coffee Lab'"),
+    'tab title: Recipe library'
+  );
   assert.equal(await evaluate('window.__routeDocument'), 'same-document');
 
   await click('a[href="/brew"]');
   await until(ready, 'studio returned from library');
+  await until(
+    () => evaluate("document.title === 'Brew Studio · Coffee Lab'"),
+    'tab title: Brew Studio'
+  );
   assert.equal(await evaluate('window.__routeDocument'), 'same-document');
 
   // LiveView's own history cancellation must restore the current editor.
@@ -332,6 +345,10 @@ try {
   await until(
     () => evaluate("location.pathname === '/timer' && !!document.querySelector('#timer-toggle')"),
     'real timer route'
+  );
+  await until(
+    () => evaluate("document.title === 'Real brew timer · Coffee Lab'"),
+    'tab title: Real brew timer'
   );
   assert.equal(await evaluate('window.__routeDocument'), 'same-document');
 
@@ -597,6 +614,10 @@ try {
         ),
       'next revision saved and timer opened'
     );
+    await until(
+      () => evaluate("document.title === 'Real brew timer · Coffee Lab'"),
+      'tab title: Real brew timer'
+    );
     assert.match(
       await evaluate("document.querySelector('.library-heading').textContent"),
       /Using revision 2/
@@ -609,6 +630,10 @@ try {
           `!!document.querySelector('#revision-picker') && !!document.querySelector('.phx-connected')`
         ),
       'revision picker connected'
+    );
+    await until(
+      () => evaluate("document.title === 'Edited browser test · Coffee Lab'"),
+      'tab title: Edited browser test'
     );
     await choose('#revision-picker [name="revision"]', '1');
     await choose('#revision-picker [name="compare"]', '2');
@@ -713,6 +738,10 @@ try {
       () => evaluate(`!!document.querySelector('#recipe-${slug}')`),
       'search found new recipe'
     );
+    await until(
+      () => evaluate("document.title === 'Recipe library · Coffee Lab'"),
+      'tab title: Recipe library'
+    );
     await snapshot('brew-library');
 
     if (process.env.BREW_TEST_PHASE5 === '1') {
@@ -725,6 +754,10 @@ try {
             `!!document.querySelector('#catalog-bean-form') && !!document.querySelector('.phx-connected')`
           ),
         'catalog loaded'
+      );
+      await until(
+        () => evaluate("document.title === 'Coffee catalog · Coffee Lab'"),
+        'tab title: Coffee catalog'
       );
       await sleep(350);
       await fill('#bean_name', preset);
@@ -880,6 +913,7 @@ try {
         ),
       'trashed recipe available for recovery'
     );
+    await until(() => evaluate("document.title === 'Trash · Coffee Lab'"), 'tab title: Trash');
     await click(`#recipe-${slug} [phx-click="restore-recipe"]`);
     await until(
       () => evaluate(`!document.querySelector('#recipe-${slug}')`),

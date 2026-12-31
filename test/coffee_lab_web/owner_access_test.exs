@@ -40,7 +40,14 @@ defmodule CoffeeLabWeb.OwnerAccessTest do
   test "only owner HTTP requests can read the API and browser data" do
     for path <- ["/", "/brew", "/recipes", "/catalog", "/api/recipes/baseline"] do
       conn = request(path)
-      assert gate(conn).status == 200
+      authorized = gate(conn)
+
+      if path == "/" do
+        assert authorized.status == 302
+        assert get_resp_header(authorized, "location") == ["/brew"]
+      else
+        assert authorized.status == 200
+      end
 
       assert gate(delete_req_header(conn, "tailscale-user-login")).status == 403
 
