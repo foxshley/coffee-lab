@@ -227,3 +227,9 @@ installer and native release builder accept both variables as build settings.
 
 Private local builds may omit the URL. Do not publish database contents, recipe
 data, credentials or private deployment configuration as source code.
+
+The server includes Anubis MCP under LGPLv3. Its locked Hex source archive is
+available from the legal page. To rebuild with a compatible modified copy,
+unpack the library source, replace its entry in `mix.exs` with a local
+`path:` dependency, and follow the standard Mix setup and release steps.
+Provide the corresponding source of any redistributed modified build.

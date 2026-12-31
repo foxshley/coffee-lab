@@ -99,10 +99,10 @@ export async function writeSourceOffer({ root, output, notices, env = process.en
     ? `<p><a href="${escapeHtml(url)}">Get the corresponding source code</a></p>`
     : '<p>This local build has no published source URL. Before distributing or hosting a modified build for other users, set COFFEE_LAB_SOURCE_URL to its corresponding source.</p>';
   const files = notices
-    .filter((file) => file.startsWith('notices/'))
+    .filter((file) => file.startsWith('notices/') || file.startsWith('source/'))
     .map(
       (file) =>
-        `<li><a href="${escapeHtml(file)}">${escapeHtml(file.slice('notices/'.length))}</a></li>`
+        `<li><a href="${escapeHtml(file)}">${escapeHtml(file.replace(/^notices\//, ''))}</a></li>`
     )
     .join('\n');
 

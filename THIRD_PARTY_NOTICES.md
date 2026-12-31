@@ -12,8 +12,8 @@ texts. The project lockfiles identify the source used for each build.
 - Topbar 3.0.0 is licensed under MIT. Its vendored source carries the original
   attribution.
 - The server uses Anubis MCP 2.2.0 under LGPL-3.0-or-later. Its license and the
-  GPLv3 terms it incorporates are included. Source is available through the
-  locked Hex package. Users retain the rights under the LGPL to modify or
+  GPLv3 terms it incorporates are included. Packaged server builds include
+  the checksum-verified Hex source archive. Users retain the rights under the LGPL to modify or
   replace the library and rebuild the application.
 - Heroicons and daisyUI use their upstream license terms. Their notices are
   taken from the locked Git commits.
