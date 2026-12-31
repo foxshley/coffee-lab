@@ -1199,7 +1199,7 @@ try {
   await until(
     () =>
       evaluate(
-        "[...document.querySelectorAll('button')].some(button=>button.textContent.trim()==='Delete')"
+        "[...document.querySelectorAll('button')].some(button=>button.textContent.trim()==='Delete recipe')"
       ),
     'offline recipe listing'
   );
@@ -1225,19 +1225,22 @@ try {
       ),
     'journal duplicate import'
   );
-  await evaluate("document.querySelector('.recipe-options').open=true");
+  const recipeKey = 'coffee-lab.public.recipes.v1';
+  const activeLibrary = await evaluate(`localStorage.getItem('${recipeKey}')`);
+  const activeRecipes = JSON.parse(activeLibrary).recipes;
+  const legacyBackup = JSON.stringify({ version: 1, recipes: activeRecipes });
   await evaluate(
-    "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Delete').click()"
+    "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Delete recipe').click()"
   );
   await until(
     () =>
       evaluate(
-        "[...document.querySelectorAll('button')].some(button=>button.textContent.trim()==='Confirm delete')"
+        "[...document.querySelectorAll('button')].some(button=>button.textContent.trim()==='Move to Trash')"
       ),
     'delete confirmation'
   );
   await evaluate(
-    "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Confirm delete').click()"
+    "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Move to Trash').click()"
   );
   await until(() => evaluate("!document.querySelector('.recipe-card')"), 'offline deletion');
   assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
@@ -1271,6 +1274,61 @@ try {
     'restore independent journal snapshot'
   );
   assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
+  assert.deepEqual(
+    JSON.parse(await evaluate(`localStorage.getItem('${recipeKey}')`)).recipes,
+    activeRecipes
+  );
+  assert.deepEqual(
+    JSON.parse(await evaluate(`localStorage.getItem('${recipeKey}')`)).trashed_slugs,
+    ['offline-test']
+  );
+
+  // Reimport a legacy active backup while offline. The existing deleted
+  // recipe remains in Trash and cannot be opened directly in the timer.
+  await evaluate(`(() => {
+    const input = document.querySelector('.public-import input');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([${JSON.stringify(legacyBackup)}], 'legacy.json', {type:'application/json'}));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  await until(
+    () => evaluate("document.body.textContent.includes('Imported 0 recipe revision(s).')"),
+    'legacy backup imported'
+  );
+  assert.equal(await evaluate("!!document.querySelector('.recipe-card')"), false);
+  await evaluate("location.hash = '#timer/offline-test/2'");
+  await until(
+    () => evaluate("document.querySelector('.library-heading h1')?.textContent === 'Recipes'"),
+    'trashed timer unavailable'
+  );
+  await click('a[href="#trash"]');
+  await until(
+    () => evaluate("document.querySelector('.library-heading h1')?.textContent === 'Trash'"),
+    'offline Trash'
+  );
+  assert.equal(
+    await evaluate("document.querySelector('.recipe-card h2')?.textContent"),
+    'V60 Daily'
+  );
+  assert.equal(
+    await evaluate('!!document.querySelector(\'a[href="#brew/offline-test/2"]\')'),
+    false
+  );
+  await evaluate(
+    "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Restore').click()"
+  );
+  await until(
+    () => evaluate("document.body.textContent.includes('Recipe restored.')"),
+    'offline restoration'
+  );
+  await click('a[href="#recipes"]');
+  await until(() => loaded('a[href="#brew/offline-test/2"]'), 'restored recipe library');
+  assert.equal(
+    await evaluate('document.querySelector(\'a[href="#brew/offline-test/1"]\') !== null'),
+    true
+  );
+  assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
   // Test the new human-readable Save flow with no manually entered ID.
   await click('a[href="#brew"]');
   await until(ready, 'reference after deletion');
@@ -1284,7 +1342,7 @@ try {
     'automatic recipe identity saved offline'
   );
   const stored = await evaluate(
-    "JSON.parse(localStorage.getItem('coffee-lab.public.recipes.v1')).recipes[0]"
+    "JSON.parse(localStorage.getItem('coffee-lab.public.recipes.v1')).recipes.find(recipe => recipe.title === 'Café Test')"
   );
   assert.equal(stored.title, 'Café Test');
   assert.match(stored.recipe_slug, /^cafe-test-[a-z0-9]+$/);
@@ -1303,7 +1361,7 @@ try {
   assert.deepEqual(errors, []);
 
   console.log(
-    'Public PWA: online first visit, offline reload, local save/revision/library/simulation/timer/deletion verified.'
+    'Public PWA: online first visit, offline reload, local revisions, simulation, timer, Trash, backup import and restoration verified.'
   );
 } finally {
   socket?.close();

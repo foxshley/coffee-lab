@@ -7,8 +7,9 @@ export { withLibraryLock } from './library-lock';
 export const STORAGE_KEY = 'coffee-lab.public.recipes.v1';
 
 interface Library {
-  version: 1;
+  version: 2;
   recipes: Recipe[];
+  trashed_slugs: string[];
 }
 
 /** The backup format and storage format share the same validated recipe contract. */
@@ -19,7 +20,7 @@ export function decodeLibrary(raw: string): Library {
     !value ||
     typeof value !== 'object' ||
     !('version' in value) ||
-    value.version !== 1 ||
+    (value.version !== 1 && value.version !== 2) ||
     !('recipes' in value) ||
     !Array.isArray(value.recipes)
   ) {
@@ -35,13 +36,26 @@ export function decodeLibrary(raw: string): Library {
     keys.add(key);
   }
 
-  return { version: 1, recipes };
+  // Version 1 backups contain only active recipes. A version 2 document must
+  // include explicit trash metadata so older clients cannot rewrite it as v1.
+  const slugs = new Set(recipes.map((recipe) => recipe.recipe_slug));
+  const trashed = value.version === 1 ? [] : 'trashed_slugs' in value && value.trashed_slugs;
+
+  if (
+    !Array.isArray(trashed) ||
+    trashed.some((slug) => typeof slug !== 'string' || !slugs.has(slug)) ||
+    new Set(trashed).size !== trashed.length
+  ) {
+    throw new Error('Invalid recipe trash metadata.');
+  }
+
+  return { version: 2, recipes, trashed_slugs: trashed };
 }
 
 export function createRecipeRepository(storage: Pick<Storage, 'getItem' | 'setItem'>) {
   function read(): Library {
     const raw = storage.getItem(STORAGE_KEY);
-    return raw === null ? { version: 1, recipes: [] } : decodeLibrary(raw);
+    return raw === null ? { version: 2, recipes: [], trashed_slugs: [] } : decodeLibrary(raw);
   }
 
   function write(library: Library): void {
@@ -51,21 +65,29 @@ export function createRecipeRepository(storage: Pick<Storage, 'getItem' | 'setIt
   }
 
   function revisions(slug: string): Recipe[] {
-    return read()
-      .recipes.filter((recipe) => recipe.recipe_slug === slug)
+    const library = read();
+    if (library.trashed_slugs.includes(slug)) return [];
+
+    return library.recipes
+      .filter((recipe) => recipe.recipe_slug === slug)
       .sort((a, b) => b.revision - a.revision);
   }
 
   function snapshot() {
     const history = new Map<string, Recipe[]>();
 
-    for (const recipe of read().recipes) {
-      const versions = history.get(recipe.recipe_slug) ?? [];
+    const library = read();
+    const trashed = new Set(library.trashed_slugs);
+    const trashHistory = new Map<string, Recipe[]>();
+
+    for (const recipe of library.recipes) {
+      const group = trashed.has(recipe.recipe_slug) ? trashHistory : history;
+      const versions = group.get(recipe.recipe_slug) ?? [];
       versions.push(recipe);
-      history.set(recipe.recipe_slug, versions);
+      group.set(recipe.recipe_slug, versions);
     }
 
-    for (const versions of history.values()) {
+    for (const versions of [...history.values(), ...trashHistory.values()]) {
       versions.sort((a, b) => b.revision - a.revision);
     }
 
@@ -73,7 +95,11 @@ export function createRecipeRepository(storage: Pick<Storage, 'getItem' | 'setIt
       .map((versions) => versions[0])
       .sort((a, b) => a.title.localeCompare(b.title));
 
-    return { latest, history };
+    const trash = [...trashHistory.values()]
+      .map((versions) => versions[0])
+      .sort((a, b) => a.title.localeCompare(b.title));
+
+    return { latest, history, trash, trashHistory };
   }
 
   function latest(): Recipe[] {
@@ -83,6 +109,10 @@ export function createRecipeRepository(storage: Pick<Storage, 'getItem' | 'setIt
   function save(request: SaveRequest): Recipe {
     const library = read();
     const { recipe, expected_revision: expected } = request;
+    if (library.trashed_slugs.includes(recipe.recipe_slug)) {
+      throw new Error('This recipe is in Trash. Restore it before saving changes.');
+    }
+
     const current = library.recipes
       .filter((entry) => entry.recipe_slug === recipe.recipe_slug)
       .reduce((max, entry) => Math.max(max, entry.revision), 0);
@@ -100,14 +130,32 @@ export function createRecipeRepository(storage: Pick<Storage, 'getItem' | 'setIt
     return saved;
   }
 
-  function remove(slug: string): void {
+  function moveToTrash(slug: string): void {
     const library = read();
-    write({ ...library, recipes: library.recipes.filter((recipe) => recipe.recipe_slug !== slug) });
+    if (!library.recipes.some((recipe) => recipe.recipe_slug === slug)) {
+      throw new Error('Recipe not found.');
+    }
+
+    if (!library.trashed_slugs.includes(slug)) {
+      library.trashed_slugs.push(slug);
+      write(library);
+    }
+  }
+
+  function restore(slug: string): void {
+    const library = read();
+    if (!library.trashed_slugs.includes(slug)) {
+      throw new Error('This recipe is no longer in Trash.');
+    }
+
+    library.trashed_slugs = library.trashed_slugs.filter((entry) => entry !== slug);
+    write(library);
   }
 
   function merge(raw: string): number {
     const incoming = decodeLibrary(raw);
     const library = read();
+    const existingSlugs = new Set(library.recipes.map((recipe) => recipe.recipe_slug));
     let count = 0;
 
     for (const recipe of incoming.recipes) {
@@ -129,6 +177,12 @@ export function createRecipeRepository(storage: Pick<Storage, 'getItem' | 'setIt
       count++;
     }
 
+    // Keep the current device's trash state for existing recipes. Importing
+    // an older backup must not undo an explicit delete or restore.
+    for (const slug of incoming.trashed_slugs) {
+      if (!existingSlugs.has(slug)) library.trashed_slugs.push(slug);
+    }
+
     // Commit only after the entire import has been checked for conflicts.
     write(library);
     return count;
@@ -139,7 +193,8 @@ export function createRecipeRepository(storage: Pick<Storage, 'getItem' | 'setIt
     snapshot,
     revisions,
     save,
-    remove,
+    moveToTrash,
+    restore,
     merge,
     exportBackup: () => JSON.stringify(read(), null, 2)
   };

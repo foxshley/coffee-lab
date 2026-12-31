@@ -34,8 +34,25 @@ test('local saves append immutable revisions and survive a new repository instan
     /newer version/
   );
 
-  reopened.remove(first.recipe_slug);
+  reopened.moveToTrash(first.recipe_slug);
   assert.deepEqual(reopened.latest(), []);
+  assert.deepEqual(reopened.revisions(first.recipe_slug), []);
+  assert.deepEqual(reopened.snapshot().trash, [second]);
+  assert.deepEqual(reopened.snapshot().trashHistory.get(first.recipe_slug), [second, first]);
+
+  for (const expected_revision of [0, 2]) {
+    assert.throws(
+      () => reopened.save({ request_id: 'trashed', recipe: second, expected_revision }),
+      /in Trash/
+    );
+  }
+
+  reopened.restore(first.recipe_slug);
+  assert.deepEqual(reopened.revisions(first.recipe_slug), [second, first]);
+  assert.equal(
+    reopened.save({ request_id: 'third', recipe: second, expected_revision: 2 }).revision,
+    3
+  );
 });
 
 test('new identifiers cannot overwrite existing recipes, and contract validation is shared', () => {
@@ -89,7 +106,7 @@ test('backup import is atomic, preserves versions and does not overwrite conflic
 test('invalid backups and failed writes do not become empty libraries or successful saves', () => {
   const browser = storage();
   const repository = createRecipeRepository(browser);
-  browser.setItem(STORAGE_KEY, '{"version":2,"recipes":[]}');
+  browser.setItem(STORAGE_KEY, '{"version":3,"recipes":[]}');
   assert.throws(() => repository.latest(), /Unsupported/);
   assert.throws(
     () => decodeLibrary(JSON.stringify({ version: 1, recipes: [starterRecipe, starterRecipe] })),
@@ -106,4 +123,60 @@ test('invalid backups and failed writes do not become empty libraries or success
     () => unavailable.save({ request_id: 'first', recipe: starterRecipe, expected_revision: 0 }),
     /Quota exceeded/
   );
+});
+
+test('legacy backups remain active and imports preserve the local trash state', () => {
+  const original = createRecipeRepository(storage());
+  const first = original.save({ request_id: 'first', recipe: starterRecipe, expected_revision: 0 });
+  const legacy = JSON.stringify({ version: 1, recipes: [first] });
+
+  original.moveToTrash(first.recipe_slug);
+  const trashedBackup = original.exportBackup();
+  assert.equal(JSON.parse(trashedBackup).version, 2);
+
+  const reopened = createRecipeRepository(storage());
+  assert.equal(reopened.merge(trashedBackup), 1);
+  assert.deepEqual(reopened.latest(), []);
+  assert.deepEqual(reopened.snapshot().trash, [first]);
+  assert.equal(reopened.merge(legacy), 0);
+  assert.deepEqual(reopened.latest(), []);
+
+  reopened.restore(first.recipe_slug);
+  assert.equal(reopened.merge(trashedBackup), 0);
+  assert.deepEqual(reopened.latest(), [first]);
+
+  const fresh = createRecipeRepository(storage());
+  assert.equal(fresh.merge(legacy), 1);
+  assert.deepEqual(fresh.latest(), [first]);
+});
+
+test('unknown or duplicate trash identifiers invalidate the whole import', () => {
+  const repository = createRecipeRepository(storage());
+
+  for (const trashed_slugs of [
+    ['unknown'],
+    [starterRecipe.recipe_slug, starterRecipe.recipe_slug]
+  ]) {
+    assert.throws(
+      () =>
+        repository.merge(JSON.stringify({ version: 2, recipes: [starterRecipe], trashed_slugs })),
+      /Invalid recipe trash metadata/
+    );
+  }
+
+  assert.deepEqual(repository.latest(), []);
+});
+
+test('a v1 stored library migrates in place and keeps its revisions', () => {
+  const browser = storage();
+  const legacy = { version: 1, recipes: [starterRecipe] };
+  browser.setItem(STORAGE_KEY, JSON.stringify(legacy));
+  const repository = createRecipeRepository(browser);
+  assert.deepEqual(repository.latest(), [starterRecipe]);
+
+  repository.moveToTrash(starterRecipe.recipe_slug);
+  const upgraded = JSON.parse(browser.getItem(STORAGE_KEY)!);
+  assert.equal(upgraded.version, 2);
+  assert.deepEqual(upgraded.recipes, legacy.recipes);
+  assert.deepEqual(upgraded.trashed_slugs, [starterRecipe.recipe_slug]);
 });

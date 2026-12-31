@@ -198,6 +198,26 @@
   margin-top: 0;
 }
 
+.brew-inspector .recipe-save-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.recipe-save-actions #brew-save-new {
+  order: -1;
+}
+
+@media (max-width: 759px) {
+  .brew-inspector .recipe-save-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .recipe-save-actions #brew-save-new {
+    order: 0;
+  }
+}
+
 .brew-inspector .brew-actions > .brew-field-label {
   flex: 1 1 100%;
 }

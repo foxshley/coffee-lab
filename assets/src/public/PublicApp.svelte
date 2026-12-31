@@ -21,6 +21,8 @@
 
   let recipes = $state.raw<Recipe[]>([]);
   let historyBySlug = $state.raw(new Map<string, Recipe[]>());
+  let trash = $state.raw<Recipe[]>([]);
+  let trashHistory = $state.raw(new Map<string, Recipe[]>());
   let offlineStatus = $state('Preparing offline access…');
   let selected = $state.raw<Recipe>(starterRecipe);
   let page = $state('brew');
@@ -52,10 +54,14 @@
       const snapshot = repository.snapshot();
       recipes = snapshot.latest;
       historyBySlug = snapshot.history;
+      trash = snapshot.trash;
+      trashHistory = snapshot.trashHistory;
       storageError = '';
     } catch (error) {
       recipes = [];
       historyBySlug = new Map();
+      trash = [];
+      trashHistory = new Map();
       storageError = error instanceof Error ? error.message : 'Browser storage is unavailable.';
     }
   }
@@ -64,7 +70,8 @@
     refresh();
 
     const [target, slug, revision] = location.hash.slice(1).split('/');
-    page = target === 'recipes' ? 'recipes' : target === 'timer' ? 'timer' : 'brew';
+    page =
+      target === 'recipes' || target === 'trash' ? target : target === 'timer' ? 'timer' : 'brew';
     selected = starterRecipe;
     canUpdate = false;
 
@@ -202,8 +209,17 @@
 <OfflineUpdateNotice onStatus={(status) => (offlineStatus = status)} />
 
 {#key routeKey}
-  {#if page === 'recipes'}
-    <RecipeLibrary {repository} {recipes} {historyBySlug} {offlineStatus} {refresh} />
+  {#if page === 'recipes' || page === 'trash'}
+    <RecipeLibrary
+      {repository}
+      {recipes}
+      {historyBySlug}
+      {trash}
+      {trashHistory}
+      {offlineStatus}
+      {refresh}
+      showTrash={page === 'trash'}
+    />
   {:else if page === 'timer'}
     <LocalTimer recipe={selected} saved={canUpdate} />
   {:else}

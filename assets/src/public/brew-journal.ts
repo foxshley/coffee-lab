@@ -1,3 +1,4 @@
+import { createRecipeRepository } from './recipe-repository';
 import type { Recipe } from '../brew/domain/recipe';
 import { parseRecipe } from '../brew/domain/recipe-codec';
 import { extractionYield, parseObservation, type Observation } from '../timer/observation';
@@ -82,6 +83,8 @@ function decodeJournal(raw: string): Journal {
  * so an exported log still makes sense after recipe deletion.
  */
 export function createBrewJournal(storage: Pick<Storage, 'getItem' | 'setItem'>) {
+  const recipes = createRecipeRepository(storage);
+
   function read(): Journal {
     const raw = storage.getItem(JOURNAL_KEY);
     return raw === null ? { version: 1, brews: [] } : decodeJournal(raw);
@@ -130,6 +133,22 @@ export function createBrewJournal(storage: Pick<Storage, 'getItem' | 'setItem'>)
     const entry = parseEntry({ request_id, recipe, observation });
 
     if (!compareIdentity(journal, entry)) {
+      // The library lock covers both this check and the write. A completed
+      // attempt may be acknowledged again, but a stale timer cannot add a brew
+      // to a recipe that is no longer active or a different revision.
+      const revision = recipes
+        .revisions(recipe.recipe_slug)
+        .find((saved) => saved.revision === recipe.revision);
+
+      if (
+        !revision ||
+        JSON.stringify(canonical(revision)) !== JSON.stringify(canonical(entry.recipe))
+      ) {
+        throw new JournalRejected(
+          'This saved recipe is unavailable. Restore it or reopen the recipe before recording a brew.'
+        );
+      }
+
       journal.brews.push(entry);
       write(journal);
     }

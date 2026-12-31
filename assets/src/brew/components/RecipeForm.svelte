@@ -333,7 +333,7 @@
 
           <div class="save-context">
             <p id="brew-current-revision" class="inspector-meta" hidden={!canSave || !canUpdate}>
-              Saved revision {recipe.revision}
+              Editing revision {recipe.revision}
             </p>
             {#if canSave}
               <p id="brew-draft-note">
@@ -345,7 +345,7 @@
             <p id="brew-save-hint">
               {canSave
                 ? canUpdate
-                  ? 'Save a new version to keep the recipe history, or create a separate recipe.'
+                  ? 'Save changes as a new version. Previous versions are kept.'
                   : 'Name your recipe. A unique ID is assigned automatically.'
                 : 'Preview this recipe and adjust the brew. Changes stay in this session.'}
             </p>
@@ -370,24 +370,25 @@
             </p>
           </details>
 
-          <div class="brew-actions" hidden={!canSave}>
+          <div class="brew-actions recipe-save-actions" hidden={!canSave}>
             <button
               type="button"
               class="brew-primary"
-              id="brew-save-new"
-              disabled={!canSave || saveState.pending}
-              onclick={() => save(true)}
-            >
-              Save new recipe
-            </button>
-            <button
-              type="button"
               id="brew-save-revision"
               hidden={!canUpdate}
               disabled={!canSave || !canUpdate || saveState.pending}
               onclick={() => save(false)}
             >
-              Save new version
+              Save changes
+            </button>
+            <button
+              type="button"
+              class={canUpdate ? undefined : 'brew-primary'}
+              id="brew-save-new"
+              disabled={!canSave || saveState.pending}
+              onclick={() => save(true)}
+            >
+              {canUpdate ? 'Save as copy' : 'Save recipe'}
             </button>
           </div>
           <p id="brew-save-status" role="status">

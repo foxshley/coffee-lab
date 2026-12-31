@@ -8,6 +8,7 @@ defmodule CoffeeLab.Recipes.Recipe do
 
   schema "recipes" do
     field :slug, :string
+    field :trashed_at, :utc_datetime
     has_many :revisions, RecipeRevision
 
     timestamps(type: :utc_datetime)

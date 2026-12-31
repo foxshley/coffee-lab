@@ -13,6 +13,9 @@ defmodule CoffeeLab.MCP.Result do
         :not_found ->
           "not_found: no matching recipe revision"
 
+        :recipe_trashed ->
+          "recipe_trashed: restore this recipe from Trash before saving"
+
         :revision_conflict ->
           "revision_conflict: read the current recipe and confirm the next revision"
 

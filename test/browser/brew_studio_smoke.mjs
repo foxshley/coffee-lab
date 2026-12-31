@@ -91,7 +91,9 @@ try {
     const message = JSON.parse(data);
     if (
       message.method === 'Page.javascriptDialogOpening' &&
-      message.params.type === 'beforeunload'
+      (message.params.type === 'beforeunload' ||
+        (message.params.type === 'confirm' &&
+          message.params.message.includes('Move this recipe to Trash?')))
     ) {
       void call('Page.handleJavaScriptDialog', { accept: true });
     }
@@ -571,6 +573,7 @@ try {
       `/recipes/${slug}?revision=1`
     );
 
+    await fill('#brew-new-slug', `${slug}-copy-not-selected`);
     await fill('#brew_title', 'Edited browser test');
     await fill('[data-model-param="assumed_pour_rate_g_s"]', '9.1');
     await fill('[data-model-param="drain_conductance_g_s_per_cm"]', '');
@@ -580,6 +583,11 @@ try {
     await until(
       () => evaluate("!!document.querySelector('#brew-leave-dialog[open]')"),
       'private saved revision leave decision'
+    );
+    assert.equal(
+      await evaluate("document.querySelector('.leave-mode input').checked"),
+      false,
+      'advanced copy ID does not opt into separate recipe on leave'
     );
     await click('#brew-leave-save');
     await until(
@@ -677,6 +685,17 @@ try {
     );
     await call('Page.navigate', { url: new URL(`/brew/${slug}/2`, origin).href });
     await until(ready, 'current studio loaded');
+
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#brew-save-revision').classList.contains('brew-primary')"
+      ),
+      true
+    );
+    assert.equal(
+      await evaluate("document.querySelector('#brew-save-new').textContent.trim()"),
+      'Save as copy'
+    );
 
     assert.equal(
       await evaluate(`document.querySelector('[data-model-param="assumed_pour_rate_g_s"]').value`),
@@ -838,6 +857,59 @@ try {
       assert.match(history, /2 samples/);
       await snapshot('brew-log-history');
     }
+
+    // Delete and Restore must preserve the complete recipe, including real brews.
+    await call('Page.navigate', { url: new URL(`/recipes?q=${slug}`, origin).href });
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('#recipe-${slug} [phx-click="trash-recipe"]') && !!document.querySelector('.phx-connected')`
+        ),
+      'recipe deletion available'
+    );
+    await click(`#recipe-${slug} [phx-click="trash-recipe"]`);
+    await until(
+      () => evaluate(`!document.querySelector('#recipe-${slug}')`),
+      'recipe moved out of active library'
+    );
+    await call('Page.navigate', { url: new URL(`/recipes?trash=1&q=${slug}`, origin).href });
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('#recipe-${slug} [phx-click="restore-recipe"]') && !!document.querySelector('.phx-connected')`
+        ),
+      'trashed recipe available for recovery'
+    );
+    await click(`#recipe-${slug} [phx-click="restore-recipe"]`);
+    await until(
+      () => evaluate(`!document.querySelector('#recipe-${slug}')`),
+      'recipe restored from Trash'
+    );
+    await call('Page.navigate', { url: new URL(`/recipes?q=${slug}`, origin).href });
+    await until(
+      () => evaluate(`!!document.querySelector('#recipe-${slug} a[href="/brew/${slug}/2"]')`),
+      'restored recipe retains latest revision'
+    );
+    await call('Page.navigate', { url: new URL(`/brew/${slug}/2`, origin).href });
+    await until(ready, 'restored studio loaded');
+    await evaluate("document.querySelector('#brew-save-details').open = true");
+    await fill('#brew_title', 'Saved using primary edit action');
+    assert.equal(
+      await evaluate("document.querySelector('#brew-save-revision').textContent.trim()"),
+      'Save changes'
+    );
+    await snapshot('recipe-save-desktop');
+    await size(390, 844, true);
+    await snapshot('recipe-save-mobile');
+    await size(1280, 850);
+    await click('#brew-save-revision');
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('#brew-save-status a')?.getAttribute('href') === '/recipes/${slug}?revision=3'`
+        ),
+      'primary Save changes appends a version to the original recipe'
+    );
 
     await call('Page.navigate', { url: endpoint.href });
     await until(ready, 'baseline reloaded');

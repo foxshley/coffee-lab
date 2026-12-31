@@ -30,27 +30,24 @@ defmodule CoffeeLab.Brews do
         {:error, :database_unavailable}
 
       true ->
-        query =
-          from r in Recipe,
-            join: v in RecipeRevision,
-            on: v.recipe_id == r.id,
-            where: r.slug == ^slug and v.number == ^revision_number,
-            select: {r.id, v.id, v.coffee_g}
+        Repo.transact(fn ->
+          recipe = Repo.one(from r in Recipe, where: r.slug == ^slug, lock: "FOR UPDATE")
 
-        case Repo.one(query) do
-          nil ->
-            {:error, :not_found}
-
-          {recipe_id, version_id, dose} ->
+          with %Recipe{} <- recipe,
+               %RecipeRevision{} = revision <-
+                 Repo.get_by(RecipeRevision, recipe_id: recipe.id, number: revision_number) do
             %Brew{
-              recipe_id: recipe_id,
-              recipe_revision_id: version_id,
+              recipe_id: recipe.id,
+              recipe_revision_id: revision.id,
               revision_number: revision_number,
-              dose_g: dose
+              dose_g: revision.coffee_g
             }
             |> Brew.changeset(attrs)
-            |> persist_observation(request_id)
-        end
+            |> persist_observation(request_id, recipe.trashed_at)
+          else
+            nil -> {:error, :not_found}
+          end
+        end)
     end
   end
 
@@ -58,11 +55,17 @@ defmodule CoffeeLab.Brews do
 
   # The observation itself is the receipt. PostgreSQL serializes competing
   # inserts on its unique key. The next statement observes the winning row.
-  defp persist_observation(changeset, request_id) do
+  defp persist_observation(changeset, request_id, trashed_at) do
     with {:ok, observation} <- Ecto.Changeset.apply_action(changeset, :insert) do
       digest = Brew.digest(observation)
 
-      Repo.transact(fn ->
+      if trashed_at do
+        case Repo.get_by(Brew, request_id: request_id) do
+          %Brew{request_digest: ^digest} = saved -> {:ok, saved}
+          %Brew{} -> {:error, :request_conflict}
+          nil -> {:error, :recipe_trashed}
+        end
+      else
         changeset =
           Ecto.Changeset.change(changeset, request_id: request_id, request_digest: digest)
 
@@ -77,14 +80,14 @@ defmodule CoffeeLab.Brews do
             do: {:ok, saved},
             else: {:error, :request_conflict}
         end
-      end)
+      end
     end
   end
 
   @doc "Return a recipe’s observations, newest first, across all revisions."
   def list_brews(slug) when is_binary(slug) do
     if Recipes.persistence_available?() do
-      case Repo.get_by(Recipe, slug: slug) do
+      case Recipes.get_recipe_by_slug(slug) do
         nil ->
           {:error, :not_found}
 
@@ -117,7 +120,7 @@ defmodule CoffeeLab.Brews do
             from b in Brew,
               join: r in Recipe,
               on: b.recipe_id == r.id,
-              where: r.slug == ^slug and b.revision_number == ^revision,
+              where: r.slug == ^slug and b.revision_number == ^revision and is_nil(r.trashed_at),
               order_by: [desc: b.inserted_at, desc: b.id],
               offset: ^((page - 1) * @page_size),
               limit: ^(@page_size + 1)

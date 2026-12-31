@@ -81,6 +81,9 @@ defmodule CoffeeLabWeb.BrewLive do
 
   defp select_recipe(_params), do: {:ok, Recipes.baseline()}
 
+  defp save_error(:recipe_trashed),
+    do: "This recipe is in Trash. Restore it from the library before saving."
+
   defp save_error(:revision_conflict),
     do:
       "A newer revision exists. Reopen it from the library before saving, or use a different slug to save a new recipe."

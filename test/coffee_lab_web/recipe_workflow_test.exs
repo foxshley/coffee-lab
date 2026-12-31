@@ -31,7 +31,7 @@ defmodule CoffeeLabWeb.RecipeWorkflowTest do
     assert has_element?(
              view,
              ~s(#recipe-weekday-pour a[href="/brew/weekday-pour/2"]),
-             "Open recipe"
+             "Edit in studio"
            )
 
     assert has_element?(
@@ -39,6 +39,28 @@ defmodule CoffeeLabWeb.RecipeWorkflowTest do
              ~s(#recipe-weekday-pour a[href="/timer/weekday-pour/2"]),
              "Timer"
            )
+  end
+
+  test "Delete moves the complete recipe to Trash and Restore returns it to the library", %{
+    conn: conn
+  } do
+    assert {:ok, view, _html} = live(conn, ~p"/recipes")
+    assert has_element?(view, "#recipe-weekday-pour button[data-confirm]", "Delete recipe")
+    view |> element("#recipe-weekday-pour button", "Delete recipe") |> render_click()
+    refute has_element?(view, "#recipe-weekday-pour")
+    assert {:error, :not_found} = Recipes.history("weekday-pour")
+
+    view |> element("a", "Trash") |> render_click()
+    assert_patch(view, ~p"/recipes?trash=1")
+    assert has_element?(view, "#recipe-weekday-pour h2", "Weekday pour, cooler")
+    refute has_element?(view, "#recipe-weekday-pour a", "Edit in studio")
+
+    view |> element("#recipe-weekday-pour button", "Restore") |> render_click()
+    refute has_element?(view, "#recipe-weekday-pour")
+    view |> element("a", "All recipes") |> render_click()
+    assert_patch(view, ~p"/recipes")
+    assert has_element?(view, "#recipe-weekday-pour h2", "Weekday pour, cooler")
+    assert {:ok, [_, _]} = Recipes.history("weekday-pour")
   end
 
   test "revision selection is bookmarkable and comparison keeps observations separate", context do

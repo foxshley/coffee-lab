@@ -23,7 +23,8 @@ const { outputFiles } = await build({
 
       const repo = createRecipeRepository(localStorage);
       const journal = createBrewJournal(localStorage);
-      const log = (id, notes = 'Synthetic') => withLibraryLock(() => journal.save(starterRecipe, {
+      let journalRecipe;
+      const log = (id, notes = 'Synthetic') => withLibraryLock(() => journal.save(journalRecipe, {
         request_id: id,
         started_at: '2026-01-01T00:00:00.000Z',
         elapsed_seconds: 60,
@@ -49,6 +50,10 @@ const { outputFiles } = await build({
           }
         },
 
+        prepareLog: () => withLibraryLock(() => { journalRecipe = write('journal-recipe'); }),
+        captureLog: () => { journalRecipe = repo.revisions('journal-recipe')[0]; },
+        trash: (slug) => withLibraryLock(() => repo.moveToTrash(slug)),
+        restore: (slug) => withLibraryLock(() => repo.restore(slug)),
         log,
         logs: () => journal.list(),
         latest: () => repo.latest().map(({recipe_slug, revision}) => [recipe_slug, revision]),
@@ -263,6 +268,8 @@ try {
   // A stale write throws inside the transaction. Subsequent writers must
   // still acquire the mutex, while an unavailable IDB cannot mutate data.
   assert.deepEqual(await second("harness.save('after-conflict')"), { ok: true, revision: 1 });
+  await first('harness.prepareLog()');
+  await second('harness.captureLog()');
   await Promise.all([first("harness.log('brew-first')"), second("harness.log('brew-second')")]);
   await Promise.all([first("harness.log('brew-shared')"), second("harness.log('brew-shared')")]);
   assert.deepEqual((await second('harness.logs()')).map((brew) => brew.request_id).sort(), [
@@ -270,6 +277,14 @@ try {
     'brew-second',
     'brew-shared'
   ]);
+  await first("harness.trash('journal-recipe')");
+  assert.equal((await second("harness.save('journal-recipe', 1)")).ok, false);
+  assert.equal((await second("harness.save('journal-recipe', 0)")).ok, false);
+  await assert.rejects(second("harness.log('stale-brew')"), /unavailable/);
+  await second("harness.log('brew-first')");
+  assert.equal((await first('harness.logs()')).length, 3);
+  await second("harness.restore('journal-recipe')");
+  assert.deepEqual(await first("harness.save('journal-recipe', 1)"), { ok: true, revision: 2 });
   await first('harness.noIndexedDb()');
   const unavailable = await first("harness.save('must-not-save')");
   assert.equal(unavailable.ok, false);
@@ -277,7 +292,7 @@ try {
   assert.ok(!(await second('harness.latest()')).some(([slug]) => slug === 'must-not-save'));
 
   console.log(
-    'Two-tab transaction locking, no Web Locks, stale revisions and unavailable storage verified.'
+    'Two-tab transaction locking, no Web Locks, stale revisions, Trash and unavailable storage verified.'
   );
 
   await first('harness.watchOffline()');

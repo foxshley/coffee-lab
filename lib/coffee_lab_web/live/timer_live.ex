@@ -57,6 +57,14 @@ defmodule CoffeeLabWeb.TimerLive do
                 "Attempt ID already belongs to another observation. Check recipe history before starting a new brew."
             }
 
+          {:error, :recipe_trashed} ->
+            %{
+              ok: false,
+              rejected: true,
+              message:
+                "This recipe is in Trash. Restore it before saving. The draft is unchanged."
+            }
+
           {:error, reason} when reason in [:invalid_request, :not_found] ->
             %{ok: false, rejected: true, message: "Invalid brew request. The draft is unchanged."}
 

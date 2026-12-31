@@ -27,7 +27,7 @@
     onStay
   }: Props = $props();
   let slug = $state(untrack(() => initialSlug));
-  let saveAsNew = $state(untrack(() => !canUpdate || Boolean(initialSlug)));
+  let saveAsNew = $state(untrack(() => !canUpdate));
   let dialog: HTMLDialogElement;
   let stay: HTMLButtonElement;
 
@@ -85,7 +85,7 @@
     {#if dirty && canSave && canUpdate}
       <label class="leave-mode">
         <input type="checkbox" bind:checked={saveAsNew} disabled={pending} />
-        Save as a separate recipe
+        Save as copy
       </label>
     {/if}
     {#if dirty && canSave && saveAsNew}

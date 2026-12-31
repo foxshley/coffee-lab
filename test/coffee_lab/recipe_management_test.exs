@@ -37,6 +37,40 @@ defmodule CoffeeLab.Recipes.ManagementTest do
     assert second in Recipes.list_recipes(query: "ud71")
   end
 
+  test "Trash preserves history and idempotent receipts, reserves the slug and blocks new writes" do
+    dto = input("recoverable-recipe")
+    assert {:ok, first} = Recipes.save_recipe("trash-initial", dto, 0)
+    revised = Map.put(dto, "title", "Updated recipe")
+    assert {:ok, second} = Recipes.save_recipe("trash-revision", revised, 1)
+
+    attrs = %{"tasting_notes" => "Original observation"}
+    assert {:ok, brew} = CoffeeLab.Brews.log_brew("trash-brew", dto["recipe_slug"], 1, attrs)
+
+    slug = dto["recipe_slug"]
+    assert {:ok, trashed} = Recipes.trash_recipe(slug)
+    assert trashed.trashed_at
+    assert {:ok, ^trashed} = Recipes.trash_recipe(slug)
+    assert Recipes.list_recipes(query: slug) == []
+    assert Recipes.list_recipes(query: slug, trashed: true) == [second]
+    assert {:error, :not_found} = Recipes.get_recipe(slug, 1)
+    assert {:error, :not_found} = Recipes.history(slug)
+    assert {:error, :not_found} = CoffeeLab.Brews.list_brews(slug)
+    assert {:error, :not_found} = CoffeeLab.Brews.list_brews_page(slug, 1, 1)
+    assert {:error, :recipe_trashed} = Recipes.save_recipe("trash-new", dto, 0)
+    assert {:error, :recipe_trashed} = Recipes.save_recipe("trash-update", revised, 2)
+    assert {:error, :recipe_trashed} = CoffeeLab.Brews.log_brew("trash-new-brew", slug, 2, attrs)
+    assert {:ok, ^first} = Recipes.save_recipe("trash-initial", dto, 0)
+    assert {:ok, ^second} = Recipes.save_recipe("trash-revision", revised, 1)
+    assert {:ok, ^brew} = CoffeeLab.Brews.log_brew("trash-brew", slug, 1, attrs)
+    assert Recipes.list_recipes(query: slug) == []
+    assert {:ok, restored} = Recipes.restore_recipe(slug)
+    refute restored.trashed_at
+    assert {:ok, ^restored} = Recipes.restore_recipe(slug)
+    assert {:ok, [^second, ^first]} = Recipes.history(slug)
+    assert {:ok, [^brew]} = CoffeeLab.Brews.list_brews(slug)
+    assert Recipes.list_recipes(query: slug, trashed: true) == []
+  end
+
   test "server snapshot is optional and immutable across equipment switches" do
     dto = input("switchable-hardware")
     assert {:ok, old} = Recipes.save_recipe("legacy-hardware", dto, 0)

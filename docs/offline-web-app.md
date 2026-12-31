@@ -27,15 +27,22 @@ does not require server credentials and contains only generic starting templates
 
 Recipes are kept per browser and origin. Export a JSON backup before clearing
 browser data or switching devices. Export recipes and brew journal separately.
-Import merges revisions without overwriting
-conflicting records. A recipe deletion removes all its versions from that device,
-but keeps related brew observations and their embedded snapshots. Remove an
-observation explicitly if space is needed. Journal imports never overwrite existing logs.
+Import merges revisions without overwriting conflicting records. Delete moves
+a recipe to Trash and preserves its versions and brew observations. Restore
+makes the recipe available again. Recipe backups include Trash. Imports preserve
+the current trash state of existing recipes and use the backup's state for new
+recipes. Version 1 backups import as active recipes.
+
+Brew observations keep their original recipe snapshots. Remove an observation
+explicitly if space is needed. Journal imports never overwrite existing logs.
 
 ## Updates
 
 Each build produces fingerprinted assets and a release-specific offline cache.
 The new worker waits for existing tabs to close before replacing that cache.
+Close and reopen Coffee Lab after an update instead of clearing browser data.
+Version 2 recipe storage includes trash metadata and cannot be edited by older
+builds.
 
 ## Browser smoke test
 

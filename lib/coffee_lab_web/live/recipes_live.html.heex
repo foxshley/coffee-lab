@@ -16,12 +16,25 @@
       <header class="library-heading library-heading-row">
         <div>
           <p class="brew-eyebrow">NOTEBOOK</p>
-          <h1>Recipes</h1>
-          <p>{if @read_only, do: "Reference collection", else: "Your saved brewing recipes"}</p>
+          <h1>{if @trashed?, do: "Trash", else: "Recipes"}</h1>
+          <p :if={@trashed?}>Restore recipes with their revision history and brew logs intact.</p>
+          <p :if={!@trashed?}>
+            {if @read_only, do: "Reference collection", else: "Your saved brewing recipes"}
+          </p>
         </div>
         <div class="library-actions">
-          <.link :if={!@read_only} navigate={~p"/catalog"} class="library-button library-quiet">Catalog</.link>
-          <.link navigate={~p"/brew"} class="library-button library-primary">+ New recipe</.link>
+          <.link
+            :if={!@read_only and !@trashed?}
+            navigate={~p"/catalog"}
+            class="library-button library-quiet"
+          >Catalog</.link>
+          <.link
+            :if={!@read_only and !@trashed?}
+            patch={~p"/recipes?trash=1"}
+            class="library-button library-quiet"
+          >Trash</.link>
+          <.link :if={@trashed?} patch={~p"/recipes"} class="library-button library-quiet">All recipes</.link>
+          <.link :if={!@trashed?} navigate={~p"/brew"} class="library-button library-primary">+ New recipe</.link>
         </div>
       </header>
       <.form
@@ -67,20 +80,38 @@
               <dt>Ratio</dt><dd>1:{ratio(recipe)}</dd>
             </div>
           </dl>
-          <div class="library-actions recipe-actions">
+          <div :if={!@trashed?} class="library-actions recipe-actions">
             <.link
               navigate={~p"/brew/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
               class="library-button library-primary"
-            >Open recipe</.link>
+            >{if @read_only, do: "Open recipe", else: "Edit in studio"}</.link>
             <.link
               navigate={~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
               class="library-button"
             >Timer</.link>
           </div>
           <.link
+            :if={!@trashed?}
             navigate={~p"/recipes/#{recipe["recipe_slug"]}?revision=#{recipe["revision"]}"}
             class="library-button library-quiet"
           >Details &amp; history</.link>
+          <button
+            :if={!@read_only and !@trashed?}
+            type="button"
+            class="library-button library-quiet"
+            phx-click="trash-recipe"
+            phx-value-slug={recipe["recipe_slug"]}
+            data-confirm="Move this recipe to Trash? All saved versions and brew observations are kept."
+            aria-label={"Delete " <> recipe["title"]}
+          >Delete recipe</button>
+          <button
+            :if={@trashed?}
+            type="button"
+            class="library-button"
+            phx-click="restore-recipe"
+            phx-value-slug={recipe["recipe_slug"]}
+            aria-label={"Restore " <> recipe["title"]}
+          >Restore</button>
         </article>
       </div>
       <p :if={!@read_only} class="library-note">Showing up to 50 matching recipes.</p>
@@ -89,6 +120,14 @@
       <header class="library-heading">
         <p class="brew-eyebrow">{device(@selected)} · Revision {@selected["revision"]}</p>
         <h1>{@selected["title"]}</h1>
+        <button
+          :if={!@read_only}
+          class="library-button library-quiet"
+          type="button"
+          phx-click="trash-recipe"
+          phx-value-slug={@selected["recipe_slug"]}
+          data-confirm="Move this recipe to Trash? All saved versions and brew observations are kept."
+        >Delete recipe</button>
         <p :if={@selected["revision"] != @latest["revision"]}>
           Viewing a saved revision.
           <.link patch={~p"/recipes/#{@latest["recipe_slug"]}"} class="underline">View latest</.link>
@@ -190,7 +229,9 @@
               navigate={~p"/brew/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
               class="library-button"
               aria-label={"Open revision #{recipe["revision"]} in studio"}
-            >Open in studio</.link>
+            >{if @read_only or recipe["revision"] != @latest["revision"],
+              do: "Open revision in studio",
+              else: "Edit in studio"}</.link>
             <.link
               navigate={~p"/timer/#{recipe["recipe_slug"]}/#{recipe["revision"]}"}
               class="library-button library-primary"

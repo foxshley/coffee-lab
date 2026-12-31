@@ -19,6 +19,7 @@ defmodule CoffeeLab.Recipes do
   def list_recipes(opts \\ []) do
     query = Keyword.get(opts, :query, "")
     query = if valid_text?(query), do: query |> String.trim() |> String.slice(0, 120), else: ""
+    trashed? = Keyword.get(opts, :trashed, false) == true
     limit = Keyword.get(opts, :limit, 30)
     limit = if is_integer(limit), do: min(max(limit, 1), 50), else: 30
 
@@ -36,6 +37,7 @@ defmodule CoffeeLab.Recipes do
           on: l.recipe_id == r.id,
           join: v in RecipeRevision,
           on: v.recipe_id == r.id and v.number == l.number,
+          where: is_nil(r.trashed_at) != ^trashed?,
           where:
             ilike(r.slug, ^pattern) or ilike(v.title, ^pattern) or ilike(v.bean, ^pattern) or
               fragment("?->'dripper'->>'model' ILIKE ?", v.equipment, ^pattern),
@@ -48,12 +50,13 @@ defmodule CoffeeLab.Recipes do
       d = baseline()
       q = String.downcase(query)
 
-      if String.contains?(
-           String.downcase(
-             d["title"] <> " " <> d["recipe_slug"] <> " " <> d["equipment"]["dripper"]["model"]
+      if not trashed? and
+           String.contains?(
+             String.downcase(
+               d["title"] <> " " <> d["recipe_slug"] <> " " <> d["equipment"]["dripper"]["model"]
+             ),
+             q
            ),
-           q
-         ),
          do: [d],
          else: []
     end
@@ -82,7 +85,7 @@ defmodule CoffeeLab.Recipes do
       query =
         from r in Recipe,
           join: v in assoc(r, :revisions),
-          where: r.slug == ^slug,
+          where: r.slug == ^slug and is_nil(r.trashed_at),
           order_by: [desc: v.number],
           limit: 1,
           select: {r.slug, v}
@@ -118,7 +121,7 @@ defmodule CoffeeLab.Recipes do
         Repo.all(
           from r in Recipe,
             join: v in assoc(r, :revisions),
-            where: r.slug == ^slug,
+            where: r.slug == ^slug and is_nil(r.trashed_at),
             order_by: [desc: v.number],
             select: v
         )
@@ -219,8 +222,14 @@ defmodule CoffeeLab.Recipes do
            conflict_target: [:slug],
            returning: [:id]
          ) do
-      {1, [%Recipe{id: id}]} -> insert_revision(id, 1, attrs)
-      {0, _} -> {:error, :revision_conflict}
+      {1, [%Recipe{id: id}]} ->
+        insert_revision(id, 1, attrs)
+
+      {0, _} ->
+        case Repo.one(from r in Recipe, where: r.slug == ^slug, lock: "FOR UPDATE") do
+          %Recipe{trashed_at: %DateTime{}} -> {:error, :recipe_trashed}
+          _ -> {:error, :revision_conflict}
+        end
     end
   end
 
@@ -230,6 +239,9 @@ defmodule CoffeeLab.Recipes do
     case recipe do
       nil ->
         {:error, :not_found}
+
+      %Recipe{trashed_at: %DateTime{}} ->
+        {:error, :recipe_trashed}
 
       r ->
         if latest_number(r.id) == expected,
@@ -247,10 +259,51 @@ defmodule CoffeeLab.Recipes do
     end)
   end
 
-  def get_recipe_by_slug(slug), do: Repo.get_by(Recipe, slug: slug)
+  @doc "Move an entire recipe to Trash without removing its history."
+  def trash_recipe(slug), do: change_trash_state(slug, true)
+
+  @doc "Return a recipe from Trash with all of its revisions and observations."
+  def restore_recipe(slug), do: change_trash_state(slug, false)
+
+  defp change_trash_state(slug, trashed?) when is_binary(slug) do
+    cond do
+      not valid_text?(slug) or byte_size(slug) not in 1..80 ->
+        {:error, :invalid_request}
+
+      not persistence_available?() ->
+        {:error, :database_unavailable}
+
+      true ->
+        Repo.transact(fn ->
+          case Repo.one(from r in Recipe, where: r.slug == ^slug, lock: "FOR UPDATE") do
+            nil ->
+              {:error, :not_found}
+
+            recipe ->
+              if is_nil(recipe.trashed_at) == not trashed? do
+                {:ok, recipe}
+              else
+                timestamp = if trashed?, do: DateTime.utc_now() |> DateTime.truncate(:second)
+                recipe |> Ecto.Changeset.change(trashed_at: timestamp) |> Repo.update()
+              end
+          end
+        end)
+    end
+  end
+
+  defp change_trash_state(_, _), do: {:error, :invalid_request}
+
+  def get_recipe_by_slug(slug),
+    do: Repo.one(from r in Recipe, where: r.slug == ^slug and is_nil(r.trashed_at))
 
   def get_revision(recipe_id, number),
-    do: Repo.get_by(RecipeRevision, recipe_id: recipe_id, number: number)
+    do:
+      Repo.one(
+        from v in RecipeRevision,
+          join: r in Recipe,
+          on: v.recipe_id == r.id,
+          where: r.id == ^recipe_id and v.number == ^number and is_nil(r.trashed_at)
+      )
 
   @doc "Append a revision only if the expected revision is still current."
   def append_revision(recipe_id, expected_revision, attrs) do
@@ -258,11 +311,12 @@ defmodule CoffeeLab.Recipes do
       # A parent row lock serializes revision allocation, including concurrent writers.
       recipe = Repo.one(from r in Recipe, where: r.id == ^recipe_id, lock: "FOR UPDATE")
 
-      with %Recipe{} <- recipe,
+      with %Recipe{trashed_at: nil} <- recipe,
            ^expected_revision <- latest_number(recipe.id) do
         insert_revision(recipe.id, expected_revision + 1, attrs)
       else
         nil -> {:error, :not_found}
+        %Recipe{} -> {:error, :recipe_trashed}
         _number -> {:error, :revision_conflict}
       end
     end)

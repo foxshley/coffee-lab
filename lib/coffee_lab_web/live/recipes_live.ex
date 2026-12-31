@@ -31,13 +31,15 @@ defmodule CoffeeLabWeb.RecipesLive do
   @impl true
   def handle_params(params, _url, %{assigns: %{live_action: :index}} = socket) do
     query = search_query(params["q"])
-    recipes = Recipes.list_recipes(query: query, limit: 50)
+    trashed? = params["trash"] == "1" and !socket.assigns.read_only
+    recipes = Recipes.list_recipes(query: query, limit: 50, trashed: trashed?)
 
     {:noreply,
      socket
-     |> assign(:page_title, "Recipe library")
+     |> assign(:page_title, if(trashed?, do: "Trash", else: "Recipe library"))
+     |> assign(:trashed?, trashed?)
      |> assign(:query, to_form(%{"q" => query}, as: :search))
-     |> assign(:nav_recipe, List.first(recipes))
+     |> assign(:nav_recipe, if(trashed?, do: nil, else: List.first(recipes)))
      |> stream(:recipes, recipes, reset: true)}
   end
 
@@ -70,8 +72,50 @@ defmodule CoffeeLabWeb.RecipesLive do
   end
 
   @impl true
-  def handle_event("search", %{"search" => %{"q" => query}}, socket) when is_binary(query) do
-    {:noreply, push_patch(socket, to: ~p"/recipes?q=#{search_query(query)}")}
+  def handle_event(
+        "search",
+        %{"search" => %{"q" => query}},
+        %{assigns: %{live_action: :index}} = socket
+      )
+      when is_binary(query) do
+    {:noreply, push_patch(socket, to: library_path(socket.assigns.trashed?, search_query(query)))}
+  end
+
+  def handle_event("trash-recipe", %{"slug" => slug}, %{assigns: %{read_only: false}} = socket) do
+    case Recipes.trash_recipe(slug) do
+      {:ok, _recipe} ->
+        socket = put_flash(socket, :info, "Recipe moved to Trash.")
+
+        if socket.assigns.live_action == :show do
+          {:noreply, push_navigate(socket, to: ~p"/recipes")}
+        else
+          {:noreply, refresh_recipes(socket)}
+        end
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "Recipe could not be moved to Trash.")}
+    end
+  end
+
+  def handle_event(
+        "restore-recipe",
+        %{"slug" => slug},
+        %{assigns: %{read_only: false, trashed?: true}} = socket
+      ) do
+    case Recipes.restore_recipe(slug) do
+      {:ok, _recipe} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Recipe restored.")
+         |> refresh_recipes()}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "Recipe could not be restored.")}
+    end
+  end
+
+  def handle_event(event, _params, socket) when event in ["trash-recipe", "restore-recipe"] do
+    {:noreply, put_flash(socket, :error, "Recipe changes are not available here.")}
   end
 
   def handle_event("select-revisions", params, %{assigns: %{live_action: :show}} = socket) do
@@ -84,6 +128,22 @@ defmodule CoffeeLabWeb.RecipesLive do
 
     {:noreply, push_patch(socket, to: ~p"/recipes/#{slug}?#{query}")}
   end
+
+  defp refresh_recipes(socket) do
+    recipes =
+      Recipes.list_recipes(
+        query: socket.assigns.query[:q].value,
+        limit: 50,
+        trashed: socket.assigns.trashed?
+      )
+
+    socket
+    |> assign(:nav_recipe, if(socket.assigns.trashed?, do: nil, else: List.first(recipes)))
+    |> stream(:recipes, recipes, reset: true)
+  end
+
+  defp library_path(true, query), do: ~p"/recipes?trash=1&q=#{query}"
+  defp library_path(false, query), do: ~p"/recipes?q=#{query}"
 
   defp search_query(value) when is_binary(value), do: String.slice(value, 0, 120)
   defp search_query(_), do: ""
