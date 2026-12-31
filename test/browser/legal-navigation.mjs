@@ -19,21 +19,28 @@ export async function assertSourceOffer(evaluate, label) {
       text: link.textContent.trim(),
       fits: bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0
         && bounds.bottom <= innerHeight && bounds.height >= 24 && bounds.width >= 24,
-      clickable: hit === link || link.contains(hit)
+      interactive: getComputedStyle(link).pointerEvents === 'auto' && !link.closest('[inert]'),
+      // The route transition overlay can intercept every hit test in headless Chrome.
+      // Test the actual hit target whenever this overlay is absent.
+      unobstructed: document.documentElement.matches(':active-view-transition')
+        ? null : hit === link || link.contains(hit)
     };
   })()`);
 
+  assert.ok(offer, label + ' source offer present');
+  const { unobstructed, ...attributes } = offer;
   assert.deepEqual(
-    offer,
+    attributes,
     {
       href: '/legal/index.html',
       target: '_blank',
       rel: true,
-      accessibleName: 'Source code and license (opens in a new tab)',
+      accessibleName: 'Source & license (opens in a new tab)',
       text: 'Source & license',
       fits: true,
-      clickable: true
+      interactive: true
     },
     label + ' source offer'
   );
+  if (unobstructed !== null) assert.ok(unobstructed, label + ' source offer click target');
 }

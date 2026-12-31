@@ -32,7 +32,7 @@
       href="/legal/index.html"
       target="_blank"
       rel="noopener"
-      aria-label="Source code and license (opens in a new tab)"
+      aria-label="Source &amp; license (opens in a new tab)"
     >
       Source &amp; license
     </a>

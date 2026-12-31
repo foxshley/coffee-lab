@@ -917,6 +917,7 @@ try {
   );
   await click('a[href="#brew"]');
   await until(ready, 'reduced motion return to studio');
+  await assertSourceOffer(evaluate, 'offline Studio without transition');
   await call('Emulation.setEmulatedMedia', { features: [] });
 
   // Back/Forward must respect editor state, and Stay restores the address bar.
