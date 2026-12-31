@@ -20,6 +20,33 @@ FILES = (
     "licenses/is-reference-3.0.3.txt",
     "licenses/locate-character-3.0.0.txt",
     "licenses/topbar-3.0.0.txt",
+    "licenses/runtime/elixir-1.20.5/LICENSE",
+    "licenses/runtime/elixir-1.20.5/LICENSES/Apache-2.0.txt",
+    "licenses/runtime/elixir-1.20.5/LICENSES/LicenseRef-elixir-trademark-policy.txt",
+    "licenses/runtime/elixir-1.20.5/LICENSES/LicenseRef-scancode-unicode.txt",
+    "licenses/runtime/otp-29.2.1/LICENSE.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/BSD-2-Clause.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/BSD-3-Clause.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-IETF-MIB.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-RSA-PKCS3.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-RSA-PKCS5v2-0.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-ietf-trust-AND-BSD-2-Clause.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-ietf-trust.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-ietf.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-w3c-docs-19990405.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-wxwindows-free-doc-3.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/MIT.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/SGI-B-2.0.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/Unicode-3.0.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/W3C-19980720.txt",
+    "licenses/runtime/otp-29.2.1/erts/emulator/asmjit/LICENSE.md",
+    "licenses/runtime/otp-29.2.1/erts/emulator/ryu/LICENSE-Apache2",
+    "licenses/runtime/otp-29.2.1/erts/emulator/ryu/LICENSE-Boost",
+    "licenses/runtime/otp-29.2.1/erts/emulator/zstd/COPYING",
+    "licenses/runtime/otp-29.2.1/erts/emulator/zstd/LICENSE",
+    "licenses/runtime/otp-29.2.1/lib/eldap/LICENSE",
+    "licenses/runtime/otp-29.2.1/lib/stdlib/uc_spec/EastAsianWidth.txt.license",
+    "licenses/runtime/otp-29.2.1/lib/stdlib/uc_spec/UnicodeData.txt.license",
     "mix.exs",
     "mix.lock",
     "config/config.exs",
@@ -140,7 +167,10 @@ def verify(export: Path) -> None:
         and name.parts[1].startswith("coffee_lab-")
         and name.parts[2:5] == ("priv", "static", "legal")
     }
-    if not {"index.html", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"} <= legal_files:
+    if (
+        Path("LICENSE") not in names
+        or not {"index.html", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"} <= legal_files
+    ):
         raise ValueError("Release is missing its legal notices")
     if any(any(part.startswith(".env") for part in name.parts) for name in names):
         raise ValueError("Environment files are not allowed in the release")
