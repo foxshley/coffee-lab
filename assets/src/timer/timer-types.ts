@@ -15,26 +15,11 @@ export interface TimerStep extends TimerPour {
   cumulative_water: string;
 }
 
-export const MEASUREMENTS = [
-  'actual_dose_g',
-  'beverage_g',
-  'tds_percent',
-  'rating',
-  'tasting_notes'
-] as const;
+export { SCALAR_MEASUREMENTS as MEASUREMENTS } from './observation';
+import type { Observation, ObservationDetails, ScalarMeasurement } from './observation';
 
-export type Measurement = (typeof MEASUREMENTS)[number];
+export type Measurement = ScalarMeasurement;
 export type Measurements = Record<Measurement, string>;
-
-export interface Observation {
-  started_at: string;
-  elapsed_seconds: number;
-  actual_dose_g: string | null;
-  beverage_g: string | null;
-  tds_percent: string | null;
-  rating: string | null;
-  tasting_notes: string | null;
-}
 
 export type BrewLogPayload = Readonly<Observation & { request_id: string }>;
 
@@ -84,5 +69,6 @@ export interface TimerView {
   canSubmit: boolean;
   saveLabel: 'Save brew log' | 'Retry same log';
   measurements: Readonly<Measurements>;
+  details: Readonly<ObservationDetails>;
   status: string;
 }

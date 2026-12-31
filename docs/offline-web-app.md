@@ -3,7 +3,8 @@
 Coffee Lab can run offline as a web app with no backend, account or database.
 The studio, templates, recipe validation, water model and real brew timer are
 shared with the server-backed app. Recipes and their revisions are stored in the
-browser. Brew logs require a backend.
+browser. The local brew journal stores measured logs separately from recipes,
+with each observation retaining its exact recipe revision.
 
 ## Build
 
@@ -25,8 +26,11 @@ does not require server credentials and contains only generic starting templates
 ## Storage
 
 Recipes are kept per browser and origin. Export a JSON backup before clearing
-browser data or switching devices. Import merges revisions without overwriting
-conflicting records. A recipe deletion removes all its versions from that device.
+browser data or switching devices. Export recipes and brew journal separately.
+Import merges revisions without overwriting
+conflicting records. A recipe deletion removes all its versions from that device,
+but keeps related brew observations and their embedded snapshots. Remove an
+observation explicitly if space is needed. Journal imports never overwrite existing logs.
 
 ## Updates
 

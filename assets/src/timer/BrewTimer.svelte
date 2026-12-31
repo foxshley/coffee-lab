@@ -14,7 +14,7 @@
 
   let { controller, recipe, steps, canSave, historyUrl }: Props = $props();
 
-  let view = $state(untrack(() => controller.snapshot()));
+  let view = $state.raw(untrack(() => controller.snapshot()));
   let current = $derived(view.activeStep < 0 ? undefined : steps[view.activeStep]);
   let instruction = $derived(current ?? steps[view.activeStep + 1]);
 
@@ -120,7 +120,7 @@
 </section>
 
 {#if !canSave}
-  <p class="library-notice">This edition does not save brew logs.</p>
+  <p class="library-notice">Save the reference recipe before recording a brew.</p>
 {/if}
 
 <BrewLogForm {controller} {view} plannedDose={recipe.coffee_g} {historyUrl} />

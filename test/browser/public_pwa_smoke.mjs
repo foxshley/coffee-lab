@@ -1136,11 +1136,64 @@ try {
   await until(() => loaded('#timer-toggle'), 'offline real timer');
   await screenshot('public-timer-mobile');
   await click('#timer-toggle');
+  await sleep(1200);
   await click('#timer-finish');
   await until(
     () => evaluate("document.querySelector('#timer-cue').textContent === 'Brew finished'"),
     'timer finished'
   );
+  await fill('#log_actual_dose_g', '10');
+  await fill('#log_actual_water_g', '50');
+  await fill('#log_beverage_g', '36');
+  await fill('#log_tasting_notes', 'Synthetic offline brew');
+  await evaluate("document.querySelector('#measured-brew-details').open = true");
+  await evaluate(`(() => {
+    const input = document.querySelector('#measured-brew-details input[type=file]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([${JSON.stringify('time_s,grams\n0,-0.1\n1,20')}], 'test-scale.csv', {type:'text/csv'}));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('#measured-brew-details').textContent.includes('2 samples')"
+      ),
+    'scale import'
+  );
+  await evaluate(
+    "[...document.querySelectorAll('#measured-brew-details button')].find(button => button.textContent.trim() === 'Add measured pour').click()"
+  );
+  await until(() => loaded('[data-measured-pour]'), 'new measured pour');
+  await evaluate("document.querySelector('#measured-brew-details').open = false");
+  assert.equal(await evaluate("document.querySelector('#timer-save').disabled"), true);
+  assert.match(
+    await evaluate("document.querySelector('#timer-log-status').textContent"),
+    /Complete every measured pour/
+  );
+  await evaluate("document.querySelector('#measured-brew-details').open = true");
+  await fill('[data-measured-pour] label:nth-of-type(1) input', '0');
+  // Each input belongs to a separate label; use their positions rather than generated IDs.
+  await fill('[data-measured-pour] label:nth-of-type(2) input', '1');
+  await fill('[data-measured-pour] label:nth-of-type(3) input', '50');
+  await click('#timer-save');
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('#timer-log-status').textContent.includes('Saved actual brew')"
+      ),
+    'offline observation saved'
+  );
+  const journalRaw = await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')");
+  const journal = JSON.parse(journalRaw);
+  assert.equal(journal.brews.length, 1);
+  assert.equal(journal.brews[0].recipe.revision, 2);
+  assert.equal(journal.brews[0].observation.measured_pours[0].grams, 50);
+  assert.equal(journal.brews[0].observation.scale_trace.samples.length, 2);
+  assert.equal(journal.brews[0].observation.tds_percent, null);
+  await call('Page.reload');
+  await until(() => loaded('#timer-toggle'), 'offline timer reload');
+  assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
 
   await click('a[href="#recipes"]');
   await until(
@@ -1149,6 +1202,28 @@ try {
         "[...document.querySelectorAll('button')].some(button=>button.textContent.trim()==='Delete')"
       ),
     'offline recipe listing'
+  );
+
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('#local-brew-journal').textContent.includes('Synthetic offline brew')"
+      ),
+    'offline journal entry'
+  );
+  await evaluate(`(() => {
+    const input = document.querySelector('#journal-import');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([${JSON.stringify(journalRaw)}], 'test-journal.json', {type:'application/json'}));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('#local-brew-journal').textContent.includes('Imported 0 brew observation(s).')"
+      ),
+    'journal duplicate import'
   );
   await evaluate("document.querySelector('.recipe-options').open=true");
   await evaluate(
@@ -1164,7 +1239,38 @@ try {
   await evaluate(
     "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Confirm delete').click()"
   );
-  await until(() => evaluate("!document.querySelector('.library-card')"), 'offline deletion');
+  await until(() => evaluate("!document.querySelector('.recipe-card')"), 'offline deletion');
+  assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
+  assert.match(
+    await evaluate("document.querySelector('#local-brew-journal').textContent"),
+    /Synthetic offline brew/
+  );
+  await evaluate(
+    "[...document.querySelectorAll('#local-brew-journal button')].find(button => button.textContent.trim() === 'Remove brew').click()"
+  );
+  await evaluate(
+    "[...document.querySelectorAll('#local-brew-journal button')].find(button => button.textContent.trim() === 'Confirm remove brew').click()"
+  );
+  await until(
+    () =>
+      evaluate("JSON.parse(localStorage.getItem('coffee-lab.public.brews.v1')).brews.length === 0"),
+    'explicit journal removal'
+  );
+  await evaluate(`(() => {
+    const input = document.querySelector('#journal-import');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([${JSON.stringify(journalRaw)}], 'test-journal.json', {type:'application/json'}));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('#local-brew-journal').textContent.includes('Imported 1 brew observation(s).')"
+      ),
+    'restore independent journal snapshot'
+  );
+  assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
   // Test the new human-readable Save flow with no manually entered ID.
   await click('a[href="#brew"]');
   await until(ready, 'reference after deletion');

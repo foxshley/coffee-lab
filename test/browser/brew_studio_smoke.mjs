@@ -766,11 +766,36 @@ try {
       await until(
         () =>
           evaluate(
-            `!document.querySelector('#timer-save').disabled && document.querySelector('#timer-log-status').textContent.includes('Check the log values')`
+            `!document.querySelector('#timer-save').disabled && document.querySelector('#timer-log-status').textContent.includes('more than 100% extraction')`
           ),
         'impossible yield rejected'
       );
       await fill('#log_actual_dose_g', '6');
+      await fill('#log_actual_water_g', '70');
+      await fill('#log_actual_temp_c', '87');
+      await fill('#log_surface_clear_s', '110');
+      await fill('#log_beverage_at_s', '113');
+      await evaluate("document.querySelector('#measured-brew-details').open = true");
+      await evaluate(
+        "[...document.querySelectorAll('#measured-brew-details button')].find(button => button.textContent.trim() === 'Add measured pour').click()"
+      );
+      await fill('[data-measured-pour] label:nth-of-type(1) input', '0');
+      await fill('[data-measured-pour] label:nth-of-type(2) input', '10');
+      await fill('[data-measured-pour] label:nth-of-type(3) input', '70');
+      await evaluate(`(() => {
+        const input = document.querySelector('#measured-brew-details input[type=file]');
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([${JSON.stringify('time_s,grams\n0,0\n10,70')}], 'sample.csv', {type:'text/csv'}));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change', {bubbles:true}));
+      })()`);
+      await until(
+        () =>
+          evaluate(
+            "document.querySelector('#measured-brew-details').textContent.includes('2 samples')"
+          ),
+        'measured trace imported'
+      );
       await click('#timer-save');
       await until(
         () =>
@@ -807,6 +832,10 @@ try {
           ),
         'actual brew visible in exact-revision history'
       );
+      const history = await evaluate("document.querySelector('#recipe-brew-logs').textContent");
+      assert.match(history, /Actual water: 70 g/);
+      assert.match(history, /Surface clear: 110 s/);
+      assert.match(history, /2 samples/);
       await snapshot('brew-log-history');
     }
 

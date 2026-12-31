@@ -2,6 +2,7 @@
   import type { Recipe } from '../brew/domain/recipe';
   import type { RecipeRepository } from './recipe-repository';
   import { withLibraryLock } from './recipe-repository';
+  import BrewJournal from './BrewJournal.svelte';
   import AppNavigation from '../navigation/AppNavigation.svelte';
 
   interface Props {
@@ -194,7 +195,8 @@
   <details class="notebook-utilities">
     <summary>Manage local backups</summary>
     <p class="library-note">
-      Clearing browser data removes local recipes. Keep an exported backup.
+      Clearing browser data removes recipes and brew observations. Export the recipe backup and brew
+      journal separately.
     </p>
     <div class="library-actions">
       <button class="library-button" type="button" onclick={exportBackup}>Export backup</button>
@@ -209,4 +211,5 @@
       </label>
     </div>
   </details>
+  <BrewJournal />
 </main>

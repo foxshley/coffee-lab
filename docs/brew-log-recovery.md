@@ -25,3 +25,31 @@ timer refuses to send a new request that it could not recover.
 
 Tests cover duplicate and concurrent requests, changed payloads, revision
 mismatches, validation errors, timeouts, disconnects, reloads and reset.
+
+## Measured observations
+
+Recorded facts are separate from planned recipe values. The optional complete
+measured pour schedule contains start, duration and incremental grams; its
+sum must match actual water if both were recorded. Measurement timestamps
+count from brew start. Surface-clear time means there is no standing water,
+not the last drip. The paused/resumed timer measures active elapsed time, so it
+can be shorter than a timestamp. Final beverage measurement time requires a
+measured mass and cannot precede a recorded surface-clear time.
+
+Import a scale CSV with header `time_s,grams` or JSON
+`{"kind":"scale_load","samples":[{"time_s":0,"grams":0}]}`.
+Explicitly identify cumulative water input, cumulative beverage output, or raw
+scale load. Values remain observations; raw load does not imply either flow.
+The model comparison uses a complete measured schedule, not an assumed schedule
+or the raw scale trace.
+
+Server-backed observations reference the immutable database recipe revision.
+Offline observations embed that revision in a separate journal backup, including
+any explicit simulation settings. No model snapshot means none was recorded.
+Both adapters use the versioned measurement contract. The server still accepts
+legacy partial observations and retains prior request digests. Timer logs and
+offline journal entries require the timer's own start and elapsed time.
+
+The offline journal uses the same storage write lock as recipes. A known
+storage rejection does not lock the draft; export and remove older observations
+if storage is full. An uncertain commit retains the original attempt ID.

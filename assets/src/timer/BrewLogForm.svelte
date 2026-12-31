@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MeasuredDetails from './MeasuredDetails.svelte';
   import type { TimerController } from './timer-controller';
   import type { TimerView } from './timer-types';
 
@@ -11,6 +12,12 @@
 
   let { controller, view, plannedDose, historyUrl }: Props = $props();
 
+  const extraMeasurements = [
+    ['actual_water_g', 'Actual water (g)'],
+    ['actual_temp_c', 'Actual water temperature (°C)'],
+    ['surface_clear_s', 'Surface-clear time (s)']
+  ] as const;
+
   function submit(event: SubmitEvent): void {
     event.preventDefault();
     void controller.submit();
@@ -21,7 +28,9 @@
   <h2>Record your actual brew</h2>
   <p>
     Leave measurements blank if you did not take them. Planned dose is not a measured dose. Nothing
-    is saved until you explicitly submit.
+    is saved until you explicitly submit. Measured times count from brew start. Surface clear means
+    no standing water is visible, not the last drip. The elapsed timer can pause or finish before a
+    measurement is taken.
   </p>
 
   <form id="timer-form" class="timer-form" onsubmit={submit}>
@@ -43,8 +52,25 @@
         />
       </label>
 
+      {#each extraMeasurements as [field, label] (field)}
+        <label class="brew-field-label">
+          {label}
+          <input
+            id={'log_' + field}
+            name={'log[' + field + ']'}
+            type="number"
+            step="any"
+            min="0"
+            class="brew-input"
+            value={view.measurements[field]}
+            disabled={view.measurementsLocked}
+            oninput={(event) => controller.setMeasurement(field, event.currentTarget.value)}
+          />
+        </label>
+      {/each}
+
       <label class="brew-field-label">
-        Beverage mass (g)
+        Final beverage mass (g)
         <input
           id="log_beverage_g"
           name="log[beverage_g]"
@@ -55,6 +81,21 @@
           value={view.measurements.beverage_g}
           disabled={view.measurementsLocked}
           oninput={(event) => controller.setMeasurement('beverage_g', event.currentTarget.value)}
+        />
+      </label>
+
+      <label class="brew-field-label">
+        Final beverage measurement time (s)
+        <input
+          id="log_beverage_at_s"
+          name="log[beverage_at_s]"
+          type="number"
+          min="0"
+          step="any"
+          class="brew-input"
+          value={view.measurements.beverage_at_s}
+          disabled={view.measurementsLocked}
+          oninput={(event) => controller.setMeasurement('beverage_at_s', event.currentTarget.value)}
         />
       </label>
 
@@ -105,6 +146,8 @@
         oninput={(event) => controller.setMeasurement('tasting_notes', event.currentTarget.value)}
       ></textarea>
     </label>
+
+    <MeasuredDetails {controller} {view} />
 
     <button
       id="timer-save"

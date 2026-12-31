@@ -31,6 +31,7 @@ class BuildReleaseTest(unittest.TestCase):
                 "lib/private.dump",
                 "lib/.env.ex",
                 "priv/recipes/private-brew.json",
+                "priv/brews/private-actual-brew.json",
             ):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -62,6 +63,13 @@ class BuildReleaseTest(unittest.TestCase):
                 self.assertTrue((build_release.ROOT / path).is_file())
                 self.assertIn(path, build_release.FILES)
                 self.assertIn(f"!{path}", docker_rules)
+
+    def test_observation_contract_is_allowed_without_observation_data(self):
+        path = "priv/brews/observation-v1.json"
+        self.assertIn(path, build_release.FILES)
+        docker_rules = (build_release.ROOT / ".dockerignore").read_text().splitlines()
+        self.assertIn(f"!{path}", docker_rules)
+        self.assertNotIn("!priv/brews/*.json", docker_rules)
 
     def test_symlink_in_allowed_tree_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

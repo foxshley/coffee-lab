@@ -18,6 +18,8 @@ priv/repo/migrations/.*
 !priv/recipes/
 !priv/recipes/ud71_v1.json
 !priv/recipes/water-model-v2.json
+!priv/brews/
+!priv/brews/observation-v1.json
 !priv/gettext/
 !priv/gettext/**/
 !priv/gettext/**/*.po

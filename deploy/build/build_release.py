@@ -22,6 +22,7 @@ FILES = (
     "assets/build.mjs",
     "priv/recipes/ud71_v1.json",
     "priv/recipes/water-model-v2.json",
+    "priv/brews/observation-v1.json",
     "priv/static/favicon.ico",
     "priv/static/robots.txt",
     "priv/static/images/logo.svg",

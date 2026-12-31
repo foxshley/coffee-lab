@@ -5,7 +5,7 @@ Run it with a backend or as an offline web app.
 
 - Recipe library with revision comparison and equipment presets
 - Interactive 3D and lightweight 2D pour-over simulation
-- Brew timer with cumulative pour targets, tasting notes and measured extraction yield
+- Brew timer, measured pour schedules, scale trace imports and tasting notes
 - MCP tools for reading and saving recipes
 
 ## Server-backed web app

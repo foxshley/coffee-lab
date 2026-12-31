@@ -1,3 +1,4 @@
+import { parseObservation, type ObservationDetails } from './observation';
 import {
   attemptKey,
   emptyMeasurements,
@@ -18,10 +19,12 @@ export function createLogSession(
   const key = attemptKey(recipe);
 
   let measurements = emptyMeasurements();
+  let details: ObservationDetails = { measured_pours: null, scale_trace: null };
   let attempt: Attempt | null = null;
   let pending = false;
   let cancelAcknowledgement: (() => void) | null = null;
   let status = '';
+  let detailError = '';
   let generation = 0;
   let disposed = false;
 
@@ -52,6 +55,11 @@ export function createLogSession(
         measurements[field] = restored.payload[field] ?? '';
       }
 
+      details = {
+        measured_pours: restored.payload.measured_pours ?? null,
+        scale_trace: restored.payload.scale_trace ?? null
+      };
+
       status = restored.confirmed
         ? savedMessage(restored.confirmed)
         : 'Recovered an unconfirmed log. Retry the same attempt.';
@@ -69,11 +77,12 @@ export function createLogSession(
     return {
       canReset: !pending && (attempt === null || saved),
       measurementsLocked: attempt !== null,
-      canSubmit: canSave && !pending && !saved,
+      canSubmit: canSave && !pending && !saved && !detailError,
       saveLabel:
         attempt && !saved && !pending ? ('Retry same log' as const) : ('Save brew log' as const),
       measurements: { ...measurements },
-      status
+      details: structuredClone(details),
+      status: detailError || status
     };
   }
 
@@ -89,6 +98,8 @@ export function createLogSession(
     generation++;
     attempt = null;
     measurements = emptyMeasurements();
+    details = { measured_pours: null, scale_trace: null };
+    detailError = '';
     status = '';
 
     return true;
@@ -98,6 +109,19 @@ export function createLogSession(
     if (attempt || disposed || !canSave) return;
 
     measurements = { ...measurements, [field]: value };
+    onChange();
+  }
+
+  function setDetails(value: Partial<ObservationDetails>): void {
+    if (attempt || disposed || !canSave) return;
+
+    details = structuredClone({ ...details, ...value });
+    onChange();
+  }
+
+  function setDetailError(value: string): void {
+    if (attempt || disposed || !canSave) return;
+    detailError = value;
     onChange();
   }
 
@@ -120,18 +144,17 @@ export function createLogSession(
 
   function makeAttempt(startedAt: string, elapsedSeconds: number): Attempt {
     const value = (field: Measurement) => measurements[field].trim() || null;
+    const observation = {
+      started_at: startedAt,
+      elapsed_seconds: elapsedSeconds,
+      ...Object.fromEntries(MEASUREMENTS.map((field) => [field, value(field)])),
+      ...details
+    };
+    // Validate measurements before committing a recoverable submission.
+    const validated = parseObservation(observation);
 
     return {
-      payload: Object.freeze({
-        request_id: environment.requestId(),
-        started_at: startedAt,
-        elapsed_seconds: elapsedSeconds,
-        actual_dose_g: value('actual_dose_g'),
-        beverage_g: value('beverage_g'),
-        tds_percent: value('tds_percent'),
-        rating: value('rating'),
-        tasting_notes: value('tasting_notes')
-      })
+      payload: Object.freeze({ request_id: environment.requestId(), ...validated })
     };
   }
 
@@ -176,8 +199,11 @@ export function createLogSession(
 
       try {
         next = makeAttempt(startedAt, elapsedSeconds);
-      } catch {
-        status = 'Could not create a recoverable save attempt. No log was sent.';
+      } catch (error) {
+        status =
+          error instanceof Error
+            ? 'Check the log values: ' + error.message
+            : 'Could not create a recoverable save attempt. No log was sent.';
         onChange();
         return;
       }
@@ -222,6 +248,8 @@ export function createLogSession(
       : null,
     reset,
     setMeasurement,
+    setDetails,
+    setDetailError,
     submit,
     disconnected: uncertain,
     dispose

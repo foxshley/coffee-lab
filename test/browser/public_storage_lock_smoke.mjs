@@ -16,11 +16,19 @@ const { outputFiles } = await build({
     contents: `
       import { createRecipeRepository, withLibraryLock } from './recipe-repository';
       import { starterRecipe } from './starter';
+      import { createBrewJournal } from './brew-journal';
       import { watchOffline } from './offline-installation';
       import { mount } from 'svelte';
       import OfflineUpdateNotice from './OfflineUpdateNotice.svelte';
 
       const repo = createRecipeRepository(localStorage);
+      const journal = createBrewJournal(localStorage);
+      const log = (id, notes = 'Synthetic') => withLibraryLock(() => journal.save(starterRecipe, {
+        request_id: id,
+        started_at: '2026-01-01T00:00:00.000Z',
+        elapsed_seconds: 60,
+        tasting_notes: notes
+      }));
       const write = (slug, expected = 0) => repo.save({
         request_id: crypto.randomUUID(),
         expected_revision: expected,
@@ -41,6 +49,8 @@ const { outputFiles } = await build({
           }
         },
 
+        log,
+        logs: () => journal.list(),
         latest: () => repo.latest().map(({recipe_slug, revision}) => [recipe_slug, revision]),
         watchOffline: () => {
           stopWatch?.();
@@ -253,6 +263,13 @@ try {
   // A stale write throws inside the transaction. Subsequent writers must
   // still acquire the mutex, while an unavailable IDB cannot mutate data.
   assert.deepEqual(await second("harness.save('after-conflict')"), { ok: true, revision: 1 });
+  await Promise.all([first("harness.log('brew-first')"), second("harness.log('brew-second')")]);
+  await Promise.all([first("harness.log('brew-shared')"), second("harness.log('brew-shared')")]);
+  assert.deepEqual((await second('harness.logs()')).map((brew) => brew.request_id).sort(), [
+    'brew-first',
+    'brew-second',
+    'brew-shared'
+  ]);
   await first('harness.noIndexedDb()');
   const unavailable = await first("harness.save('must-not-save')");
   assert.equal(unavailable.ok, false);

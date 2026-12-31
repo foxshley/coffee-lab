@@ -236,6 +236,33 @@
                 "%"
               )} · Yield: {yield(brew) || "Not available"}
             </p>
+            <p>
+              Actual water: {measurement(brew.actual_water_g, " g")} · Temperature: {measurement(
+                brew.actual_temp_c,
+                " °C"
+              )}
+            </p>
+            <p>
+              Surface clear: {measurement(brew.surface_clear_s, " s")} · Beverage measured at: {measurement(
+                brew.beverage_at_s,
+                " s"
+              )}
+            </p>
+            <details :if={brew.measured_pours}>
+              <summary>Measured pours</summary>
+              <ol>
+                <li :for={pour <- brew.measured_pours}>
+                  {pour["start_s"]} s · {pour["duration_s"]} s · {pour["grams"]} g · {pour[
+                    "agitation"
+                  ] || "Unknown"} agitation
+                </li>
+              </ol>
+            </details>
+            <p :if={brew.scale_trace}>
+              Scale trace: {Phoenix.Naming.humanize(brew.scale_trace["kind"])} · {length(
+                brew.scale_trace["samples"]
+              )} samples
+            </p>
             <p :if={brew.rating}>Rating: {brew.rating}/5</p>
             <p :if={brew.tasting_notes} class="whitespace-pre-wrap">{brew.tasting_notes}</p>
           </article>

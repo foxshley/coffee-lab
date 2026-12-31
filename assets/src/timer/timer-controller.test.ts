@@ -217,6 +217,7 @@ test('a late confirmation can settle the original attempt before any retry', asy
   const controller = f.create();
 
   controller.toggle();
+  f.advance(1000);
   controller.finish();
 
   const request = controller.submit();
@@ -236,6 +237,7 @@ test('explicit rejection unlocks corrections only after the attempt is cleared',
   const controller = f.create();
 
   controller.toggle();
+  f.advance(1000);
   controller.finish();
   controller.setMeasurement('actual_dose_g', '0.1');
 
@@ -276,6 +278,7 @@ test('failed recovery storage blocks a new submission', async () => {
   const controller = f.create();
 
   controller.toggle();
+  f.advance(1000);
   controller.finish();
   f.failWrites(true);
 
@@ -293,6 +296,7 @@ test('read-only timer runs and finishes without exposing or saving a log', async
   const controller = f.create();
 
   controller.toggle();
+  f.advance(1000);
   controller.finish();
   await controller.submit();
 
@@ -300,5 +304,51 @@ test('read-only timer runs and finishes without exposing or saving a log', async
   assert.equal(controller.snapshot().logVisible, false);
   assert.equal(controller.snapshot().canSubmit, false);
   assert.equal(f.requests.length, 0);
+  controller.dispose();
+});
+
+test('old recovery payload is replayed without new fields', async () => {
+  const f = fixture();
+  const payload = {
+    request_id: 'legacy',
+    started_at: '2026-01-01T00:00:00.000Z',
+    elapsed_seconds: 60,
+    actual_dose_g: '10',
+    beverage_g: '120',
+    tds_percent: null,
+    rating: null,
+    tasting_notes: null
+  };
+  f.values.set(key, JSON.stringify({ payload }));
+  const controller = f.create();
+  const pending = controller.submit();
+  assert.deepEqual(f.requests[0].payload, payload);
+  f.requests[0].resolve({ ok: true, extraction_yield: null });
+  await pending;
+  controller.dispose();
+});
+
+test('extended measurements remain exact through timeout and retry', async () => {
+  const f = fixture();
+  const controller = f.create();
+  controller.toggle();
+  f.advance(3000);
+  controller.finish();
+  controller.setMeasurement('actual_water_g', '50');
+  controller.setDetails({ measured_pours: [{ start_s: 0, duration_s: 2, grams: 50 }] });
+  controller.setDetails({
+    scale_trace: { kind: 'scale_load', samples: [{ time_s: 0, grams: 0 }] }
+  });
+  const first = controller.submit();
+  const payload = f.requests[0].payload;
+  assert.equal(payload.measured_pours?.[0].grams, 50);
+  assert.equal(payload.scale_trace?.kind, 'scale_load');
+  f.advance(10000);
+  const second = controller.submit();
+  assert.deepEqual(f.requests[1].payload, payload);
+  f.requests[0].reject();
+  await first;
+  f.requests[1].resolve({ ok: true, extraction_yield: null });
+  await second;
   controller.dispose();
 });

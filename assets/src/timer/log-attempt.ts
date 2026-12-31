@@ -1,3 +1,4 @@
+import { parseMeasuredPours, parseScaleTrace } from './observation';
 import {
   MEASUREMENTS,
   type Attempt,
@@ -15,7 +16,11 @@ export function emptyMeasurements(): Measurements {
     beverage_g: '',
     tds_percent: '',
     rating: '',
-    tasting_notes: ''
+    tasting_notes: '',
+    actual_water_g: '',
+    actual_temp_c: '',
+    surface_clear_s: '',
+    beverage_at_s: ''
   };
 }
 
@@ -95,10 +100,13 @@ export function restoreAttempt(raw: string): Attempt {
     typeof payload.elapsed_seconds !== 'number' ||
     !Number.isSafeInteger(payload.elapsed_seconds) ||
     payload.elapsed_seconds < 0 ||
-    !MEASUREMENTS.every((field) => payload[field] === null || typeof payload[field] === 'string')
+    !MEASUREMENTS.every((field) => payload[field] == null || typeof payload[field] === 'string')
   ) {
     throw new Error('Invalid saved brew observation.');
   }
+
+  if (payload.measured_pours != null) parseMeasuredPours(payload.measured_pours);
+  if (payload.scale_trace != null) parseScaleTrace(payload.scale_trace);
 
   // The storage entry is the immutable payload already submitted to the server.
   // Preserve it exactly rather than rebuilding it from restored form controls.

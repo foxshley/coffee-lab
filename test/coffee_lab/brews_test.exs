@@ -110,4 +110,122 @@ defmodule CoffeeLab.BrewsTest do
     assert {:ok, [latest, original]} = Brews.list_brews("idempotent-brew")
     assert latest.id == corrected.id and original.id == first.id
   end
+
+  test "stores complete measured pours and classified scale trace without fabricating unknown facts" do
+    dto = Recipes.baseline() |> Map.put("recipe_slug", "measured-brew")
+    assert {:ok, _} = Recipes.save_recipe("measured-recipe", dto, 0)
+
+    attrs = %{
+      "actual_dose_g" => "10.2",
+      "actual_water_g" => "151.2",
+      "actual_temp_c" => "87",
+      "surface_clear_s" => "112",
+      "beverage_at_s" => "115",
+      "beverage_g" => "129.4",
+      "measured_pours" => [
+        %{"start_s" => 0, "duration_s" => 4.2, "grams" => 20},
+        %{"start_s" => 30, "duration_s" => 20, "grams" => 131.2, "agitation" => "swirl"}
+      ],
+      "scale_trace" => %{
+        "kind" => "scale_load",
+        "samples" => [%{"time_s" => 0, "grams" => -0.1}, %{"time_s" => 4.2, "grams" => 20}]
+      }
+    }
+
+    assert {:ok, first} = Brews.log_brew("measured-attempt", "measured-brew", 1, attrs)
+    assert Decimal.equal?(first.actual_water_g, Decimal.new("151.2"))
+    assert first.measured_pours == attrs["measured_pours"]
+    assert first.scale_trace == attrs["scale_trace"]
+    assert first.tds_percent == nil
+    assert {:ok, replay} = Brews.log_brew("measured-attempt", "measured-brew", 1, attrs)
+    assert replay.id == first.id
+
+    assert {:error, :request_conflict} =
+             Brews.log_brew(
+               "measured-attempt",
+               "measured-brew",
+               1,
+               Map.put(attrs, "actual_water_g", "151.2") |> Map.put("actual_temp_c", "88")
+             )
+
+    assert {:ok, [saved]} = Brews.list_brews("measured-brew")
+    assert saved.measured_pours == first.measured_pours
+
+    invalid = [
+      %{"surface_clear_s" => "49"},
+      %{"beverage_at_s" => "49.999999"},
+      %{"actual_temp_c" => "101"},
+      %{"actual_water_g" => "0"},
+      %{
+        "measured_pours" => [
+          %{"start_s" => 0, "duration_s" => 10, "grams" => 20},
+          %{"start_s" => 9, "duration_s" => 1, "grams" => 5}
+        ]
+      },
+      %{
+        "scale_trace" => %{
+          "kind" => "water_input",
+          "samples" => [%{"time_s" => 0, "grams" => -1}]
+        }
+      }
+    ]
+
+    for values <- invalid do
+      assert {:error, %Ecto.Changeset{}} =
+               Brews.log_brew("measured-brew", 1, Map.merge(attrs, values))
+    end
+
+    assert {:ok, [_]} = Brews.list_brews("measured-brew")
+  end
+
+  test "shared observation fixtures validate identically in both adapters" do
+    dto = Recipes.baseline() |> Map.put("recipe_slug", "observation-vectors")
+    assert {:ok, _} = Recipes.save_recipe("observation-fixture-recipe", dto, 0)
+    vectors = File.read!("test/fixtures/brew-observations.json") |> Jason.decode!()
+
+    for fixture <- vectors["valid"] do
+      assert {:ok, _} =
+               Brews.log_brew(
+                 "observation-vectors",
+                 1,
+                 Map.merge(vectors["base"], fixture["changes"])
+               ),
+             fixture["name"]
+    end
+
+    for fixture <- vectors["invalid"] do
+      assert {:error, %Ecto.Changeset{}} =
+               Brews.log_brew(
+                 "observation-vectors",
+                 1,
+                 Map.merge(vectors["base"], fixture["changes"])
+               ),
+             fixture["name"]
+    end
+  end
+
+  test "legacy digest stays valid even after new measurement columns are introduced" do
+    dto = Recipes.baseline() |> Map.put("recipe_slug", "legacy-brew")
+    assert {:ok, _} = Recipes.save_recipe("legacy-recipe", dto, 0)
+    attrs = %{"beverage_g" => 72, "actual_dose_g" => 5, "tds_percent" => "1.2"}
+    assert {:ok, legacy} = Brews.log_brew("legacy-attempt", "legacy-brew", 1, attrs)
+
+    old_digest =
+      [legacy.recipe_revision_id, nil, nil, "5", "72", "1.2", nil, nil]
+      |> Jason.encode!()
+      |> then(&:crypto.hash(:sha256, &1))
+      |> Base.encode16(case: :lower)
+
+    assert legacy.request_digest == old_digest
+
+    assert {:ok, same} =
+             Brews.log_brew(
+               "legacy-attempt",
+               "legacy-brew",
+               1,
+               Map.put(attrs, "actual_water_g", nil)
+             )
+
+    assert same.id == legacy.id
+  end
 end

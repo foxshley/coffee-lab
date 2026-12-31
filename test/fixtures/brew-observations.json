@@ -1,0 +1,31 @@
+{
+  "base": {
+    "started_at": "2026-01-01T00:00:00.000Z",
+    "elapsed_seconds": 120,
+    "actual_dose_g": "10.2",
+    "actual_water_g": "151.2",
+    "actual_temp_c": "87",
+    "surface_clear_s": "118",
+    "beverage_g": "129.4",
+    "beverage_at_s": "121",
+    "measured_pours": [
+      {"start_s": 0, "duration_s": 5, "grams": 21.2},
+      {"start_s": 30, "duration_s": 20, "grams": 130}
+    ]
+  },
+  "valid": [
+    {"name": "final weighing after timer finish", "changes": {}},
+    {"name": "exact 100 percent boundary", "changes": {"actual_dose_g": "0.714", "beverage_g": "70", "tds_percent": "1.02"}},
+    {"name": "raw load may cross zero", "changes": {"scale_trace": {"kind": "scale_load", "samples": [{"time_s": 0, "grams": -0.1}, {"time_s": 1, "grams": 0}]}}}
+  ],
+  "invalid": [
+    {"name": "water mismatch", "changes": {"actual_water_g": "152"}},
+    {"name": "missing beverage mass", "changes": {"beverage_g": null}},
+    {"name": "before completion", "changes": {"beverage_at_s": "100"}},
+    {"name": "extraction over 100 percent", "changes": {"actual_dose_g": "0.713", "beverage_g": "70", "tds_percent": "1.02"}},
+    {"name": "invalid calendar date", "changes": {"started_at": "2026-02-31T00:00:00Z"}},
+    {"name": "unexpected field", "changes": {"inferred_tds": 2}},
+    {"name": "out-of-order trace", "changes": {"scale_trace": {"kind": "scale_load", "samples": [{"time_s": 1, "grams": 0}, {"time_s": 0, "grams": 1}]}}},
+    {"name": "negative cumulative mass", "changes": {"scale_trace": {"kind": "water_input", "samples": [{"time_s": 0, "grams": -1}]}}}
+  ]
+}

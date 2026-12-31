@@ -154,6 +154,8 @@ export function createTimerController(options: TimerOptions) {
     finish,
     reset,
     setMeasurement: log.setMeasurement,
+    setDetails: log.setDetails,
+    setDetailError: log.setDetailError,
     submit,
     disconnected: log.disconnected,
     dispose

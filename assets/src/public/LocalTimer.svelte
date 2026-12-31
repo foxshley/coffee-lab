@@ -4,6 +4,8 @@
   import { createTimerController } from '../timer/timer-controller';
   import { browserTimerEnvironment } from '../timer/log-attempt';
   import type { Recipe } from '../brew/domain/recipe';
+  import { createBrewJournal, JournalRejected } from './brew-journal';
+  import { withLibraryLock } from './library-lock';
   import AppNavigation from '../navigation/AppNavigation.svelte';
 
   let { recipe, saved = false }: { recipe: Recipe; saved?: boolean } = $props();
@@ -15,10 +17,26 @@
     return { ...pour, cumulative_water: String(total / 1_000_000) };
   });
 
+  const journal = createBrewJournal({
+    getItem: (key) => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value)
+  });
+
+  const canSave = untrack(() => saved);
   const controller = createTimerController({
     recipe: selected,
-    canSave: false,
-    send: async () => ({ ok: false, message: 'Brew logs are not available in this edition.' }),
+    canSave,
+    send: async (payload) => {
+      try {
+        return await withLibraryLock(() => journal.save(selected, payload));
+      } catch (reason) {
+        return {
+          ok: false,
+          rejected: reason instanceof JournalRejected,
+          message: reason instanceof Error ? reason.message : 'Could not confirm the local save.'
+        };
+      }
+    },
     environment: browserTimerEnvironment()
   });
 
@@ -44,6 +62,6 @@
   </header>
 
   <div id="brew-timer">
-    <BrewTimer {controller} recipe={selected} {steps} canSave={false} historyUrl="#recipes" />
+    <BrewTimer {controller} recipe={selected} {steps} {canSave} historyUrl="#recipes" />
   </div>
 </main>
