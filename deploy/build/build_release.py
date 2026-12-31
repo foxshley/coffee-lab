@@ -118,9 +118,9 @@ def stage(context: Path) -> None:
         shutil.copyfile(source, destination)
 
 
-def source_build_args() -> list[str]:
-    """Forward only public source metadata into the release builder."""
-    args = []
+def public_source_settings() -> dict[str, str]:
+    """Validate the nonsecret metadata shared by local and remote builders."""
+    settings = {}
     if source := os.environ.get("COFFEE_LAB_SOURCE_URL"):
         try:
             url = urlsplit(source)
@@ -136,10 +136,18 @@ def source_build_args() -> list[str]:
             valid = False
         if not valid:
             raise ValueError("COFFEE_LAB_SOURCE_URL must be a public HTTPS URL without credentials")
-        args.extend(("--build-arg", f"COFFEE_LAB_SOURCE_URL={source}"))
+        settings["COFFEE_LAB_SOURCE_URL"] = source
 
     if os.environ.get("COFFEE_LAB_REQUIRE_SOURCE") == "1":
-        args.extend(("--build-arg", "COFFEE_LAB_REQUIRE_SOURCE=1"))
+        settings["COFFEE_LAB_REQUIRE_SOURCE"] = "1"
+    return settings
+
+
+def source_build_args() -> list[str]:
+    """Forward only public source metadata into Docker."""
+    args = []
+    for name, value in public_source_settings().items():
+        args.extend(("--build-arg", f"{name}={value}"))
     return args
 
 
