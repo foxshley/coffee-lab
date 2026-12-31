@@ -62,6 +62,7 @@ defmodule CoffeeLabWeb.RecipesLive do
            revision_form: revision_form(selected, compared),
            revision_notice: revision_notice(params, selected, comparison),
            changed_fields: changed_fields(selected, compared),
+           last_brew: Brews.latest_brew(slug),
            brew_pages: brew_pages(slug, revisions, params)
          )}
 

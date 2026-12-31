@@ -133,6 +133,34 @@
           <.link patch={~p"/recipes/#{@latest["recipe_slug"]}"} class="underline">View latest</.link>
         </p>
       </header>
+      <section :if={@last_brew} id="last-actual-brew" class="library-card last-actual-brew">
+        <h2>Last actual brew</h2>
+        <p>
+          Revision {@last_brew.revision_number} · {if @last_brew.started_at,
+            do: "Started",
+            else: "Logged"}
+          <time datetime={DateTime.to_iso8601(observation_time(@last_brew))}>
+            {Calendar.strftime(observation_time(@last_brew), "%Y-%m-%d %H:%M UTC")}
+          </time>
+        </p>
+        <p class="last-brew-note">{@last_brew.tasting_notes || "No tasting note recorded."}</p>
+        <p :if={@last_brew.beverage_g}>
+          Measured beverage: {measurement(@last_brew.beverage_g, " g")}
+        </p>
+        <p :if={@last_brew.rating}>Rating: {@last_brew.rating}/5</p>
+        <div class="library-actions">
+          <.link
+            navigate={~p"/timer/#{@selected["recipe_slug"]}/#{@last_brew.revision_number}"}
+            class="library-button library-primary"
+          >Repeat unchanged</.link>
+          <.link
+            navigate={
+              ~p"/brew/#{@selected["recipe_slug"]}/#{@last_brew.revision_number}?experiment=1"
+            }
+            class="library-button"
+          >Try one change</.link>
+        </div>
+      </section>
       <.form
         :if={length(@revision_options) > 1}
         for={@revision_form}

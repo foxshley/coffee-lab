@@ -25,6 +25,13 @@
   import RecipeForm from './components/RecipeForm.svelte';
   import PlaybackControls from './components/PlaybackControls.svelte';
   import type { Catalog } from './domain/catalog';
+  import BrewExperiment from './components/BrewExperiment.svelte';
+  import {
+    experimentChanges,
+    experimentRecipe,
+    experimentSaveIssue,
+    type ExperimentMode
+  } from './state/brew-experiment';
 
   interface Props {
     selected: Recipe;
@@ -34,6 +41,7 @@
     baselineUrl?: string;
     localLibrary?: boolean;
     canUpdate?: boolean;
+    experimentMode?: ExperimentMode;
     saveRecipe: SaveRecipe;
   }
 
@@ -45,10 +53,14 @@
     baselineUrl,
     saveRecipe,
     localLibrary = false,
-    canUpdate = true
+    canUpdate = true,
+    experimentMode
   }: Props = $props();
   // The selected revision initializes an editable draft once. It is not a live prop.
   const initial = untrack(() => selected);
+  const originalDraft = editableRecipe(initial);
+  const originalModel = modelFields(initial.simulation_snapshot);
+  let experiment = $state<ExperimentMode | undefined>(untrack(() => experimentMode));
   let recipe = $state.raw<Recipe>(initial);
   let draft = $state<EditorDraft>(editableRecipe(initial));
   let fields = $state<ModelFields>({});
@@ -60,6 +72,10 @@
   let baselineFingerprint = $state('');
   let hasSavedRevision = $state(false);
   let editableRevision = $derived(canUpdate || hasSavedRevision);
+  let saveInPlace = $derived(editableRevision && experiment !== 'copy');
+  let changes = $derived(
+    experiment ? experimentChanges(originalDraft, draft, originalModel, fields) : []
+  );
   let dirty = $derived(loaded && draftFingerprint(draft, fields) !== baselineFingerprint);
   let pendingNavigation = $state.raw<(() => void) | null>(null);
   let navigationSaving = false;
@@ -96,6 +112,7 @@
     (result) => {
       if (result.saved) {
         hasSavedRevision = true;
+        experiment = undefined;
         slug = '';
         newIdentity.clear();
         applyRecipe(result.saved);
@@ -215,11 +232,16 @@
   }
 
   function handleSave(newSlug?: string): boolean {
-    if (!canSave || saveState.pending || (newSlug === undefined && !editableRevision)) return false;
+    if (!canSave || saveState.pending || (newSlug === undefined && !saveInPlace)) return false;
 
     try {
-      const value = validateDraft(draft, recipe);
-      value.simulation_snapshot = simulationSnapshot(modelOverrides(fields));
+      const validated = validateDraft(draft, recipe);
+      const issue = experiment ? experimentSaveIssue(changes) : null;
+      if (issue) throw new Error(issue);
+
+      const value = experiment
+        ? experimentRecipe(initial, validated, changes)
+        : { ...validated, simulation_snapshot: simulationSnapshot(modelOverrides(fields)) };
       const expected = newSlug === undefined ? recipe.revision : 0;
 
       if (newSlug !== undefined) {
@@ -250,7 +272,7 @@
     pendingNavigation = resume;
     navigationError = '';
     const enteredSlug = slug.trim();
-    navigationSlug = enteredSlug === recipe.recipe_slug && editableRevision ? '' : enteredSlug;
+    navigationSlug = enteredSlug === recipe.recipe_slug && saveInPlace ? '' : enteredSlug;
     return true;
   }
 
@@ -447,7 +469,7 @@
       {catalog}
       {canSave}
       {localLibrary}
-      canUpdate={editableRevision}
+      canUpdate={saveInPlace}
       {saveState}
       {error}
       hidden={Boolean(simulation)}
@@ -455,6 +477,14 @@
       onStart={startPlayback}
       onSave={handleSave}
     />
+    {#if experiment && !simulation}
+      <BrewExperiment
+        revision={initial.revision}
+        copyOnly={experiment === 'copy'}
+        {changes}
+        exit={() => (experiment = undefined)}
+      />
+    {/if}
   {/if}
 
   {#if simulation && replayRecipe && frame}
@@ -480,7 +510,7 @@
   <DraftLeaveDialog
     {dirty}
     {canSave}
-    canUpdate={editableRevision}
+    canUpdate={saveInPlace}
     pending={saveState.pending}
     error={navigationError}
     initialSlug={navigationSlug}

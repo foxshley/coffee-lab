@@ -7,6 +7,8 @@
   import LocalTimer from './LocalTimer.svelte';
   import OfflineUpdateNotice from './OfflineUpdateNotice.svelte';
   import { createRecipeRepository } from './recipe-repository';
+  import { createBrewJournal, type LastActualBrew } from './brew-journal';
+  import type { ExperimentMode } from '../brew/state/brew-experiment';
   import { withLibraryStorage, watchLibraryChanges, legacyStorageWarning } from './library-storage';
   import { starterCatalog, starterRecipe } from './starter';
   import {
@@ -18,11 +20,13 @@
   let recipes = $state.raw<Recipe[]>([]);
   let historyBySlug = $state.raw(new Map<string, Recipe[]>());
   let trash = $state.raw<Recipe[]>([]);
+  let lastBrews = $state.raw(new Map<string, LastActualBrew>());
   let trashHistory = $state.raw(new Map<string, Recipe[]>());
   let offlineStatus = $state('Preparing offline access…');
   let selected = $state.raw<Recipe>(starterRecipe);
   let page = $state('brew');
   let canUpdate = $state(false);
+  let experimentMode = $state<ExperimentMode | undefined>();
   let storageError = $state('');
   let migrationWarning = $state<string | null>(null);
   let loaded = $state(false);
@@ -51,13 +55,23 @@
   async function refresh() {
     const sequence = ++refreshSequence;
     try {
-      const snapshot = await withLibraryStorage((storage) =>
-        createRecipeRepository(storage).snapshot()
-      );
+      const { snapshot, actualBrews } = await withLibraryStorage((storage) => {
+        const snapshot = createRecipeRepository(storage).snapshot();
+        let actualBrews = new Map<string, LastActualBrew>();
+
+        try {
+          actualBrews = createBrewJournal(storage).latestActive(snapshot.history);
+        } catch {
+          // BrewJournal reports corrupt journal data. Keep valid recipes accessible.
+        }
+
+        return { snapshot, actualBrews };
+      });
       if (sequence !== refreshSequence) return snapshot;
       recipes = snapshot.latest;
       historyBySlug = snapshot.history;
       trash = snapshot.trash;
+      lastBrews = actualBrews;
       trashHistory = snapshot.trashHistory;
       storageError = '';
       migrationWarning = legacyStorageWarning();
@@ -67,6 +81,7 @@
       recipes = [];
       historyBySlug = new Map();
       trash = [];
+      lastBrews = new Map();
       trashHistory = new Map();
       storageError = error instanceof Error ? error.message : 'Browser storage is unavailable.';
     }
@@ -75,21 +90,24 @@
   function navigate(snapshot?: ReturnType<ReturnType<typeof createRecipeRepository>['snapshot']>) {
     loaded = true;
 
-    const [target, slug, revision] = location.hash.slice(1).split('/');
+    const [target, slug, revision, mode] = location.hash.slice(1).split('/');
     page =
       target === 'recipes' || target === 'trash' ? target : target === 'timer' ? 'timer' : 'brew';
     selected = starterRecipe;
     canUpdate = false;
+    experimentMode = undefined;
 
     if (slug) {
       try {
-        const saved = snapshot?.history
-          .get(slug)
-          ?.find((recipe) => recipe.revision === Number(revision));
+        const versions = snapshot?.history.get(slug);
+        const saved = versions?.find((recipe) => recipe.revision === Number(revision));
 
         if (saved) {
           selected = saved;
           canUpdate = true;
+          if (target === 'brew' && mode === 'experiment') {
+            experimentMode = saved.revision === versions?.[0]?.revision ? 'revision' : 'copy';
+          }
         } else {
           page = 'recipes';
         }
@@ -228,6 +246,7 @@
         {historyBySlug}
         {trash}
         {trashHistory}
+        {lastBrews}
         {offlineStatus}
         {refresh}
         showTrash={page === 'trash'}
@@ -243,6 +262,7 @@
           catalog={starterCatalog}
           canSave={!storageError}
           {canUpdate}
+          {experimentMode}
           localLibrary
           {saveRecipe}
         />

@@ -5,6 +5,7 @@
     phx-update="ignore"
     data-baseline-url={if @use_baseline_api, do: "/api/recipes/baseline", else: nil}
     data-selected={Jason.encode!(@selected)}
+    data-experiment-mode={@experiment_mode}
     data-reference={Jason.encode!(@reference)}
     data-can-save={to_string(@can_save)}
     data-catalog={Jason.encode!(@studio_catalog)}

@@ -12,6 +12,14 @@ interface RecordedBrew {
   observation: Observation;
 }
 
+export interface LastActualBrew {
+  revision: number;
+  startedAt: string;
+  note: string | null;
+  beverage: string | null;
+  rating: string | null;
+}
+
 interface Journal {
   version: 1;
   brews: RecordedBrew[];
@@ -183,9 +191,37 @@ export function createBrewJournal(storage: Pick<Storage, 'getItem' | 'setItem'>)
     );
   }
 
+  function latestActive(history: Map<string, Recipe[]>): Map<string, LastActualBrew> {
+    const latest = new Map<string, LastActualBrew>();
+
+    // Journal imports can contain a revision that is absent or exists under
+    // the same ID with different values. Neither is a safe repeat target.
+    for (const { recipe, observation } of list()) {
+      if (latest.has(recipe.recipe_slug)) continue;
+
+      const saved = history
+        .get(recipe.recipe_slug)
+        ?.find((version) => version.revision === recipe.revision);
+
+      if (!saved || JSON.stringify(canonical(saved)) !== JSON.stringify(canonical(recipe)))
+        continue;
+
+      latest.set(recipe.recipe_slug, {
+        revision: recipe.revision,
+        startedAt: observation.started_at,
+        note: observation.tasting_notes,
+        beverage: observation.beverage_g,
+        rating: observation.rating
+      });
+    }
+
+    return latest;
+  }
+
   return {
     save,
     list,
+    latestActive,
     merge,
     remove,
     exportBackup: () => JSON.stringify(read(), null, 2)

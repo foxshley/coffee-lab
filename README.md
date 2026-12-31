@@ -90,6 +90,21 @@ assets with `mix assets.deploy`.
 See the [water model](docs/physics.md) for model assumptions and limitations.
 The simulation does not predict TDS.
 
+## Repeat a brew or try one change
+
+Save an actual brew in the timer. Its tasting note and measured results appear
+under **Last actual brew** in the offline library or the server recipe's
+**Details & history** page.
+
+- **Repeat unchanged** opens the exact brewed revision in the timer.
+- **Try one change** opens a draft from that same revision. Review the
+  before-and-after settings, then save explicitly. A water target and its pour
+  amounts count as one change. If a newer revision exists, save a separate
+  recipe to avoid replacing newer work.
+
+Actual measurements remain with the original brew log. They are not defaults
+for a new brew.
+
 ## Project structure
 
 - `lib/coffee_lab/`: domain logic, validation and persistence.

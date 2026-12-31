@@ -112,6 +112,29 @@ defmodule CoffeeLab.Brews do
 
   def list_brews(_), do: {:error, :not_found}
 
+  @doc "Return the latest actual brew for an active recipe, without loading its full trace."
+  def latest_brew(slug) when is_binary(slug) do
+    if Recipes.persistence_available?() do
+      Repo.one(
+        from b in Brew,
+          join: r in Recipe,
+          on: b.recipe_id == r.id,
+          where: r.slug == ^slug and is_nil(r.trashed_at),
+          order_by: [desc: fragment("COALESCE(?, ?)", b.started_at, b.inserted_at), desc: b.id],
+          limit: 1,
+          select:
+            map(b, [
+              :revision_number,
+              :started_at,
+              :inserted_at,
+              :tasting_notes,
+              :rating,
+              :beverage_g
+            ])
+      )
+    end
+  end
+
   @page_size 20
   @max_page 100_000
 

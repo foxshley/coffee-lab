@@ -111,6 +111,49 @@ defmodule CoffeeLabWeb.RecipeWorkflowTest do
     assert Recipes.history("weekday-pour") == {:ok, [context.latest, context.first]}
   end
 
+  test "last actual brew links to the exact brewed revision, not the latest revision", %{
+    conn: conn
+  } do
+    assert {:ok, _last} =
+             Brews.log_brew("weekday-pour", 1, %{
+               "started_at" => "2026-12-29T12:00:00Z",
+               "beverage_g" => 78,
+               "tasting_notes" => "A sweet cup"
+             })
+
+    assert {:ok, _logged_later} =
+             Brews.log_brew("weekday-pour", 2, %{
+               "started_at" => "2026-12-28T12:00:00Z",
+               "tasting_notes" => "An older brew"
+             })
+
+    assert {:ok, view, _html} = live(conn, ~p"/recipes/weekday-pour")
+    assert has_element?(view, "#last-actual-brew", "A sweet cup")
+    assert has_element?(view, "#last-actual-brew", "Measured beverage: 78 g")
+    refute has_element?(view, "#last-actual-brew", "An older brew")
+
+    assert has_element?(
+             view,
+             ~s(#last-actual-brew a[href="/timer/weekday-pour/1"]),
+             "Repeat unchanged"
+           )
+
+    assert has_element?(
+             view,
+             ~s(#last-actual-brew a[href="/brew/weekday-pour/1?experiment=1"]),
+             "Try one change"
+           )
+
+    assert {:ok, historic, _html} = live(conn, ~p"/brew/weekday-pour/1?experiment=1")
+    assert has_element?(historic, ~s(#brew-studio[data-experiment-mode="copy"]))
+
+    assert {:ok, latest, _html} = live(conn, ~p"/brew/weekday-pour/2?experiment=1")
+    assert has_element?(latest, ~s(#brew-studio[data-experiment-mode="revision"]))
+
+    assert {:ok, _} = Recipes.trash_recipe("weekday-pour")
+    assert Brews.latest_brew("weekday-pour") == nil
+  end
+
   test "invalid and identical revision selections do not render a misleading comparison", %{
     conn: conn
   } do

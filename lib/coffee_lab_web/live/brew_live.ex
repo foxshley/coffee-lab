@@ -12,6 +12,7 @@ defmodule CoffeeLabWeb.BrewLive do
          assign(socket,
            page_title: "Brew Studio",
            selected: selected,
+           experiment_mode: experiment_mode(params, selected),
            reference: Recipes.baseline(),
            use_baseline_api: !Map.has_key?(params, "slug"),
            can_save: Recipes.persistence_available?(),
@@ -80,6 +81,20 @@ defmodule CoffeeLabWeb.BrewLive do
   end
 
   defp select_recipe(_params), do: {:ok, Recipes.baseline()}
+
+  # A historical baseline stays exact. Saving it against a newer revision
+  # would either fail or silently undo changes made since the logged brew.
+  defp experiment_mode(%{"slug" => slug, "experiment" => "1"}, %{"revision" => revision}) do
+    if Recipes.persistence_available?() do
+      case Recipes.get_recipe(slug) do
+        {:ok, %{"revision" => ^revision}} -> "revision"
+        {:ok, _latest} -> "copy"
+        _ -> nil
+      end
+    end
+  end
+
+  defp experiment_mode(_params, _selected), do: nil
 
   defp save_error(:recipe_trashed),
     do: "This recipe is in Trash. Restore it from the library before saving."

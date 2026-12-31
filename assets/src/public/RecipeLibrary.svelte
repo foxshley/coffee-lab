@@ -3,6 +3,7 @@
   import { createRecipeRepository } from './recipe-repository';
   import { withLibraryStorage } from './library-storage';
   import BrewJournal from './BrewJournal.svelte';
+  import type { LastActualBrew } from './brew-journal';
   import AppNavigation from '../navigation/AppNavigation.svelte';
 
   interface Props {
@@ -11,12 +12,21 @@
     trash: Recipe[];
     trashHistory: Map<string, Recipe[]>;
     showTrash: boolean;
+    lastBrews: Map<string, LastActualBrew>;
     offlineStatus: string;
     refresh: () => void;
   }
 
-  let { recipes, historyBySlug, trash, trashHistory, showTrash, offlineStatus, refresh }: Props =
-    $props();
+  let {
+    recipes,
+    historyBySlug,
+    trash,
+    trashHistory,
+    showTrash,
+    lastBrews,
+    offlineStatus,
+    refresh
+  }: Props = $props();
   let query = $state('');
   let status = $state('');
   let deleting = $state<string | null>(null);
@@ -151,6 +161,7 @@
 
   <div class="library-grid recipe-grid">
     {#each matches as recipe (recipe.recipe_slug)}
+      {const lastBrew = $derived(lastBrews.get(recipe.recipe_slug))}
       <article class="library-card recipe-card">
         <div class="recipe-card-head">
           <p class="brew-eyebrow">{recipe.equipment.dripper.model}</p>
@@ -197,6 +208,35 @@
             </a>
             <a class="library-button" href="#timer/{recipe.recipe_slug}/{recipe.revision}">Timer</a>
           </div>
+
+          {#if lastBrew}
+            <section class="last-actual-brew" aria-label="Last actual brew for {recipe.title}">
+              <h3>Last actual brew</h3>
+              <p>
+                Revision {lastBrew.revision} · Started
+                <time datetime={lastBrew.startedAt}>
+                  {lastBrew.startedAt.slice(0, 16).replace('T', ' ')} UTC
+                </time>
+              </p>
+              <p class="last-brew-note">{lastBrew.note || 'No tasting note recorded.'}</p>
+              {#if lastBrew.beverage}<p>Measured beverage: {lastBrew.beverage} g</p>{/if}
+              {#if lastBrew.rating}<p>Rating: {lastBrew.rating}/5</p>{/if}
+              <div class="library-actions">
+                <a
+                  class="library-button library-primary"
+                  href="#timer/{recipe.recipe_slug}/{lastBrew.revision}"
+                >
+                  Repeat unchanged
+                </a>
+                <a
+                  class="library-button"
+                  href="#brew/{recipe.recipe_slug}/{lastBrew.revision}/experiment"
+                >
+                  Try one change
+                </a>
+              </div>
+            </section>
+          {/if}
 
           <details class="recipe-options library-history">
             <summary>History &amp; options</summary>

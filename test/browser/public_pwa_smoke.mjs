@@ -1248,6 +1248,38 @@ try {
     await evaluate("document.querySelector('[data-brew-comparison-result]').textContent"),
     /Modeled drained water/
   );
+  assert.match(
+    await evaluate("document.querySelector('.last-actual-brew').textContent"),
+    /Revision 2.*Synthetic offline brew/s
+  );
+  await click('.last-actual-brew a[href="#timer/offline-test/2"]');
+  await until(() => loaded('#timer-toggle'), 'repeat the original brewed revision');
+  assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
+
+  await click('a[href="#recipes"]');
+  await until(() => loaded('.last-actual-brew'), 'return to last actual brew');
+  await click('a[href="#brew/offline-test/2/experiment"]');
+  await until(() => loaded('#brew-experiment'), 'open the one-change draft');
+  const previousTemp = await evaluate(
+    'Number(document.querySelector(\'[aria-label="Temperature (°C)"]\').value)'
+  );
+  await fill('[aria-label="Temperature (°C)"]', String(previousTemp - 1));
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('#brew-experiment').textContent.includes('Ready to save one change')"
+      ),
+    'show the one brewing parameter diff'
+  );
+  assert.match(
+    await evaluate("document.querySelector('.experiment-changes').textContent"),
+    new RegExp(`Water temperature.*${previousTemp} °C → ${previousTemp - 1} °C`, 's')
+  );
+  assert.equal(JSON.parse(await readStored('coffee-lab.public.recipes.v1')).recipes.length, 2);
+  await click('a[href="#recipes"]');
+  await until(() => loaded('#brew-leave-dialog[open]'), 'protect the experimental draft');
+  await click('#brew-leave-discard');
+  await until(() => loaded('#local-brew-journal'), 'return without saving the experiment');
   assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
   await evaluate(`(() => {
     const input = document.querySelector('#journal-import');

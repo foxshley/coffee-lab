@@ -311,3 +311,12 @@
     flex-basis: 100%;
   }
 }
+
+.last-actual-brew {
+  min-width: 0;
+}
+
+.last-brew-note {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -112,3 +112,52 @@ test('trash retains recorded facts and blocks new observations from a stale time
   journal.save(recipe, { ...first, request_id: 'later' });
   assert.equal(journal.list().length, 2);
 });
+
+test('last actual brew uses the matching historical revision and excludes trashed or mismatched imports', () => {
+  const storage = createStorage();
+  const journal = createBrewJournal(storage);
+  const historical = seedRecipe(storage);
+  const repository = createRecipeRepository(storage);
+
+  journal.save(historical, first);
+  const latest = repository.save({
+    request_id: 'new-revision',
+    recipe: { ...historical, title: 'Later recipe title' },
+    expected_revision: 1
+  });
+  journal.save(latest, {
+    ...first,
+    request_id: 'late-entry',
+    started_at: '2026-12-30T00:00:00.000Z',
+    tasting_notes: 'Earlier brew entered later'
+  });
+
+  const mismatch = { ...historical, title: 'Different library' };
+  const otherStorage = createStorage();
+  createRecipeRepository(otherStorage).save({
+    recipe: mismatch,
+    request_id: 'mismatch-recipe',
+    expected_revision: 0
+  });
+  const other = createBrewJournal(otherStorage);
+  other.save(mismatch, {
+    ...first,
+    request_id: 'mismatch',
+    started_at: '2027-01-01T01:00:00.000Z'
+  });
+  journal.merge(other.exportBackup());
+
+  const slug = historical.recipe_slug;
+  assert.deepEqual(journal.latestActive(repository.snapshot().history).get(slug), {
+    revision: historical.revision,
+    startedAt: first.started_at,
+    note: 'Sweet',
+    beverage: '129.4',
+    rating: null
+  });
+
+  repository.moveToTrash(slug);
+  assert.equal(journal.latestActive(repository.snapshot().history).has(slug), false);
+  repository.restore(slug);
+  assert.equal(journal.latestActive(repository.snapshot().history).get(slug)?.revision, 1);
+});
