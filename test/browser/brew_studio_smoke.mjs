@@ -169,10 +169,24 @@ try {
     assert.ok(response.ok, 'close the timer tab');
   }
 
-  async function openTimerTab(url) {
+  async function initializePage() {
     await call('Page.enable');
     await call('Log.enable');
     await call('Runtime.enable');
+    await call('Page.addScriptToEvaluateOnNewDocument', {
+      source: `window.__brewContextRequests = [];
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+          if (this.id === 'brew-scene' || this.id === 'brew-overhead-scene') {
+            window.__brewContextRequests.push([this.id, type]);
+          }
+          return getContext.call(this, type, ...args);
+        };`
+    });
+  }
+
+  async function openTimerTab(url) {
+    await initializePage();
     await call('Page.navigate', { url });
     await until(
       () =>
@@ -207,19 +221,7 @@ try {
   const shot = (selector) =>
     evaluate(`document.querySelector(${JSON.stringify(selector)}).hidden === false`);
 
-  await call('Page.enable');
-  await call('Log.enable');
-  await call('Runtime.enable');
-  await call('Page.addScriptToEvaluateOnNewDocument', {
-    source: `window.__brewContextRequests = [];
-      const getContext = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
-        if (this.id === 'brew-scene' || this.id === 'brew-overhead-scene') {
-          window.__brewContextRequests.push([this.id, type]);
-        }
-        return getContext.call(this, type, ...args);
-      };`
-  });
+  await initializePage();
   await size(1280, 850);
   await call('Page.navigate', { url: new URL('/', origin).href });
   await until(ready, 'baseline loaded and hooks mounted');
