@@ -8,8 +8,10 @@
  * exercises tab-close recovery against a disposable database.
  */
 import assert from 'node:assert/strict';
+import { assertLegalDocuments, assertSourceOffer } from './legal-navigation.mjs';
 import { launchChrome } from './chrome-process.mjs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -195,6 +197,26 @@ try {
   await size(1280, 850);
   await call('Page.navigate', { url: new URL('/', origin).href });
   await until(ready, 'baseline loaded and hooks mounted');
+  await assertSourceOffer(evaluate, 'server Studio');
+  await assertLegalDocuments(async (path) => {
+    const response = await fetch(new URL(path, origin));
+    assert.equal(response.status, 200);
+    return response.text();
+  }, true);
+  if (process.env.COFFEE_LAB_REQUIRE_SOURCE === '1' || process.env.GITHUB_ACTIONS === 'true') {
+    const lock = await readFile(new URL('../../mix.lock', import.meta.url), 'utf8');
+    const line = lock.split('\n').find((value) => value.trim().startsWith('"anubis_mcp":'));
+    const version = line.match(/:anubis_mcp, "([^"]+)"/)[1];
+    const sha = [...line.matchAll(/"([a-f0-9]{64})"/g)].at(-1)[1];
+    const response = await fetch(new URL(`/legal/source/anubis_mcp-${version}.tar`, origin));
+    assert.equal(response.status, 200);
+    assert.equal(
+      createHash('sha256')
+        .update(Buffer.from(await response.arrayBuffer()))
+        .digest('hex'),
+      sha
+    );
+  }
   assert.equal(await evaluate('location.pathname'), '/brew');
   await until(
     () => evaluate("document.title === 'Brew Studio · Coffee Lab'"),
@@ -306,6 +328,7 @@ try {
     () => evaluate("location.pathname === '/recipes' && !!document.querySelector('#brew-library')"),
     'recipe library route'
   );
+  await assertSourceOffer(evaluate, 'server Recipes');
   await until(
     () => evaluate("document.title === 'Recipe library · Coffee Lab'"),
     'tab title: Recipe library'
@@ -354,6 +377,7 @@ try {
     () => evaluate("location.pathname === '/timer' && !!document.querySelector('#timer-toggle')"),
     'real timer route'
   );
+  await assertSourceOffer(evaluate, 'server Timer');
   await until(
     () => evaluate("document.title === 'Real brew timer · Coffee Lab'"),
     'tab title: Real brew timer'

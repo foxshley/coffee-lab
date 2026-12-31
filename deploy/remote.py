@@ -7,6 +7,7 @@ import shlex
 import subprocess
 from pathlib import PurePosixPath
 
+from deploy.build.build_release import public_source_settings
 from deploy.errors import RECOVERY_REQUIRED_EXIT, RecoveryRequired
 
 HOST_PATTERN = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*")
@@ -47,6 +48,10 @@ def command(
         if not PurePosixPath(backup).is_absolute() or any(ord(c) < 32 for c in backup):
             raise ValueError("Remote backup must be an absolute path")
         arguments.extend(("--backup", backup))
+
+    settings = public_source_settings()
+    if settings:
+        arguments = ["env", *(f"{name}={value}" for name, value in settings.items()), *arguments]
 
     remote = f"cd {shlex.quote(checkout)} && exec {shlex.join(arguments)}"
     return [

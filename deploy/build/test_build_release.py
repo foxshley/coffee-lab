@@ -1,3 +1,4 @@
+import os
 import re
 import tempfile
 import unittest
@@ -8,6 +9,35 @@ import build_release
 
 
 class BuildReleaseTest(unittest.TestCase):
+    def test_source_build_arguments_are_public_metadata_only(self):
+        with patch.dict(
+            os.environ,
+            {
+                "COFFEE_LAB_SOURCE_URL": "https://example.com/source.tar.gz",
+                "COFFEE_LAB_REQUIRE_SOURCE": "1",
+                "COFFEE_LAB_SECRET": "not-for-build",
+            },
+            clear=True,
+        ):
+            self.assertEqual(
+                build_release.source_build_args(),
+                [
+                    "--build-arg",
+                    "COFFEE_LAB_SOURCE_URL=https://example.com/source.tar.gz",
+                    "--build-arg",
+                    "COFFEE_LAB_REQUIRE_SOURCE=1",
+                ],
+            )
+
+    def test_source_build_arguments_reject_credentials(self):
+        with patch.dict(
+            os.environ,
+            {"COFFEE_LAB_SOURCE_URL": "https://owner:secret@example.com/source"},
+            clear=True,
+        ):
+            with self.assertRaisesRegex(ValueError, "public HTTPS URL"):
+                build_release.source_build_args()
+
     def test_stage_only_allowed_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repository"

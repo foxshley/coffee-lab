@@ -15,6 +15,27 @@
   pointer-events: none;
 }
 
+.app-nav-brand {
+  display: grid;
+  justify-items: start;
+}
+
+.app-source-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--brew-soft);
+  font-size: 0.75rem;
+  line-height: 1.25;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  pointer-events: auto;
+}
+
+.app-source-link:hover {
+  color: var(--brew-ink);
+}
+
 .brew-brand {
   display: inline-flex;
   align-items: center;

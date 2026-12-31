@@ -97,7 +97,18 @@ defmodule CoffeeLabWeb.Layouts do
 
     ~H"""
     <header class="app-navigation">
-      <div class="brew-brand"><span class="brand-mark" aria-hidden="true"></span> COFFEE LAB</div>
+      <div class="app-nav-brand">
+        <div class="brew-brand"><span class="brand-mark" aria-hidden="true"></span> COFFEE LAB</div>
+        <a
+          class="app-source-link"
+          href="/legal/index.html"
+          target="_blank"
+          rel="noopener"
+          aria-label="Source &amp; license (opens in a new tab)"
+        >
+          Source &amp; license
+        </a>
+      </div>
       <nav class="app-nav-tabs" aria-label="Coffee Lab">
         <%= for {page, label, path} <- @routes do %>
           <%= cond do %>

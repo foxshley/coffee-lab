@@ -1,5 +1,6 @@
 /** Verify the built standalone edition in isolated Chrome, without Phoenix. */
 import assert from 'node:assert/strict';
+import { assertLegalDocuments, assertSourceOffer } from './legal-navigation.mjs';
 import { launchChrome } from './chrome-process.mjs';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -178,6 +179,7 @@ try {
   });
   await call('Page.navigate', { url: origin + '/#brew' });
   await until(ready, 'studio ready');
+  await assertSourceOffer(evaluate, 'offline Studio');
   await until(() => evaluate('!!navigator.serviceWorker.controller'), 'offline worker active');
 
   assert.equal(
@@ -186,6 +188,7 @@ try {
   );
   await click('#brew-real-timer');
   await until(() => loaded('#reference-brew-notice'), 'reference practice guidance');
+  await assertSourceOffer(evaluate, 'offline Timer');
   assert.match(
     await evaluate("document.querySelector('#reference-brew-notice').textContent"),
     /Practice timer/
@@ -233,6 +236,7 @@ try {
     });
     const compact = width < 760 || height <= 500;
     const label = width + '×' + height;
+    await assertSourceOffer(evaluate, label + ' Studio');
     const summary = '#brew-draft-details > summary';
     const panel = '#brew-draft-details .brew-inspector';
     await evaluate(`document.querySelector('${summary}').focus()`);
@@ -892,6 +896,7 @@ try {
   await click('#brew-leave-discard');
   await until(() => motionNames.includes('route-fade-in'), 'crossfade animation');
   await until(() => loaded('.library-heading h1'), 'recipe route entered');
+  await assertSourceOffer(evaluate, 'offline Recipes');
 
   // A rapid sequence should commit the latest route, not a queued snapshot.
   await evaluate("location.hash = '#timer'; location.hash = '#brew'");
@@ -912,6 +917,7 @@ try {
   );
   await click('a[href="#brew"]');
   await until(ready, 'reduced motion return to studio');
+  await assertSourceOffer(evaluate, 'offline Studio without transition');
   await call('Emulation.setEmulatedMedia', { features: [] });
 
   // Back/Forward must respect editor state, and Stay restores the address bar.
@@ -1020,6 +1026,15 @@ try {
   });
   await call('Page.reload');
   await until(ready, 'cached studio reload with server offline');
+  await assertLegalDocuments((path) =>
+    evaluate(
+      `fetch(${JSON.stringify(path)}).then(response => {
+      if (!response.ok) throw new Error('Legal document unavailable offline');
+      return response.text();
+    })`,
+      true
+    )
+  );
 
   // Each edition uses the same semantic font roles. The precision profile
   // changes secondary labels and readouts without changing primary titles.
