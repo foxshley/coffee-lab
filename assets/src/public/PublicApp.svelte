@@ -26,6 +26,7 @@
   let selected = $state.raw<Recipe>(starterRecipe);
   let page = $state('brew');
   let canUpdate = $state(false);
+  let resumePlayback = $state(false);
   let experimentMode = $state<ExperimentMode | undefined>();
   let storageError = $state('');
   let migrationWarning = $state<string | null>(null);
@@ -95,6 +96,7 @@
       target === 'recipes' || target === 'trash' ? target : target === 'timer' ? 'timer' : 'brew';
     selected = starterRecipe;
     canUpdate = false;
+    resumePlayback = (target === 'brew' || target === '') && !slug;
     experimentMode = undefined;
 
     if (slug) {
@@ -263,6 +265,7 @@
           canSave={!storageError}
           {canUpdate}
           {experimentMode}
+          {resumePlayback}
           localLibrary
           {saveRecipe}
         />

@@ -21,6 +21,7 @@
   import DraftLeaveDialog from './components/DraftLeaveDialog.svelte';
   import { modelFields, modelOverrides, type ModelFields } from './state/model-settings';
   import { PlaybackClock } from './state/playback';
+  import { suspendStudioPlayback, takeStudioPlayback } from './state/studio-playback';
   import { createRecipeSaver, type SaveRecipe, type SaveState } from './transport/recipe-save';
   import RecipeForm from './components/RecipeForm.svelte';
   import SaveToast from './components/SaveToast.svelte';
@@ -43,6 +44,7 @@
     localLibrary?: boolean;
     canUpdate?: boolean;
     experimentMode?: ExperimentMode;
+    resumePlayback?: boolean;
     saveRecipe: SaveRecipe;
   }
 
@@ -55,13 +57,17 @@
     saveRecipe,
     localLibrary = false,
     canUpdate = true,
-    experimentMode
+    experimentMode,
+    resumePlayback = false
   }: Props = $props();
   // The selected revision initializes an editable draft once. It is not a live prop.
-  const initial = untrack(() => selected);
+  const suspended = untrack(() => takeStudioPlayback(resumePlayback));
+  const initial = untrack(() => suspended?.recipe ?? selected);
   const originalDraft = editableRecipe(initial);
   const originalModel = modelFields(initial.simulation_snapshot);
-  let experiment = $state<ExperimentMode | undefined>(untrack(() => experimentMode));
+  let experiment = $state<ExperimentMode | undefined>(
+    untrack(() => (suspended ? suspended.experiment : experimentMode))
+  );
   let recipe = $state.raw<Recipe>(initial);
   let draft = $state<EditorDraft>(editableRecipe(initial));
   let fields = $state<ModelFields>({});
@@ -71,7 +77,7 @@
   let error = $state<ValidationIssue | null>(null);
   let saveState = $state.raw<SaveState>({ pending: false, message: '' });
   let baselineFingerprint = $state('');
-  let hasSavedRevision = $state(false);
+  let hasSavedRevision = $state(suspended?.editableRevision ?? false);
   let editableRevision = $derived(canUpdate || hasSavedRevision);
   let saveInPlace = $derived(editableRevision && experiment !== 'copy');
   let changes = $derived(
@@ -411,11 +417,39 @@
   }
 
   onMount(() => {
-    void loadRecipe();
+    if (suspended) {
+      applyRecipe(suspended.recipe);
+      simulation = suspended.simulation;
+      replayRecipe = suspended.replayRecipe;
+      clock = new PlaybackClock(simulation.duration_s);
+      clock.seek(suspended.position);
+      const restored = replayState(simulation, suspended.position);
+      if (!restored.idle) frame = restored;
+      loaded = true;
+      loadStatus = '';
+      void tick().then(() => scene?.wake());
+    } else {
+      void loadRecipe();
+    }
+
     document.addEventListener('click', guardLink, true);
     if (!localLibrary) window.addEventListener('phx:before-navigate', guardLiveHistory);
 
     return () => {
+      // Explicit Save/Discard and Edit setup already reset playback. A clean
+      // departure pauses the model rather than running it out of sight.
+      suspendStudioPlayback(
+        simulation && replayRecipe && clock && !dirty && !saveState.pending
+          ? {
+              recipe,
+              replayRecipe,
+              simulation,
+              position: clock.position(performance.now()),
+              editableRevision,
+              experiment
+            }
+          : null
+      );
       abort.abort();
       saver.dispose();
       document.removeEventListener('click', guardLink, true);
