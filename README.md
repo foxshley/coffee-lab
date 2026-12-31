@@ -12,6 +12,7 @@
   <a href="https://github.com/foxshley/coffee-lab/actions/workflows/ci.yml"><img src="https://github.com/foxshley/coffee-lab/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="CI status"></a>
   <a href="https://github.com/foxshley/coffee-lab/releases/latest"><img src="https://img.shields.io/github/v/release/foxshley/coffee-lab?display_name=tag" alt="Latest release"></a>
   <a href="docs/offline-web-app.md"><img src="https://img.shields.io/badge/PWA-offline--first-444444" alt="Offline-first PWA"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0 license"></a>
 </p>
 
 <p align="center">
@@ -182,3 +183,10 @@ python3 scripts/mcp_smoke.py --persisted
 See [CONTRIBUTING.md](CONTRIBUTING.md) for coding conventions, tests and the
 release workflow. Report bugs and suggest improvements in
 [GitHub Issues](https://github.com/foxshley/coffee-lab/issues).
+
+## License
+
+Coffee Lab is licensed under the [GNU Affero General Public License v3.0](LICENSE)
+(`AGPL-3.0-only`). Third-party components retain their own licenses.
+
+Copyright (c) 2026 Coffee Lab contributors.
