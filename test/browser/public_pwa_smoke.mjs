@@ -1,9 +1,8 @@
 /** Verify the built standalone edition in isolated Chrome, without Phoenix. */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { launchChrome } from './chrome-process.mjs';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -33,23 +32,7 @@ const server = createServer(async (request, response) => {
 
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const profile = await mkdtemp(join(tmpdir(), 'coffee-public-pwa-'));
-const chrome = spawn(
-  process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  [
-    '--headless=new',
-    '--remote-debugging-port=0',
-    '--remote-debugging-address=127.0.0.1',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--disable-extensions',
-    '--disable-background-networking',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    'about:blank'
-  ],
-  { stdio: 'ignore' }
-);
+const chrome = await launchChrome({ softwareGL: true });
 
 async function until(predicate, label) {
   const start = performance.now();
@@ -65,12 +48,7 @@ async function until(predicate, label) {
 let socket;
 
 try {
-  let port;
-  await until(async () => {
-    const file = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
-    port = Number(file.split('\n')[0]);
-    return port > 0;
-  }, 'Chrome startup');
+  const port = await chrome.waitForPort(20_000);
 
   const tabs = await fetch(`http://127.0.0.1:${port}/json/list`).then((result) => result.json());
   socket = new WebSocket(tabs.find((tab) => tab.type === 'page').webSocketDebuggerUrl);
@@ -1630,8 +1608,5 @@ try {
   socket?.close();
   server.close();
   server.closeAllConnections();
-  const exited = new Promise((done) => chrome.once('close', done));
-  chrome.kill('SIGTERM');
-  await Promise.race([exited, sleep(2500)]);
-  await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  await chrome.close();
 }

@@ -77,7 +77,7 @@ jobs:
       - name: Install locked dependencies
         run: |
           mix deps.get --check-locked
-          npm --prefix assets ci --no-audit --no-fund
+          npm --prefix assets ci --include=dev --no-audit --no-fund
           echo "$GITHUB_WORKSPACE/assets/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Style and full source tests
@@ -127,6 +127,24 @@ jobs:
         with:
           chrome-version: '159.0.8154.112'
 
+      - name: Allow pinned Chrome to create its sandbox
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          # Ubuntu restricts unprivileged user namespaces to permitted binaries.
+          # Allow only this Chrome path, not all processes or the whole tool cache.
+          chrome_path="$(realpath -- "$CHROME_BIN")"
+          [[ "$chrome_path" =~ ^/opt/hostedtoolcache/setup-chrome/chrome/[0-9.]+/x64/chrome$ ]]
+          test -x "$chrome_path"
+          sudo tee /etc/apparmor.d/coffee-lab-ci-chrome >/dev/null <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile coffee-lab-ci-chrome $chrome_path flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/coffee-lab-ci-chrome
+
       - name: Build Linux amd64 release image
         run: |
           docker build --platform linux/amd64 --target runtime \
@@ -144,6 +162,7 @@ jobs:
           PHX_HOST: 127.0.0.1
           PORT: '4187'
           PHX_SERVER: 'true'
+          POOL_SIZE: '2'
           COFFEE_LAB_WEB_MODE: local
           COFFEE_LAB_LOCAL_MCP: '0'
           COFFEE_LAB_CLOUD_MCP: '0'
@@ -156,7 +175,7 @@ jobs:
           # Linux host networking keeps the release on its own loopback trust boundary.
           docker run --detach --name coffee-lab-ci-package --network host \
             --env DATABASE_URL --env SECRET_KEY_BASE --env RELEASE_COOKIE \
-            --env PHX_HOST --env PORT --env PHX_SERVER --env COFFEE_LAB_WEB_MODE \
+            --env PHX_HOST --env PORT --env PHX_SERVER --env POOL_SIZE --env COFFEE_LAB_WEB_MODE \
             --env COFFEE_LAB_LOCAL_MCP --env COFFEE_LAB_CLOUD_MCP \
             coffee-lab-ci:package bin/start-cloud
           cleanup() {
@@ -199,11 +218,29 @@ jobs:
         with:
           chrome-version: '159.0.8154.112'
 
+      - name: Allow pinned Chrome to create its sandbox
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          # Ubuntu restricts unprivileged user namespaces to permitted binaries.
+          # Allow only this Chrome path, not all processes or the whole tool cache.
+          chrome_path="$(realpath -- "$CHROME_BIN")"
+          [[ "$chrome_path" =~ ^/opt/hostedtoolcache/setup-chrome/chrome/[0-9.]+/x64/chrome$ ]]
+          test -x "$chrome_path"
+          sudo tee /etc/apparmor.d/coffee-lab-ci-chrome >/dev/null <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile coffee-lab-ci-chrome $chrome_path flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/coffee-lab-ci-chrome
+
       - name: Build and smoke-test offline app
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
         run: |
-          npm --prefix assets ci --no-audit --no-fund
+          npm --prefix assets ci --include=dev --no-audit --no-fund
           npm --prefix assets run build:public
           node test/browser/public_pwa_smoke.mjs
           node test/browser/public_storage_lock_smoke.mjs

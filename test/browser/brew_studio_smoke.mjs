@@ -8,15 +8,12 @@
  * exercises tab-close recovery against a disposable database.
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { launchChrome } from './chrome-process.mjs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:4000';
-const chromePath =
-  process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const screenshots = process.env.BREW_SCREENSHOT_DIR;
 const devToolsTimeout = Number(process.env.BREW_CDP_TIMEOUT_MS ?? 6000);
 const waitTimeout = Number(process.env.BREW_WAIT_TIMEOUT_MS ?? 12_000);
@@ -38,39 +35,12 @@ async function until(predicate, label, timeout = waitTimeout) {
   throw new Error(`Timed out: ${label}`);
 }
 
-const profile = await mkdtemp(join(tmpdir(), 'brew-chrome-'));
-const chrome = spawn(
-  chromePath,
-  [
-    '--headless=new',
-    '--remote-debugging-port=0',
-    '--remote-debugging-address=127.0.0.1',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--disable-extensions',
-    '--disable-background-networking',
-    ...(process.env.BREW_HARDWARE_GL === '1'
-      ? []
-      : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
-    'about:blank'
-  ],
-  { stdio: 'ignore' }
-);
-let chromeError;
-chrome.on('error', (error) => {
-  chromeError = error;
-});
+const chrome = await launchChrome({ softwareGL: process.env.BREW_HARDWARE_GL !== '1' });
+
 let socket;
 
 try {
-  let port;
-  await until(async () => {
-    if (chromeError) throw chromeError;
-    const file = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
-    port = Number(file.split('\n')[0]);
-
-    return port > 0;
-  }, 'isolated Chrome launch');
+  const port = await chrome.waitForPort(waitTimeout);
 
   const tabs = await fetch(`http://127.0.0.1:${port}/json/list`).then((response) =>
     response.json()
@@ -1449,8 +1419,5 @@ try {
   );
 } finally {
   socket?.close();
-  const exited = new Promise((resolve) => chrome.once('close', resolve));
-  chrome.kill('SIGTERM');
-  await Promise.race([exited, sleep(2500)]);
-  await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  await chrome.close();
 }

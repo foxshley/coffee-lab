@@ -1,10 +1,9 @@
 /** Exercise origin-wide write locking and safe service worker upgrades in Chromium. */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { launchChrome } from './chrome-process.mjs';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -177,21 +176,7 @@ const server = createServer((request, response) => {
 
 await new Promise((done) => server.listen(4134, '127.0.0.1', done));
 const origin = 'http://127.0.0.1:4134';
-const profile = await mkdtemp(join(tmpdir(), 'coffee-storage-lock-'));
-const chrome = spawn(
-  process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  [
-    '--headless=new',
-    '--remote-debugging-port=0',
-    '--remote-debugging-address=127.0.0.1',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--disable-extensions',
-    '--disable-background-networking',
-    'about:blank'
-  ],
-  { stdio: 'ignore' }
-);
+const chrome = await launchChrome();
 
 async function until(predicate, label) {
   const start = performance.now();
@@ -258,12 +243,7 @@ async function connect(tab) {
 }
 
 try {
-  let port;
-  await until(async () => {
-    const file = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
-    port = Number(file.split('\n')[0]);
-    return port > 0;
-  }, 'Chrome startup');
+  const port = await chrome.waitForPort(15_000);
 
   async function openTab() {
     const tab = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(origin)}`, {
@@ -483,8 +463,5 @@ try {
   for (const socket of sockets) socket.close();
   server.close();
   server.closeAllConnections();
-  const exited = new Promise((done) => chrome.once('close', done));
-  chrome.kill('SIGTERM');
-  await Promise.race([exited, sleep(2500)]);
-  await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  await chrome.close();
 }
