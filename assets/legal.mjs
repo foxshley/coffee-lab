@@ -95,20 +95,44 @@ async function collectNpm(root, files, inventory, metafile) {
   }
 }
 
-/** Parse the plain Mix production dependency tree, rather than including test tooling. */
-export function productionMixNames(tree) {
-  const names = new Set();
+/** Load the actual production dependency graph without running the app or runtime.exs. */
+export function productionMixDependencies(root) {
+  const result = execFileSync(
+    'elixir',
+    [
+      '-e',
+      `
+    Mix.start()
+    Mix.Project.in_project(:coffee_lab, ".", fn _ ->
+      dependencies = Mix.Dep.load_and_cache() |> Enum.map(fn dep ->
+        type = case dep.scm do
+          Mix.SCM.Path -> "path"
+          Mix.SCM.Git -> "git"
+          Hex.SCM -> "hex"
+          scm -> inspect(scm)
+        end
+        %{name: Atom.to_string(dep.app), type: type, directory: Keyword.fetch!(dep.opts, :dest)}
+      end)
+      IO.puts("COFFEE_LAB_DEPS:" <> JSON.encode!(dependencies))
+    end)
+  `
+    ],
+    { cwd: root, encoding: 'utf8', env: { ...process.env, MIX_ENV: 'prod' } }
+  );
+  const line = result.split('\n').find((value) => value.startsWith('COFFEE_LAB_DEPS:'));
+  if (!line) throw new Error('Mix did not return production dependency metadata.');
 
-  for (const line of tree.trim().split('\n').slice(1)) {
-    const match = line.match(/(?:\|--|`--)\s+([a-z0-9_]+)(?=\s|$)/);
-    if (!match) throw new Error(`Unexpected Mix dependency tree line: ${line}`);
+  const dependencies = JSON.parse(line.slice('COFFEE_LAB_DEPS:'.length));
+  if (
+    !dependencies.length ||
+    dependencies.some(
+      ({ name, type, directory }) =>
+        !/^[a-z0-9_]+$/.test(name) || !['path', 'git', 'hex'].includes(type) || !directory
+    )
+  )
+    throw new Error('Unexpected Mix production dependency metadata.');
 
-    names.add(match[1]);
-  }
-
-  if (!names.size) throw new Error('Mix returned an empty production dependency tree.');
-
-  return [...names].sort();
+  return dependencies.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function mixLockEntries(text) {
@@ -135,6 +159,9 @@ function offlineGit(directory, args) {
 }
 
 function gitNotices(directory, revision) {
+  // Mix may select a subdirectory within a Git dependency. Inspect the root.
+  directory = offlineGit(directory, ['rev-parse', '--show-toplevel']).trim();
+
   // The locked sparse checkouts omit root files from the working tree. Read
   // their license blobs directly from the already-installed commit, offline.
   if (offlineGit(directory, ['rev-parse', 'HEAD']).trim() !== revision) {
@@ -291,19 +318,70 @@ export async function lockedHexSource({ name, version, checksum, env = process.e
   return contents;
 }
 
-async function collectServer(root, files, inventory) {
+function pathSourceUrl(name, env) {
+  const variable = `COFFEE_LAB_DEP_SOURCE_URL_${name.toUpperCase()}`;
+  const value = env[variable];
+
+  if (!value) {
+    if (distributionBuild(env))
+      throw new Error(
+        `Set ${variable} to the corresponding source for the local ${name} dependency.`
+      );
+    return null;
+  }
+
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${variable} must be a valid public HTTPS URL.`);
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+    throw new Error(`${variable} must be a public HTTPS URL without credentials or parameters.`);
+  }
+
+  return url.href;
+}
+
+async function collectPathDependency(root, dependency, files, inventory, env) {
+  const { name, directory } = dependency;
+  const notices = await readNotices(directory);
+  if (!hasLicense(notices)) throw new Error(`Missing license in local Mix dependency: ${name}`);
+
+  const outputPath = `notices/mix/${name}-path`;
+  addNotices(files, outputPath, notices);
+  if (
+    name === 'anubis_mcp' ||
+    [...notices.values()].some((text) => /GNU LESSER GENERAL PUBLIC LICENSE/i.test(text))
+  ) {
+    files.set(
+      `${outputPath}/GPL-3.0.txt`,
+      await requiredText(join(root, 'licenses', 'GPL-3.0.txt'))
+    );
+  }
+
+  // Never infer source from a stale Hex lock or export a local source directory.
+  // A redistributor must supply an exact public source URL for the local copy.
+  const url = pathSourceUrl(name, env);
+  inventory.push(
+    `Local Mix dependency ${name}: (${outputPath}/)\n  ${url ? `Source: ${url}` : 'Private local build. No published corresponding source URL.'}`
+  );
+}
+
+export async function collectMixDependencies(root, files, inventory, env = process.env) {
   const lock = mixLockEntries(await requiredText(join(root, 'mix.lock')));
-  const tree = execFileSync('mix', ['deps.tree', '--only', 'prod', '--format', 'plain'], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, MIX_ENV: 'prod' }
-  });
 
-  for (const name of productionMixNames(tree)) {
+  for (const dependency of productionMixDependencies(root)) {
+    const { name, type, directory } = dependency;
+    if (type === 'path') {
+      await collectPathDependency(root, dependency, files, inventory, env);
+      continue;
+    }
+
     const entry = lock.get(name);
-    if (!entry) throw new Error(`Production dependency is absent from mix.lock: ${name}`);
+    if (!entry || entry.type !== type)
+      throw new Error(`Production dependency does not match mix.lock: ${name}`);
 
-    const directory = join(root, 'deps', name);
     const outputPath = `notices/mix/${name}-${entry.version}`;
 
     if (entry.type === 'git') {
@@ -326,7 +404,8 @@ async function collectServer(root, files, inventory) {
         const source = await lockedHexSource({
           name,
           version: entry.version,
-          checksum: entry.checksum
+          checksum: entry.checksum,
+          env
         });
         inventory.push(
           `Exact Hex source: https://repo.hex.pm/tarballs/${filename}\n  SHA-256: ${entry.checksum}${source ? `\n  Local copy: source/${filename}` : ''}`
@@ -340,7 +419,10 @@ async function collectServer(root, files, inventory) {
       }
     }
   }
+}
 
+async function collectServer(root, files, inventory) {
+  await collectMixDependencies(root, files, inventory);
   await collectRuntime(root, files, inventory);
 
   files.set(

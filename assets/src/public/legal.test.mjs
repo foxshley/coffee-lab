@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
   bundledNpmPackages,
   lockedHexSource,
-  productionMixNames,
+  collectMixDependencies,
+  productionMixDependencies,
   writeLegalDirectory
 } from '../../legal.mjs';
 
@@ -34,17 +35,6 @@ test('include production and additionally bundled npm packages, not unused tools
     () => bundledNpmPackages(packages, { inputs: { 'node_modules/unknown/index.js': {} } }),
     /absent from package-lock/
   );
-});
-
-test('parse the Mix production tree without duplicate transitive dependencies', () => {
-  assert.deepEqual(
-    productionMixNames(
-      'coffee_lab\n|-- phoenix ~> 1.8 (Hex package)\n|   `-- telemetry ~> 1.0 (Hex package)\n`-- telemetry ~> 1.0 (Hex package)'
-    ),
-    ['phoenix', 'telemetry']
-  );
-  assert.throws(() => productionMixNames('coffee_lab'), /empty production/);
-  assert.throws(() => productionMixNames('coffee_lab\nunrecognized'), /Unexpected Mix/);
 });
 
 async function writeFixture(root, path, value) {
@@ -132,5 +122,54 @@ test('Hex source requires the locked checksum and a cache copy in distribution b
     );
   } finally {
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('actual local Mix dependency takes precedence over absent or stale Hex lock', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'coffee-lab-mix-path-test-'));
+  const project = `defmodule Example.MixProject do
+    use Mix.Project
+    def project, do: [app: :example, version: "0.1.0", deps: [{:anubis_mcp, path: "modified"}]]
+  end`;
+  const dependency = `defmodule Modified.MixProject do
+    use Mix.Project
+    def project, do: [app: :anubis_mcp, version: "2.2.0"]
+  end`;
+  const localLicense = 'GNU LESSER GENERAL PUBLIC LICENSE\nModified dependency notice';
+  try {
+    await writeFixture(root, 'mix.exs', project);
+    await writeFixture(root, 'modified/mix.exs', dependency);
+    await writeFixture(root, 'modified/LICENSE', localLicense);
+    await writeFixture(root, 'modified/.env', 'do not publish');
+    await writeFixture(root, 'licenses/GPL-3.0.txt', 'GPL license');
+    await writeFixture(root, 'deps/anubis_mcp/LICENSE', 'Stale upstream');
+    assert.deepEqual(productionMixDependencies(root), [
+      { name: 'anubis_mcp', type: 'path', directory: await realpath(join(root, 'modified')) }
+    ]);
+    for (const lock of [
+      '%{}',
+      `%{\n  "anubis_mcp": {:hex, :anubis_mcp, "2.2.0", "${'0'.repeat(64)}", [], [], "hexpm", "${'0'.repeat(64)}"},\n}`
+    ]) {
+      await writeFixture(root, 'mix.lock', lock);
+      const files = new Map();
+      const inventory = [];
+      await collectMixDependencies(root, files, inventory, {});
+      assert.equal(files.get('notices/mix/anubis_mcp-path/LICENSE'), localLicense);
+      assert.equal(files.get('notices/mix/anubis_mcp-path/GPL-3.0.txt'), 'GPL license');
+      assert.equal(files.size, 2);
+      assert.match(inventory[0], /No published corresponding source URL/);
+      await assert.rejects(
+        collectMixDependencies(root, new Map(), [], { COFFEE_LAB_REQUIRE_SOURCE: '1' }),
+        /Set COFFEE_LAB_DEP_SOURCE_URL_ANUBIS_MCP/
+      );
+      const published = [];
+      await collectMixDependencies(root, new Map(), published, {
+        COFFEE_LAB_REQUIRE_SOURCE: '1',
+        COFFEE_LAB_DEP_SOURCE_URL_ANUBIS_MCP: 'https://example.com/modified.tar.gz'
+      });
+      assert.match(published[0], /https:\/\/example.com\/modified.tar.gz/);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

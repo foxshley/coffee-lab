@@ -232,4 +232,7 @@ The server includes Anubis MCP under LGPLv3. Its locked Hex source archive is
 available from the legal page. To rebuild with a compatible modified copy,
 unpack the library source, replace its entry in `mix.exs` with a local
 `path:` dependency, and follow the standard Mix setup and release steps.
-Provide the corresponding source of any redistributed modified build.
+When redistributing a build with a local Anubis dependency, set
+`COFFEE_LAB_DEP_SOURCE_URL_ANUBIS_MCP` to its exact public corresponding-source
+URL. Private local builds may omit it. Provide the corresponding source of any
+redistributed modified build.
