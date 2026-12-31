@@ -1,5 +1,6 @@
 /** Verify the built standalone edition in isolated Chrome, without Phoenix. */
 import assert from 'node:assert/strict';
+import { assertSourceOffer } from './legal-navigation.mjs';
 import { launchChrome } from './chrome-process.mjs';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -178,6 +179,7 @@ try {
   });
   await call('Page.navigate', { url: origin + '/#brew' });
   await until(ready, 'studio ready');
+  await assertSourceOffer(evaluate, 'offline Studio');
   await until(() => evaluate('!!navigator.serviceWorker.controller'), 'offline worker active');
 
   assert.equal(
@@ -186,6 +188,7 @@ try {
   );
   await click('#brew-real-timer');
   await until(() => loaded('#reference-brew-notice'), 'reference practice guidance');
+  await assertSourceOffer(evaluate, 'offline Timer');
   assert.match(
     await evaluate("document.querySelector('#reference-brew-notice').textContent"),
     /Practice timer/
@@ -233,6 +236,7 @@ try {
     });
     const compact = width < 760 || height <= 500;
     const label = width + '×' + height;
+    await assertSourceOffer(evaluate, label + ' Studio');
     const summary = '#brew-draft-details > summary';
     const panel = '#brew-draft-details .brew-inspector';
     await evaluate(`document.querySelector('${summary}').focus()`);
@@ -892,6 +896,7 @@ try {
   await click('#brew-leave-discard');
   await until(() => motionNames.includes('route-fade-in'), 'crossfade animation');
   await until(() => loaded('.library-heading h1'), 'recipe route entered');
+  await assertSourceOffer(evaluate, 'offline Recipes');
 
   // A rapid sequence should commit the latest route, not a queued snapshot.
   await evaluate("location.hash = '#timer'; location.hash = '#brew'");
