@@ -1,6 +1,6 @@
 # Offline web app
 
-Coffee Lab can run offline as a web app with no backend, account or database.
+Coffee Lab can run offline as a web app without a backend or account.
 The studio, templates, recipe validation, water model and real brew timer are
 shared with the server-backed app. Recipes and their revisions are stored in the
 browser. The local brew journal stores measured logs separately from recipes,
@@ -25,8 +25,13 @@ does not require server credentials and contains only generic starting templates
 
 ## Storage
 
-Recipes are kept per browser and origin. Export a JSON backup before clearing
-browser data or switching devices. Export recipes and brew journal separately.
+Recipes and brew observations are kept in IndexedDB per browser and origin.
+The database commits recipes, observations and Trash changes in a single
+transaction, so multiple open tabs cannot overwrite each other's work.
+Previous localStorage data migrates once. The original values are copied to
+keys ending in `.migration-backup` when space allows and the old keys are
+marked as migrated. The new database remains authoritative even if an old key
+changes. The recipe and brew journal backup formats remain separate. Export both JSON backups before clearing browser data or switching devices.
 Import merges revisions without overwriting conflicting records. Delete moves
 a recipe to Trash and preserves its versions and brew observations. Restore
 makes the recipe available again. Recipe backups include Trash. Imports preserve
@@ -41,8 +46,11 @@ explicitly if space is needed. Journal imports never overwrite existing logs.
 Each build produces fingerprinted assets and a release-specific offline cache.
 The new worker waits for existing tabs to close before replacing that cache.
 Close and reopen Coffee Lab after an update instead of clearing browser data.
-Version 2 recipe storage includes trash metadata and cannot be edited by older
-builds.
+Version 2 recipe backups include trash metadata and cannot be edited by older
+builds. If an old tab remains open outside the normal update process, it may
+write to legacy storage. Close all old tabs and reopen the app. If the app warns
+that legacy storage could not be protected, export both backups. Do not clear
+browser data or use an older build to recover the current library.
 
 ## Browser smoke test
 

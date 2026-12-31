@@ -1,22 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { createBrewJournal, JOURNAL_KEY } from './brew-journal';
-  import { withLibraryLock } from './library-lock';
+  import { createBrewJournal, type BrewJournal } from './brew-journal';
+  import { withLibraryStorage, watchLibraryChanges } from './library-storage';
   import { extractionYield, SCALE_LABELS } from '../timer/observation';
 
-  const journal = createBrewJournal({
-    getItem: (key) => localStorage.getItem(key),
-    setItem: (key, value) => localStorage.setItem(key, value)
-  });
-
-  let records = $state.raw<ReturnType<typeof journal.list>>([]);
+  let records = $state.raw<ReturnType<BrewJournal['list']>>([]);
   let status = $state('');
   let busy = $state(false);
   let deleting = $state<string | null>(null);
 
-  function refresh() {
+  async function refresh() {
     try {
-      records = journal.list();
+      records = await withLibraryStorage((storage) => createBrewJournal(storage).list());
     } catch (reason) {
       status = reason instanceof Error ? reason.message : 'Brew journal unavailable.';
     }
@@ -24,17 +19,16 @@
 
   onMount(() => {
     refresh();
-    const storageChanged = (event: StorageEvent) => {
-      if (event.key === JOURNAL_KEY || event.key === null) refresh();
-    };
-    window.addEventListener('storage', storageChanged);
-    return () => window.removeEventListener('storage', storageChanged);
+    return watchLibraryChanges(refresh);
   });
 
-  function exportBackup() {
+  async function exportBackup() {
     try {
       const url = URL.createObjectURL(
-        new Blob([journal.exportBackup()], { type: 'application/json' })
+        new Blob(
+          [await withLibraryStorage((storage) => createBrewJournal(storage).exportBackup())],
+          { type: 'application/json' }
+        )
       );
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -56,7 +50,7 @@
     try {
       if (file.size > 20_000_000) throw new Error('Brew journal exceeds 20 MB.');
       const raw = await file.text();
-      const count = await withLibraryLock(() => journal.merge(raw));
+      const count = await withLibraryStorage((storage) => createBrewJournal(storage).merge(raw));
       status = `Imported ${count} brew observation(s).`;
       refresh();
     } catch (reason) {
@@ -70,7 +64,7 @@
   async function remove(requestId: string) {
     busy = true;
     try {
-      await withLibraryLock(() => journal.remove(requestId));
+      await withLibraryStorage((storage) => createBrewJournal(storage).remove(requestId));
       deleting = null;
       status = 'Brew observation removed from this device.';
       refresh();

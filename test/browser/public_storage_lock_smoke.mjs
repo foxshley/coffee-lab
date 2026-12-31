@@ -14,23 +14,22 @@ const sveltePlugin = require('esbuild-svelte');
 const { outputFiles } = await build({
   stdin: {
     contents: `
-      import { createRecipeRepository, withLibraryLock } from './recipe-repository';
+      import { createRecipeRepository, STORAGE_KEY } from './recipe-repository';
+      import { withLibraryStorage, legacyStorageWarning } from './library-storage';
       import { starterRecipe } from './starter';
-      import { createBrewJournal } from './brew-journal';
+      import { createBrewJournal, JOURNAL_KEY } from './brew-journal';
       import { watchOffline } from './offline-installation';
       import { mount } from 'svelte';
       import OfflineUpdateNotice from './OfflineUpdateNotice.svelte';
 
-      const repo = createRecipeRepository(localStorage);
-      const journal = createBrewJournal(localStorage);
       let journalRecipe;
-      const log = (id, notes = 'Synthetic') => withLibraryLock(() => journal.save(journalRecipe, {
+      const log = (id, notes = 'Synthetic') => withLibraryStorage(storage => createBrewJournal(storage).save(journalRecipe, {
         request_id: id,
         started_at: '2026-01-01T00:00:00.000Z',
         elapsed_seconds: 60,
         tasting_notes: notes
       }));
-      const write = (slug, expected = 0) => repo.save({
+      const write = (storage, slug, expected = 0) => createRecipeRepository(storage).save({
         request_id: crypto.randomUUID(),
         expected_revision: expected,
         recipe: { ...starterRecipe, recipe_slug: slug }
@@ -43,20 +42,52 @@ const { outputFiles } = await build({
       window.harness = {
         save: async (slug, expected = 0) => {
           try {
-            const recipe = await withLibraryLock(() => write(slug, expected));
+            const recipe = await withLibraryStorage(storage => write(storage, slug, expected));
             return { ok: true, revision: recipe.revision };
           } catch (error) {
             return { ok: false, message: error.message };
           }
         },
 
-        prepareLog: () => withLibraryLock(() => { journalRecipe = write('journal-recipe'); }),
-        captureLog: () => { journalRecipe = repo.revisions('journal-recipe')[0]; },
-        trash: (slug) => withLibraryLock(() => repo.moveToTrash(slug)),
-        restore: (slug) => withLibraryLock(() => repo.restore(slug)),
+        prepareLog: () => withLibraryStorage(storage => { journalRecipe = write(storage, 'journal-recipe'); }),
+        captureLog: () => withLibraryStorage(storage => { journalRecipe = createRecipeRepository(storage).revisions('journal-recipe')[0]; }),
+        trash: (slug) => withLibraryStorage(storage => createRecipeRepository(storage).moveToTrash(slug)),
+        restore: (slug) => withLibraryStorage(storage => createRecipeRepository(storage).restore(slug)),
         log,
-        logs: () => journal.list(),
-        latest: () => repo.latest().map(({recipe_slug, revision}) => [recipe_slug, revision]),
+        logs: () => withLibraryStorage(storage => createBrewJournal(storage).list()),
+        latest: () => withLibraryStorage(storage => createRecipeRepository(storage).latest().map(({recipe_slug, revision}) => [recipe_slug, revision])),
+        seedLegacy: () => {
+          const recipe = write(localStorage, 'legacy');
+          createBrewJournal(localStorage).save(recipe, {
+            request_id: 'legacy-brew',
+            started_at: '2026-01-01T00:00:00.000Z',
+            elapsed_seconds: 60
+          });
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({version: 1, recipes: [recipe]}));
+          return [localStorage.getItem(STORAGE_KEY), localStorage.getItem(JOURNAL_KEY)];
+        },
+        legacy: () => [localStorage.getItem(STORAGE_KEY), localStorage.getItem(JOURNAL_KEY)],
+        warning: () => legacyStorageWarning(),
+        overwriteLegacy: (raw) => localStorage.setItem(STORAGE_KEY, raw),
+        recovery: () => [localStorage.getItem(STORAGE_KEY + '.migration-backup'), localStorage.getItem(JOURNAL_KEY + '.migration-backup')],
+        invalidLegacy: () => localStorage.setItem(STORAGE_KEY, '{"version":99}'),
+        clearLegacy: () => localStorage.removeItem(STORAGE_KEY),
+        abortWrite: () => withLibraryStorage(storage => {
+          write(storage, 'aborted-write');
+          throw new Error('Deliberate transaction failure');
+        }),
+        clearCanonical: () => new Promise((resolve, reject) => {
+          const opening = indexedDB.open('coffee-lab.public.lock.v1', 1);
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const db = opening.result;
+            const transaction = db.transaction('writes', 'readwrite');
+            transaction.objectStore('writes').delete('library');
+            transaction.oncomplete = () => { db.close(); resolve(); };
+            transaction.onabort = () => { db.close(); reject(transaction.error); };
+          };
+        }),
+        backup: () => withLibraryStorage(storage => [createRecipeRepository(storage).exportBackup(), createBrewJournal(storage).exportBackup()]),
         watchOffline: () => {
           stopWatch?.();
           stopWatch = watchOffline(navigator.serviceWorker, (next) => { offline = next; });
@@ -87,10 +118,18 @@ const { outputFiles } = await build({
             tx.onabort = () => { db.close(); reject(tx.error); };
 
             const wait = () => {
-              store.get('recipes').onsuccess = () => {
+              const request = store.get('library');
+              request.onsuccess = () => {
                 entered();
                 if (!release) wait();
-                else heldWrite = write('first-tab');
+                else {
+                  const state = request.result;
+                  heldWrite = write({
+                    getItem: key => state[key],
+                    setItem: (key, value) => { state[key] = value; }
+                  }, 'first-tab');
+                  store.put(state, 'library');
+                }
               };
             };
 
@@ -239,6 +278,22 @@ try {
   const secondTab = await openTab();
   const first = firstTab.evaluate;
   const second = secondTab.evaluate;
+  await first('harness.invalidLegacy()');
+  assert.equal((await first("harness.save('must-not-migrate')")).ok, false);
+  await first('harness.clearLegacy()');
+  const original = await first('harness.seedLegacy()');
+  assert.deepEqual(await first('harness.latest()'), [['legacy', 1]]);
+  assert.deepEqual(await first('harness.recovery()'), original);
+  for (const raw of await first('harness.legacy()')) assert.equal(JSON.parse(raw).version, 0);
+  const exported = await second('harness.backup()');
+  assert.deepEqual(JSON.parse(exported[0]).recipes, JSON.parse(original[0]).recipes);
+  assert.deepEqual(JSON.parse(exported[1]), JSON.parse(original[1]));
+  assert.equal(await first('harness.warning()'), null);
+  const guard = (await first('harness.legacy()'))[0];
+  await first(`harness.overwriteLegacy(${JSON.stringify(original[0])})`);
+  assert.match(await first('harness.warning()'), /could not be protected/);
+  assert.deepEqual(await first('harness.backup()'), exported);
+  await first(`harness.overwriteLegacy(${JSON.stringify(guard)})`);
   await first("harness.save('seed')");
   await second('harness.noWebLocks()');
   await first('harness.hold()');
@@ -256,7 +311,7 @@ try {
   assert.equal(await first('harness.heldWrite()'), 'first-tab');
 
   const slugs = (await first('harness.latest()')).map(([slug]) => slug).sort();
-  assert.deepEqual(slugs, ['first-tab', 'second-tab', 'seed']);
+  assert.deepEqual(slugs, ['first-tab', 'legacy', 'second-tab', 'seed']);
 
   const competing = await Promise.all([
     first("harness.save('seed', 1)"),
@@ -275,16 +330,37 @@ try {
   assert.deepEqual((await second('harness.logs()')).map((brew) => brew.request_id).sort(), [
     'brew-first',
     'brew-second',
-    'brew-shared'
+    'brew-shared',
+    'legacy-brew'
   ]);
   await first("harness.trash('journal-recipe')");
   assert.equal((await second("harness.save('journal-recipe', 1)")).ok, false);
   assert.equal((await second("harness.save('journal-recipe', 0)")).ok, false);
   await assert.rejects(second("harness.log('stale-brew')"), /unavailable/);
   await second("harness.log('brew-first')");
-  assert.equal((await first('harness.logs()')).length, 3);
+  assert.equal((await first('harness.logs()')).length, 4);
   await second("harness.restore('journal-recipe')");
   assert.deepEqual(await first("harness.save('journal-recipe', 1)"), { ok: true, revision: 2 });
+  // Repeated independent mutations in both renderer processes used to
+  // lose entries despite the mutex because localStorage reads were stale.
+  for (let index = 0; index < 20; index++) {
+    await Promise.all([
+      first(`harness.save('stress-first-${index}')`),
+      second(`harness.save('stress-second-${index}')`),
+      first(`harness.log('stress-brew-first-${index}')`),
+      second(`harness.log('stress-brew-second-${index}')`)
+    ]);
+    const [firstBackup, secondBackup] = await Promise.all([
+      first('harness.backup()'),
+      second('harness.backup()')
+    ]);
+    assert.deepEqual(firstBackup, secondBackup);
+    assert.equal(JSON.parse(firstBackup[1]).brews.length, 4 + 2 * (index + 1));
+    assert.equal(JSON.parse(firstBackup[0]).recipes.filter(recipe => recipe.recipe_slug.startsWith('stress-')).length, 2 * (index + 1));
+  }
+  const durableBackup = await second('harness.backup()');
+  await assert.rejects(first('harness.abortWrite()'), /Deliberate transaction failure/);
+  assert.deepEqual(await second('harness.backup()'), durableBackup);
   await first('harness.noIndexedDb()');
   const unavailable = await first("harness.save('must-not-save')");
   assert.equal(unavailable.ok, false);
@@ -390,6 +466,13 @@ try {
     'new release activated after all old tabs closed'
   );
   assert.ok(await reopened.evaluate('!!navigator.serviceWorker.controller'));
+  assert.deepEqual(await reopened.evaluate('harness.backup()'), durableBackup);
+  assert.deepEqual(await reopened.evaluate('harness.recovery()'), original);
+  // A missing canonical record with legacy migration guards cannot be
+  // silently initialized as a fresh library.
+  await reopened.evaluate('harness.clearCanonical()');
+  assert.equal((await reopened.evaluate("harness.save('must-not-reseed')")).ok, false);
+  assert.deepEqual(await reopened.evaluate('harness.recovery()'), original);
   console.log('Service worker update waits for all old tabs; new release activates on reopen.');
 } finally {
   for (const socket of sockets) socket.close();

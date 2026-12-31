@@ -5,7 +5,7 @@
   import { browserTimerEnvironment } from '../timer/log-attempt';
   import type { Recipe } from '../brew/domain/recipe';
   import { createBrewJournal, JournalRejected } from './brew-journal';
-  import { withLibraryLock } from './library-lock';
+  import { withLibraryStorage } from './library-storage';
   import AppNavigation from '../navigation/AppNavigation.svelte';
 
   let { recipe, saved = false }: { recipe: Recipe; saved?: boolean } = $props();
@@ -17,18 +17,15 @@
     return { ...pour, cumulative_water: String(total / 1_000_000) };
   });
 
-  const journal = createBrewJournal({
-    getItem: (key) => localStorage.getItem(key),
-    setItem: (key, value) => localStorage.setItem(key, value)
-  });
-
   const canSave = untrack(() => saved);
   const controller = createTimerController({
     recipe: selected,
     canSave,
     send: async (payload) => {
       try {
-        return await withLibraryLock(() => journal.save(selected, payload));
+        return await withLibraryStorage((storage) =>
+          createBrewJournal(storage).save(selected, payload)
+        );
       } catch (reason) {
         return {
           ok: false,

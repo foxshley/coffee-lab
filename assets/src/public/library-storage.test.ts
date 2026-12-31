@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withLibraryLock } from './library-lock';
+import { withLibraryStorage } from './library-storage';
 
 test('unavailable IndexedDB fails before executing a potentially competing write', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
@@ -9,7 +9,7 @@ test('unavailable IndexedDB fails before executing a potentially competing write
 
   try {
     await assert.rejects(
-      withLibraryLock(() => {
+      withLibraryStorage(() => {
         called = true;
       }),
       /Safe recipe storage is unavailable/

@@ -6,18 +6,14 @@
   import RecipeLibrary from './RecipeLibrary.svelte';
   import LocalTimer from './LocalTimer.svelte';
   import OfflineUpdateNotice from './OfflineUpdateNotice.svelte';
-  import { createRecipeRepository, STORAGE_KEY, withLibraryLock } from './recipe-repository';
+  import { createRecipeRepository } from './recipe-repository';
+  import { withLibraryStorage, watchLibraryChanges, legacyStorageWarning } from './library-storage';
   import { starterCatalog, starterRecipe } from './starter';
   import {
     animateRouteEntry,
     focusRouteHeading,
     startRouteTransition
   } from '../navigation/view-transition';
-
-  const repository = createRecipeRepository({
-    getItem: (key) => localStorage.getItem(key),
-    setItem: (key, value) => localStorage.setItem(key, value)
-  });
 
   let recipes = $state.raw<Recipe[]>([]);
   let historyBySlug = $state.raw(new Map<string, Recipe[]>());
@@ -28,6 +24,9 @@
   let page = $state('brew');
   let canUpdate = $state(false);
   let storageError = $state('');
+  let migrationWarning = $state<string | null>(null);
+  let loaded = $state(false);
+  let refreshSequence = 0;
   let routeKey = $state(0);
   let activeTransition: ViewTransition | null = null;
   let navigationSequence = 0;
@@ -49,15 +48,22 @@
     history.replaceState({ ...history.state, [positionKey]: value }, '', url);
   }
 
-  function refresh() {
+  async function refresh() {
+    const sequence = ++refreshSequence;
     try {
-      const snapshot = repository.snapshot();
+      const snapshot = await withLibraryStorage((storage) =>
+        createRecipeRepository(storage).snapshot()
+      );
+      if (sequence !== refreshSequence) return snapshot;
       recipes = snapshot.latest;
       historyBySlug = snapshot.history;
       trash = snapshot.trash;
       trashHistory = snapshot.trashHistory;
       storageError = '';
+      migrationWarning = legacyStorageWarning();
+      return snapshot;
     } catch (error) {
+      if (sequence !== refreshSequence) return;
       recipes = [];
       historyBySlug = new Map();
       trash = [];
@@ -66,8 +72,8 @@
     }
   }
 
-  function navigate() {
-    refresh();
+  function navigate(snapshot?: ReturnType<ReturnType<typeof createRecipeRepository>['snapshot']>) {
+    loaded = true;
 
     const [target, slug, revision] = location.hash.slice(1).split('/');
     page =
@@ -77,7 +83,7 @@
 
     if (slug) {
       try {
-        const saved = historyBySlug
+        const saved = snapshot?.history
           .get(slug)
           ?.find((recipe) => recipe.revision === Number(revision));
 
@@ -95,15 +101,17 @@
     routeKey++;
   }
 
-  function navigateWithMotion() {
+  async function navigateWithMotion() {
     const sequence = ++navigationSequence;
     activeTransition?.skipTransition();
+    const snapshot = await refresh();
+    if (sequence !== navigationSequence) return;
 
     const update = () => {
       // Rapid back/forward navigation may supersede a queued snapshot.
       if (sequence !== navigationSequence) return;
 
-      flushSync(navigate);
+      flushSync(() => navigate(snapshot));
       window.scrollTo({ top: 0, behavior: 'instant' });
       focusRouteHeading();
     };
@@ -161,7 +169,9 @@
     const editorRoute = routeKey;
 
     try {
-      const saved = await withLibraryLock(() => repository.save(request));
+      const saved = await withLibraryStorage((storage) =>
+        createRecipeRepository(storage).save(request)
+      );
 
       // Keep the editor mounted so its save acknowledgement and draft remain visible.
       if (routeKey === editorRoute) {
@@ -183,21 +193,19 @@
     position = positionInHistory() ?? 0;
     committedHash = location.hash;
     markPosition(position);
-    navigate();
-    const storageChanged = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY || event.key === null) refresh();
-    };
+    void navigateWithMotion();
+    const stopWatching = watchLibraryChanges(refresh);
 
     window.addEventListener('hashchange', onRouteChange);
     window.addEventListener('popstate', onRouteChange);
-    window.addEventListener('storage', storageChanged);
 
     return () => {
       window.removeEventListener('hashchange', onRouteChange);
       window.removeEventListener('popstate', onRouteChange);
       navigationSequence++;
       activeTransition?.skipTransition();
-      window.removeEventListener('storage', storageChanged);
+      refreshSequence++;
+      stopWatching();
     };
   });
 </script>
@@ -206,34 +214,39 @@
   <div class="public-storage-error" role="alert">Recipe storage unavailable: {storageError}</div>
 {/if}
 
+{#if migrationWarning}
+  <div class="public-storage-error" role="alert">{migrationWarning}</div>
+{/if}
+
 <OfflineUpdateNotice onStatus={(status) => (offlineStatus = status)} />
 
-{#key routeKey}
-  {#if page === 'recipes' || page === 'trash'}
-    <RecipeLibrary
-      {repository}
-      {recipes}
-      {historyBySlug}
-      {trash}
-      {trashHistory}
-      {offlineStatus}
-      {refresh}
-      showTrash={page === 'trash'}
-    />
-  {:else if page === 'timer'}
-    <LocalTimer recipe={selected} saved={canUpdate} />
-  {:else}
-    <main id="brew-studio">
-      <BrewStudio
-        bind:this={studio}
-        {selected}
-        reference={starterRecipe}
-        catalog={starterCatalog}
-        canSave={!storageError}
-        {canUpdate}
-        localLibrary
-        {saveRecipe}
+{#if loaded}
+  {#key routeKey}
+    {#if page === 'recipes' || page === 'trash'}
+      <RecipeLibrary
+        {recipes}
+        {historyBySlug}
+        {trash}
+        {trashHistory}
+        {offlineStatus}
+        {refresh}
+        showTrash={page === 'trash'}
       />
-    </main>
-  {/if}
-{/key}
+    {:else if page === 'timer'}
+      <LocalTimer recipe={selected} saved={canUpdate} />
+    {:else}
+      <main id="brew-studio">
+        <BrewStudio
+          bind:this={studio}
+          {selected}
+          reference={starterRecipe}
+          catalog={starterCatalog}
+          canSave={!storageError}
+          {canUpdate}
+          localLibrary
+          {saveRecipe}
+        />
+      </main>
+    {/if}
+  {/key}
+{/if}

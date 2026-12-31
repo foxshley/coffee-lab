@@ -127,8 +127,12 @@ try {
     });
   }
 
-  async function evaluate(expression) {
-    const result = await call('Runtime.evaluate', { expression, returnByValue: true });
+  async function evaluate(expression, awaitPromise = false) {
+    const result = await call('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise
+    });
 
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
     return result.result.value;
@@ -158,6 +162,23 @@ try {
     );
     await click('#brew-draft-details .inspector-close');
   }
+  const readStored = (key) =>
+    evaluate(
+      `new Promise((resolve, reject) => {
+    const opening = indexedDB.open('coffee-lab.public.lock.v1', 1);
+    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => {
+      const db = opening.result;
+      const tx = db.transaction('writes', 'readonly');
+      const request = tx.objectStore('writes').get('library');
+      request.onsuccess = () => resolve(request.result?.[${JSON.stringify(key)}]);
+      request.onerror = () => reject(request.error);
+      tx.oncomplete = () => db.close();
+    };
+  })`,
+      true
+    );
+
   const ready = () => evaluate("!!document.querySelector('#brew-start:not([disabled])')");
   const loaded = (selector) => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
   const screenshot = async (name) => {
@@ -1102,12 +1123,7 @@ try {
     await evaluate("document.querySelector('.library-card h2').textContent"),
     'V60 Daily'
   );
-  assert.equal(
-    await evaluate(
-      "JSON.parse(localStorage.getItem('coffee-lab.public.recipes.v1')).recipes.length"
-    ),
-    2
-  );
+  assert.equal(JSON.parse(await readStored('coffee-lab.public.recipes.v1')).recipes.length, 2);
 
   await call('Emulation.setDeviceMetricsOverride', {
     width: 390,
@@ -1184,7 +1200,7 @@ try {
       ),
     'offline observation saved'
   );
-  const journalRaw = await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')");
+  const journalRaw = await readStored('coffee-lab.public.brews.v1');
   const journal = JSON.parse(journalRaw);
   assert.equal(journal.brews.length, 1);
   assert.equal(journal.brews[0].recipe.revision, 2);
@@ -1193,7 +1209,7 @@ try {
   assert.equal(journal.brews[0].observation.tds_percent, null);
   await call('Page.reload');
   await until(() => loaded('#timer-toggle'), 'offline timer reload');
-  assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
+  assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
 
   await click('a[href="#recipes"]');
   await until(
@@ -1226,7 +1242,7 @@ try {
     'journal duplicate import'
   );
   const recipeKey = 'coffee-lab.public.recipes.v1';
-  const activeLibrary = await evaluate(`localStorage.getItem('${recipeKey}')`);
+  const activeLibrary = await readStored(recipeKey);
   const activeRecipes = JSON.parse(activeLibrary).recipes;
   const legacyBackup = JSON.stringify({ version: 1, recipes: activeRecipes });
   await evaluate(
@@ -1243,7 +1259,7 @@ try {
     "[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Move to Trash').click()"
   );
   await until(() => evaluate("!document.querySelector('.recipe-card')"), 'offline deletion');
-  assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
+  assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
   assert.match(
     await evaluate("document.querySelector('#local-brew-journal').textContent"),
     /Synthetic offline brew/
@@ -1255,8 +1271,7 @@ try {
     "[...document.querySelectorAll('#local-brew-journal button')].find(button => button.textContent.trim() === 'Confirm remove brew').click()"
   );
   await until(
-    () =>
-      evaluate("JSON.parse(localStorage.getItem('coffee-lab.public.brews.v1')).brews.length === 0"),
+    async () => JSON.parse(await readStored('coffee-lab.public.brews.v1')).brews.length === 0,
     'explicit journal removal'
   );
   await evaluate(`(() => {
@@ -1273,15 +1288,9 @@ try {
       ),
     'restore independent journal snapshot'
   );
-  assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
-  assert.deepEqual(
-    JSON.parse(await evaluate(`localStorage.getItem('${recipeKey}')`)).recipes,
-    activeRecipes
-  );
-  assert.deepEqual(
-    JSON.parse(await evaluate(`localStorage.getItem('${recipeKey}')`)).trashed_slugs,
-    ['offline-test']
-  );
+  assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
+  assert.deepEqual(JSON.parse(await readStored(recipeKey)).recipes, activeRecipes);
+  assert.deepEqual(JSON.parse(await readStored(recipeKey)).trashed_slugs, ['offline-test']);
 
   // Reimport a legacy active backup while offline. The existing deleted
   // recipe remains in Trash and cannot be opened directly in the timer.
@@ -1328,7 +1337,7 @@ try {
     await evaluate('document.querySelector(\'a[href="#brew/offline-test/1"]\') !== null'),
     true
   );
-  assert.equal(await evaluate("localStorage.getItem('coffee-lab.public.brews.v1')"), journalRaw);
+  assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
   // Test the new human-readable Save flow with no manually entered ID.
   await click('a[href="#brew"]');
   await until(ready, 'reference after deletion');
@@ -1341,8 +1350,8 @@ try {
       evaluate("document.querySelector('#brew-save-status').textContent.includes('revision 1')"),
     'automatic recipe identity saved offline'
   );
-  const stored = await evaluate(
-    "JSON.parse(localStorage.getItem('coffee-lab.public.recipes.v1')).recipes.find(recipe => recipe.title === 'Café Test')"
+  const stored = JSON.parse(await readStored(recipeKey)).recipes.find(
+    (recipe) => recipe.title === 'Café Test'
   );
   assert.equal(stored.title, 'Café Test');
   assert.match(stored.recipe_slug, /^cafe-test-[a-z0-9]+$/);

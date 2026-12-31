@@ -55,7 +55,7 @@ function canonical(value: unknown): unknown {
 
 export class JournalRejected extends Error {}
 
-function decodeJournal(raw: string): Journal {
+export function decodeJournal(raw: string): Journal {
   const value: unknown = JSON.parse(raw);
 
   if (

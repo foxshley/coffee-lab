@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { Recipe } from '../brew/domain/recipe';
-  import type { RecipeRepository } from './recipe-repository';
-  import { withLibraryLock } from './recipe-repository';
+  import { createRecipeRepository } from './recipe-repository';
+  import { withLibraryStorage } from './library-storage';
   import BrewJournal from './BrewJournal.svelte';
   import AppNavigation from '../navigation/AppNavigation.svelte';
 
   interface Props {
-    repository: RecipeRepository;
     recipes: Recipe[];
     historyBySlug: Map<string, Recipe[]>;
     trash: Recipe[];
@@ -16,16 +15,8 @@
     refresh: () => void;
   }
 
-  let {
-    repository,
-    recipes,
-    historyBySlug,
-    trash,
-    trashHistory,
-    showTrash,
-    offlineStatus,
-    refresh
-  }: Props = $props();
+  let { recipes, historyBySlug, trash, trashHistory, showTrash, offlineStatus, refresh }: Props =
+    $props();
   let query = $state('');
   let status = $state('');
   let deleting = $state<string | null>(null);
@@ -45,7 +36,9 @@
     busy = true;
 
     try {
-      await withLibraryLock(() => repository.moveToTrash(recipe.recipe_slug));
+      await withLibraryStorage((storage) =>
+        createRecipeRepository(storage).moveToTrash(recipe.recipe_slug)
+      );
       deleting = null;
       status = 'Recipe moved to Trash.';
       refresh();
@@ -60,7 +53,9 @@
     busy = true;
 
     try {
-      await withLibraryLock(() => repository.restore(recipe.recipe_slug));
+      await withLibraryStorage((storage) =>
+        createRecipeRepository(storage).restore(recipe.recipe_slug)
+      );
       status = 'Recipe restored.';
       refresh();
     } catch (error) {
@@ -80,7 +75,9 @@
     try {
       if (file.size > 5_000_000) throw new Error('Recipe backup exceeds 5 MB.');
       const raw = await file.text();
-      const count = await withLibraryLock(() => repository.merge(raw));
+      const count = await withLibraryStorage((storage) =>
+        createRecipeRepository(storage).merge(raw)
+      );
       status = `Imported ${count} recipe revision(s).`;
       refresh();
     } catch (error) {
@@ -91,9 +88,11 @@
     }
   }
 
-  function exportBackup() {
+  async function exportBackup() {
     try {
-      const data = repository.exportBackup();
+      const data = await withLibraryStorage((storage) =>
+        createRecipeRepository(storage).exportBackup()
+      );
       const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
       const anchor = document.createElement('a');
       anchor.href = url;
