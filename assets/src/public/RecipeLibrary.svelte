@@ -137,7 +137,7 @@
         <a class="library-button" href="#recipes">Back to recipes</a>
       {:else}
         <a class="library-button" href="#trash">Trash ({trash.length})</a>
-        <a class="library-button library-primary" href="#brew">+ New recipe</a>
+        <a class="library-button library-primary" href="#brew?new=1">+ New recipe</a>
       {/if}
     </div>
   </header>

@@ -15,6 +15,7 @@ defmodule CoffeeLabWeb.BrewLive do
            experiment_mode: experiment_mode(params, selected),
            reference: Recipes.baseline(),
            use_baseline_api: !Map.has_key?(params, "slug"),
+           resume_playback: !Map.has_key?(params, "slug") and params["new"] != "1",
            can_save: Recipes.persistence_available?(),
            studio_catalog: studio_catalog()
          )}

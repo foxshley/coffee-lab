@@ -4,6 +4,7 @@
     phx-hook="BrewStudio"
     phx-update="ignore"
     data-baseline-url={if @use_baseline_api, do: "/api/recipes/baseline", else: nil}
+    data-resume-playback={to_string(@resume_playback)}
     data-selected={Jason.encode!(@selected)}
     data-experiment-mode={@experiment_mode}
     data-reference={Jason.encode!(@reference)}
