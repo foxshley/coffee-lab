@@ -1,5 +1,7 @@
 import { context, build } from 'esbuild';
 import sveltePlugin from 'esbuild-svelte';
+import { writeLegalDirectory } from './legal.mjs';
+import { writeSourceOffer } from './source-offer.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,13 +26,26 @@ const options = {
   external: ['/fonts/*', '/images/*'],
   define: { 'process.env.NODE_ENV': JSON.stringify(production ? 'production' : 'development') },
   minify: production,
+  metafile: true,
   sourcemap: production ? false : 'inline',
   plugins: [sveltePlugin({ compilerOptions: { dev: !production, css: 'injected' } })],
   logLevel: 'info'
 };
 
+async function writeLegalFiles(result) {
+  const output = resolve(root, 'priv/static/legal');
+  const notices = await writeLegalDirectory({
+    root,
+    output,
+    includeServer: true,
+    metafile: result.metafile
+  });
+  await writeSourceOffer({ root, output, notices });
+}
+
 if (watching) {
   const watcher = await context(options);
+  await writeLegalFiles(await watcher.rebuild());
   await watcher.watch();
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, async () => {
@@ -39,5 +54,5 @@ if (watching) {
     });
   }
 } else {
-  await build(options);
+  await writeLegalFiles(await build(options));
 }

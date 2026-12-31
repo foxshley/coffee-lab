@@ -186,6 +186,24 @@ class RemoteTest(unittest.TestCase):
         self.assertIn("--state-dir '/home/pi/coffee state'", command[-1])
         self.assertTrue(command[-1].endswith("--check"))
 
+    def test_remote_forwards_only_public_source_settings(self):
+        with patch.dict(
+            os.environ,
+            {
+                "COFFEE_LAB_SOURCE_URL": "https://example.com/source.tar.gz",
+                "COFFEE_LAB_REQUIRE_SOURCE": "1",
+                "COFFEE_LAB_SECRET": "synthetic-secret",
+            },
+            clear=True,
+        ):
+            command = remote.command("host", "/srv/coffee", None, 45140, "start")
+
+        self.assertIn(
+            "exec env COFFEE_LAB_SOURCE_URL=https://example.com/source.tar.gz", command[-1]
+        )
+        self.assertIn("COFFEE_LAB_REQUIRE_SOURCE=1", command[-1])
+        self.assertNotIn("synthetic-secret", command[-1])
+
     def test_unsafe_host_and_relative_checkout_are_rejected(self):
         for host in ("-oProxyCommand=bad", "user@host;bad", "host space"):
             with self.subTest(host=host), self.assertRaises(ValueError):
