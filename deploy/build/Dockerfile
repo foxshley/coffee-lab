@@ -1,6 +1,6 @@
 # Build Coffee Lab releases for native Pi and portable Linux containers.
 
-FROM node:22.24.0-trixie@sha256:797b650165d4bcb42a5b09cf1322cd75269a46d9aa4c7dcfae4442f30b0380ea AS npm
+FROM node:26.15.1-trixie@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS npm
 WORKDIR /src/assets
 
 COPY assets/package.json assets/package-lock.json ./
