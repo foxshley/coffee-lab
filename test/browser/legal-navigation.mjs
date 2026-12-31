@@ -44,3 +44,35 @@ export async function assertSourceOffer(evaluate, label) {
   );
   if (unobstructed !== null) assert.ok(unobstructed, label + ' source offer click target');
 }
+
+/** Verify the deployed documents, not just the link in the navigation. */
+export async function assertLegalDocuments(fetchText, includeServer = false) {
+  const [page, license, notices, inventory] = await Promise.all(
+    [
+      '/legal/index.html',
+      '/legal/LICENSE.txt',
+      '/legal/THIRD_PARTY_NOTICES.txt',
+      '/legal/notices/INDEX.txt'
+    ].map(fetchText)
+  );
+
+  assert.match(page, /Source code &amp; license/);
+  assert.match(page, /href="LICENSE.txt"/);
+  assert.match(page, /href="THIRD_PARTY_NOTICES.txt"/);
+  assert.match(license, /GNU AFFERO GENERAL PUBLIC LICENSE/);
+  assert.match(notices, /Third-party notices/);
+  assert.match(inventory, /npm three /);
+  assert.match(inventory, /SIL OFL 1.1/);
+
+  if (includeServer) {
+    assert.match(inventory, /Hex anubis_mcp 2.2.0: LGPL-3.0/);
+    assert.match(inventory, /Vendored topbar 3.0.0/);
+  }
+
+  const expected =
+    process.env.COFFEE_LAB_SOURCE_URL ||
+    (process.env.GITHUB_REPOSITORY === 'foxshley/coffee-lab' && process.env.GITHUB_SHA
+      ? 'https://github.com/foxshley/coffee-lab/tree/' + process.env.GITHUB_SHA
+      : null);
+  if (expected) assert.ok(page.includes(expected), 'source URL identifies this build');
+}

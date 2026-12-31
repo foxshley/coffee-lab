@@ -8,7 +8,7 @@
  * exercises tab-close recovery against a disposable database.
  */
 import assert from 'node:assert/strict';
-import { assertSourceOffer } from './legal-navigation.mjs';
+import { assertLegalDocuments, assertSourceOffer } from './legal-navigation.mjs';
 import { launchChrome } from './chrome-process.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -197,6 +197,11 @@ try {
   await call('Page.navigate', { url: new URL('/', origin).href });
   await until(ready, 'baseline loaded and hooks mounted');
   await assertSourceOffer(evaluate, 'server Studio');
+  await assertLegalDocuments(async (path) => {
+    const response = await fetch(new URL(path, origin));
+    assert.equal(response.status, 200);
+    return response.text();
+  }, true);
   assert.equal(await evaluate('location.pathname'), '/brew');
   await until(
     () => evaluate("document.title === 'Brew Studio · Coffee Lab'"),

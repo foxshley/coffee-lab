@@ -1,6 +1,6 @@
 /** Verify the built standalone edition in isolated Chrome, without Phoenix. */
 import assert from 'node:assert/strict';
-import { assertSourceOffer } from './legal-navigation.mjs';
+import { assertLegalDocuments, assertSourceOffer } from './legal-navigation.mjs';
 import { launchChrome } from './chrome-process.mjs';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -1026,6 +1026,15 @@ try {
   });
   await call('Page.reload');
   await until(ready, 'cached studio reload with server offline');
+  await assertLegalDocuments((path) =>
+    evaluate(
+      `fetch(${JSON.stringify(path)}).then(response => {
+      if (!response.ok) throw new Error('Legal document unavailable offline');
+      return response.text();
+    })`,
+      true
+    )
+  );
 
   // Each edition uses the same semantic font roles. The precision profile
   // changes secondary labels and readouts without changing primary titles.
