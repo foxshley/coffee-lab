@@ -70,7 +70,7 @@
         onclick={controller.reset}
         disabled={!view.canReset}
       >
-        Reset
+        {view.resetLabel}
       </button>
       <button
         id="timer-finish"

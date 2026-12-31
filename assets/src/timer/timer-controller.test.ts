@@ -204,7 +204,7 @@ test('timeout, disconnect and reload preserve the exact observation and identity
   assert.equal(controller.snapshot().canSubmit, false);
   assert.match(controller.snapshot().status, /Saved actual brew.*Extraction yield unavailable/);
 
-  controller.reset();
+  await controller.reset();
 
   assert.equal(f.values.has(key), false);
   assert.equal(controller.snapshot().cue, 'Ready to start');
@@ -248,7 +248,7 @@ test('explicit rejection unlocks corrections only after the attempt is cleared',
   await first;
 
   assert.equal(controller.snapshot().measurementsLocked, true);
-  assert.match(controller.snapshot().status, /Could not clear the attempt/);
+  assert.match(controller.snapshot().status, /Could not clear the recovery record/);
   controller.setMeasurement('actual_dose_g', '6');
 
   assert.equal(controller.snapshot().measurements.actual_dose_g, '0.1');

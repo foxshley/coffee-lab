@@ -4,6 +4,8 @@
  * node test/browser/brew_studio_smoke.mjs http://127.0.0.1:4000
  * CHROME_BIN and optional BREW_SCREENSHOT_DIR can override local paths.
  * Set BREW_HARDWARE_GL=1 to test the host GPU instead of SwiftShader.
+ * With BREW_TEST_SAVE=1 and BREW_TEST_PHASE5=1, BREW_TEST_RECOVERY=1
+ * exercises tab-close recovery against a disposable database.
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -77,51 +79,57 @@ try {
 
   assert.ok(page, 'Chrome page exists');
 
-  socket = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve, { once: true });
-    socket.addEventListener('error', reject, { once: true });
-  });
-
   const errors = [];
   const pending = new Map();
   let callId = 0;
 
-  socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(data);
-    if (
-      message.method === 'Page.javascriptDialogOpening' &&
-      (message.params.type === 'beforeunload' ||
-        (message.params.type === 'confirm' &&
-          message.params.message.includes('Move this recipe to Trash?')))
-    ) {
-      void call('Page.handleJavaScriptDialog', { accept: true });
-    }
+  async function connectPage(tab) {
+    const connection = new WebSocket(tab.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      connection.addEventListener('open', resolve, { once: true });
+      connection.addEventListener('error', reject, { once: true });
+    });
 
-    if (message.id && pending.has(message.id)) {
-      const { resolve, reject, timeout } = pending.get(message.id);
-      pending.delete(message.id);
-      clearTimeout(timeout);
-      if (message.error) reject(new Error(message.error.message));
-      else resolve(message.result);
-    } else if (message.method === 'Runtime.exceptionThrown') {
-      errors.push(
-        message.params.exceptionDetails.exception?.description ??
-          message.params.exceptionDetails.text
-      );
-    } else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') {
-      // Chrome's default favicon and unsupported Performance APIs are unrelated to the brew flow.
-      const entry = message.params.entry;
-
+    connection.addEventListener('message', ({ data }) => {
+      const message = JSON.parse(data);
       if (
-        entry.source !== 'network' ||
-        entry.url?.endsWith('/app.js') ||
-        entry.url?.includes('/api/recipes/baseline')
+        message.method === 'Page.javascriptDialogOpening' &&
+        (message.params.type === 'beforeunload' ||
+          (message.params.type === 'confirm' &&
+            message.params.message.includes('Move this recipe to Trash?')))
       ) {
-        errors.push(entry.text);
+        void call('Page.handleJavaScriptDialog', { accept: true });
       }
-    }
-  });
+
+      if (message.id && pending.has(message.id)) {
+        const { resolve, reject, timeout } = pending.get(message.id);
+        pending.delete(message.id);
+        clearTimeout(timeout);
+        if (message.error) reject(new Error(message.error.message));
+        else resolve(message.result);
+      } else if (message.method === 'Runtime.exceptionThrown') {
+        errors.push(
+          message.params.exceptionDetails.exception?.description ??
+            message.params.exceptionDetails.text
+        );
+      } else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') {
+        // Chrome's default favicon and unsupported Performance APIs are unrelated to the brew flow.
+        const entry = message.params.entry;
+
+        if (
+          entry.source !== 'network' ||
+          entry.url?.endsWith('/app.js') ||
+          entry.url?.includes('/api/recipes/baseline')
+        ) {
+          errors.push(entry.text);
+        }
+      }
+    });
+
+    return connection;
+  }
+
+  socket = await connectPage(page);
 
   const call = (method, params = {}) =>
     new Promise((resolve, reject) => {
@@ -848,6 +856,62 @@ try {
           ),
         'measured trace imported'
       );
+      if (process.env.BREW_TEST_RECOVERY === '1') {
+        const timerUrl = new URL(`/timer/${slug}/2`, origin).href;
+        await evaluate(`(() => {
+          const connection = window.liveSocket.getSocket().conn;
+          const send = connection.send.bind(connection);
+          let brewRef;
+
+          connection.send = (data) => {
+            if (typeof data === 'string') {
+              const [, ref, , event, payload] = JSON.parse(data);
+
+              if (event === 'event' && payload.event === 'log_brew') brewRef = ref;
+            }
+
+            return send(data);
+          };
+
+          connection.addEventListener('message', (event) => {
+            if (typeof event.data !== 'string') return;
+            const [, ref, , name, payload] = JSON.parse(event.data);
+
+            if (brewRef !== undefined && ref === brewRef && name === 'phx_reply' && payload.response?.diff?.r?.ok === true) {
+              window.__dropBrewReply = true;
+              event.stopImmediatePropagation();
+            }
+          }, true);
+        })()`);
+        await click('#timer-save');
+        await until(() => evaluate('window.__dropBrewReply === true'), 'drop committed brew reply');
+
+        const replacement = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {
+          method: 'PUT'
+        }).then((response) => response.json());
+        const closed = await fetch(`http://127.0.0.1:${port}/json/close/${page.id}`);
+        assert.ok(closed.ok, 'close original timer tab after losing the reply');
+        socket.close();
+        socket = await connectPage(replacement);
+        await call('Page.enable');
+        await call('Log.enable');
+        await call('Runtime.enable');
+        await call('Page.navigate', { url: timerUrl });
+
+        await until(
+          () =>
+            evaluate(
+              "document.querySelector('#timer-save')?.textContent?.trim() === 'Retry same log' && !!document.querySelector('.phx-connected')"
+            ),
+          'recover pending log in a new tab without auto-sending'
+        );
+        assert.equal(await evaluate("document.querySelector('#log_actual_dose_g').value"), '6');
+        assert.match(
+          await evaluate("document.querySelector('#timer-log-status').textContent"),
+          /Recovered/
+        );
+      }
+
       await click('#timer-save');
       await until(
         () =>
@@ -863,6 +927,10 @@ try {
       );
 
       await click('#timer-reset');
+      await until(
+        () => evaluate("!document.querySelector('#timer-toggle').disabled"),
+        'timer reset committed'
+      );
       await click('#timer-toggle');
       await sleep(1100);
       await click('#timer-finish');
@@ -888,6 +956,13 @@ try {
       assert.match(history, /Actual water: 70 g/);
       assert.match(history, /Surface clear: 110 s/);
       assert.match(history, /2 samples/);
+      if (process.env.BREW_TEST_RECOVERY === '1') {
+        assert.equal(
+          history.split('Disposable browser test').length - 1,
+          1,
+          'reconciled save appears once'
+        );
+      }
       await snapshot('brew-log-history');
     }
 

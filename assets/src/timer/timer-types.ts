@@ -54,6 +54,7 @@ export interface TimerOptions {
   canSave: boolean;
   send(payload: BrewLogPayload): Promise<unknown>;
   environment: TimerEnvironment;
+  recovery?: import('./pending-brew-storage').PendingBrewRecovery;
 }
 
 export interface TimerView {
@@ -64,6 +65,7 @@ export interface TimerView {
   canToggle: boolean;
   canFinish: boolean;
   canReset: boolean;
+  resetLabel: 'Reset' | 'New brew';
   logVisible: boolean;
   measurementsLocked: boolean;
   canSubmit: boolean;

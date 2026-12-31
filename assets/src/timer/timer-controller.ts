@@ -124,8 +124,8 @@ export function createTimerController(options: TimerOptions) {
     publish();
   }
 
-  function reset(): void {
-    if (disposed || !log.reset()) return;
+  async function reset(): Promise<void> {
+    if (disposed || !(await log.reset()) || disposed) return;
 
     offset = 0;
     started = null;

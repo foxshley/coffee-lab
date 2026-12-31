@@ -1,8 +1,9 @@
 import { mount, unmount } from 'svelte';
 
 import BrewTimerComponent from './BrewTimer.svelte';
-import { browserTimerEnvironment } from './log-attempt';
+import { attemptKey, browserTimerEnvironment } from './log-attempt';
 import { createTimerController, type TimerController } from './timer-controller';
+import { recoverPendingBrew } from './pending-brew-storage';
 import type { TimerRecipe, TimerStep } from './timer-types';
 
 interface HookContext {
@@ -16,11 +17,15 @@ interface MountedTimer {
 }
 
 const timers = new WeakMap<HTMLElement, MountedTimer>();
+const mounting = new WeakMap<HTMLElement, object>();
 
 /** LiveView owns navigation and persistence; Svelte owns this ignored subtree. */
 export const BrewTimer = {
-  mounted(this: HookContext) {
-    const { recipe, pourSteps, canSave, historyUrl } = this.el.dataset;
+  async mounted(this: HookContext) {
+    const token = {};
+    mounting.set(this.el, token);
+
+    const { recipe, pourSteps, canSave, historyUrl, recoveryScope } = this.el.dataset;
 
     if (!recipe || !pourSteps || !historyUrl) {
       throw new Error('Missing timer recipe or route data.');
@@ -29,10 +34,19 @@ export const BrewTimer = {
     const selected = JSON.parse(recipe) as TimerRecipe;
     const steps = JSON.parse(pourSteps) as TimerStep[];
 
+    const saveEnabled = canSave === 'true';
+    const recovery = saveEnabled
+      ? await recoverPendingBrew(recoveryScope ?? '', attemptKey(selected))
+      : undefined;
+
+    if (mounting.get(this.el) !== token) return;
+    mounting.delete(this.el);
+
     const controller = createTimerController({
       recipe: selected,
-      canSave: canSave === 'true',
-      send: (payload) => this.pushEvent('log_brew', payload),
+      canSave: saveEnabled,
+      recovery,
+      send: (payload) => this.pushEvent('log_brew', { ...payload, recovery_scope: recoveryScope }),
       environment: browserTimerEnvironment()
     });
 
@@ -42,7 +56,7 @@ export const BrewTimer = {
 
     const component = mount(BrewTimerComponent, {
       target: this.el,
-      props: { controller, recipe: selected, steps, canSave: canSave === 'true', historyUrl }
+      props: { controller, recipe: selected, steps, canSave: saveEnabled, historyUrl }
     });
 
     timers.set(this.el, {
@@ -58,6 +72,7 @@ export const BrewTimer = {
   },
 
   destroyed(this: HookContext) {
+    mounting.delete(this.el);
     const timer = timers.get(this.el);
     if (!timer) return;
 

@@ -216,6 +216,16 @@ defmodule CoffeeLabWeb.OwnerAccess do
   defp verified_scope(:development), do: :development
   defp verified_scope(access), do: scope(access)
 
+  @doc "Opaque browser storage namespace, not an authentication credential."
+  def brew_recovery_scope(slug, revision, revision_identity) do
+    binding = {:brew_recovery, verified_scope(mode()), slug, revision, revision_identity}
+    secret = Endpoint.config(:secret_key_base)
+
+    :hmac
+    |> :crypto.mac(:sha256, secret, :erlang.term_to_binary(binding))
+    |> Base.url_encode64(padding: false)
+  end
+
   @doc false
   def issue_marker(access), do: Phoenix.Token.sign(Endpoint, marker_salt(access), scope(access))
 

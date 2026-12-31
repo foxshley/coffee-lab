@@ -17,7 +17,9 @@ defmodule CoffeeLab.Brews do
   Retrying the same request returns the original observation. Changing data
   under an existing request ID produces a conflict.
   """
-  def log_brew(request_id, slug, revision_number, attrs)
+  def log_brew(request_id, slug, revision_number, attrs, revision_identity \\ nil)
+
+  def log_brew(request_id, slug, revision_number, attrs, revision_identity)
       when is_binary(request_id) and byte_size(request_id) in 1..128 and
              is_binary(slug) and is_integer(revision_number) and revision_number > 0 and
              is_map(attrs) do
@@ -35,7 +37,10 @@ defmodule CoffeeLab.Brews do
 
           with %Recipe{} <- recipe,
                %RecipeRevision{} = revision <-
-                 Repo.get_by(RecipeRevision, recipe_id: recipe.id, number: revision_number) do
+                 Repo.get_by(RecipeRevision, recipe_id: recipe.id, number: revision_number),
+               true <-
+                 is_nil(revision_identity) or
+                   revision_identity == {revision.id, revision.inserted_at} do
             %Brew{
               recipe_id: recipe.id,
               recipe_revision_id: revision.id,
@@ -46,12 +51,13 @@ defmodule CoffeeLab.Brews do
             |> persist_observation(request_id, recipe.trashed_at)
           else
             nil -> {:error, :not_found}
+            false -> {:error, :stale_revision}
           end
         end)
     end
   end
 
-  def log_brew(_, _, _, _), do: {:error, :invalid_request}
+  def log_brew(_, _, _, _, _), do: {:error, :invalid_request}
 
   # The observation itself is the receipt. PostgreSQL serializes competing
   # inserts on its unique key. The next statement observes the winning row.

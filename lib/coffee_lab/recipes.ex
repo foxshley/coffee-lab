@@ -72,15 +72,23 @@ defmodule CoffeeLab.Recipes do
   @doc "Fetch an exact immutable revision, or the most recent revision by default."
   def get_recipe(slug, revision \\ :latest)
 
-  def get_recipe(slug, revision)
-      when is_binary(slug) and
-             (revision == :latest or (is_integer(revision) and revision in 1..2_147_483_647)) do
-    if valid_text?(slug), do: get_recipe_impl(slug, revision), else: {:error, :not_found}
+  def get_recipe(slug, revision) do
+    case get_recipe_for_timer(slug, revision) do
+      {:ok, recipe, _identity} -> {:ok, recipe}
+      error -> error
+    end
   end
 
-  def get_recipe(_, _), do: {:error, :not_found}
+  @doc "Fetch a timer DTO and its immutable database identity without exposing that identity in the DTO."
+  def get_recipe_for_timer(slug, revision)
+      when is_binary(slug) and
+             (revision == :latest or (is_integer(revision) and revision in 1..2_147_483_647)) do
+    if valid_text?(slug), do: get_recipe_with_identity(slug, revision), else: {:error, :not_found}
+  end
 
-  defp get_recipe_impl(slug, revision) do
+  def get_recipe_for_timer(_, _), do: {:error, :not_found}
+
+  defp get_recipe_with_identity(slug, revision) do
     if persistence_available?() do
       query =
         from r in Recipe,
@@ -97,13 +105,13 @@ defmodule CoffeeLab.Recipes do
 
       case Repo.one(query) do
         nil -> {:error, :not_found}
-        {slug, v} -> {:ok, Serializer.dto(slug, v)}
+        {slug, v} -> {:ok, Serializer.dto(slug, v), {v.id, v.inserted_at}}
       end
     else
       d = baseline()
 
       if d["recipe_slug"] == slug and revision in [:latest, d["revision"]],
-        do: {:ok, d},
+        do: {:ok, d, nil},
         else: {:error, :not_found}
     end
   end

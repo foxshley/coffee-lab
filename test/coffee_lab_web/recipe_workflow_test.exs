@@ -151,15 +151,38 @@ defmodule CoffeeLabWeb.RecipeWorkflowTest do
     render_hook(reference, "log_brew", attrs)
     assert Brews.list_brews(slug) == {:ok, []}
 
-    assert {:ok, saved, _html} = live(conn, ~p"/timer/#{slug}/1")
+    assert {:ok, saved, html} = live(conn, ~p"/timer/#{slug}/1")
     assert has_element?(saved, "#brew-timer-interactive[data-can-save=true]")
     assert has_element?(saved, ".library-heading", "Using revision 1")
-    render_hook(saved, "log_brew", attrs)
+    [_, scope] = Regex.run(~r/data-recovery-scope="([A-Za-z0-9_-]{43})"/, html)
+
+    render_hook(saved, "log_brew", Map.put(attrs, "recovery_scope", "stale-scope"))
+    assert Brews.list_brews(slug) == {:ok, []}
+
+    render_hook(saved, "log_brew", Map.put(attrs, "recovery_scope", scope))
     assert {:ok, [observation]} = Brews.list_brews(slug)
     assert observation.revision_number == 1
     assert observation.elapsed_seconds == 90
 
     assert {:error, {:redirect, %{to: "/recipes"}}} = live(conn, ~p"/timer/#{slug}/99")
+  end
+
+  test "durable timer scope differs across revisions and binds server writes", %{conn: conn} do
+    {:ok, _first, first_html} = live(conn, ~p"/timer/weekday-pour/1")
+    {:ok, _second, second_html} = live(conn, ~p"/timer/weekday-pour/2")
+    extract = fn html -> Regex.run(~r/data-recovery-scope="([A-Za-z0-9_-]{43})"/, html) end
+    [_, first_scope] = extract.(first_html)
+    [_, second_scope] = extract.(second_html)
+    refute first_scope == second_scope
+
+    {:ok, _recipe, identity} = Recipes.get_recipe_for_timer("weekday-pour", 1)
+    attrs = %{"elapsed_seconds" => 90}
+
+    assert {:error, :stale_revision} =
+             Brews.log_brew("bound-observation", "weekday-pour", 2, attrs, identity)
+
+    assert Brews.list_brews("weekday-pour") == {:ok, []}
+    assert {:ok, _} = Brews.log_brew("bound-observation", "weekday-pour", 1, attrs, identity)
   end
 
   test "brew observation pages are bounded and preserve independent comparison pages", %{

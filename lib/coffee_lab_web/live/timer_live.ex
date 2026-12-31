@@ -3,16 +3,17 @@ defmodule CoffeeLabWeb.TimerLive do
   use CoffeeLabWeb, :live_view
 
   alias CoffeeLab.{Brews, Recipes}
+  alias CoffeeLabWeb.OwnerAccess
 
   @impl true
   def mount(_params, _session, %{assigns: %{live_action: :reference}} = socket) do
-    {:ok, assign_timer(socket, Recipes.baseline(), true)}
+    {:ok, assign_timer(socket, Recipes.baseline(), nil)}
   end
 
   def mount(%{"slug" => slug, "revision" => revision}, _session, socket) do
     with {number, ""} when number > 0 <- Integer.parse(revision),
-         {:ok, recipe} <- Recipes.get_recipe(slug, number) do
-      {:ok, assign_timer(socket, recipe, not Recipes.persistence_available?())}
+         {:ok, recipe, identity} <- Recipes.get_recipe_for_timer(slug, number) do
+      {:ok, assign_timer(socket, recipe, identity)}
     else
       _ ->
         {:ok,
@@ -25,12 +26,14 @@ defmodule CoffeeLabWeb.TimerLive do
     recipe = socket.assigns.recipe
 
     reply =
-      if socket.assigns.can_save and Recipes.persistence_available?() do
+      if socket.assigns.can_save and Recipes.persistence_available?() and
+           attrs["recovery_scope"] == socket.assigns.recovery_scope do
         case Brews.log_brew(
                attrs["request_id"],
                recipe["recipe_slug"],
                recipe["revision"],
-               Map.delete(attrs, "request_id")
+               Map.drop(attrs, ["request_id", "recovery_scope"]),
+               socket.assigns.revision_identity
              ) do
           {:ok, brew} ->
             yield = Brews.extraction_yield(brew)
@@ -57,6 +60,13 @@ defmodule CoffeeLabWeb.TimerLive do
                 "Attempt ID already belongs to another observation. Check recipe history before starting a new brew."
             }
 
+          {:error, :stale_revision} ->
+            %{
+              ok: false,
+              message:
+                "This saved revision no longer matches. Check recipe history before trying again."
+            }
+
           {:error, :recipe_trashed} ->
             %{
               ok: false,
@@ -72,15 +82,19 @@ defmodule CoffeeLabWeb.TimerLive do
             %{ok: false, message: "No confirmation. Retry the same saved attempt."}
         end
       else
-        %{ok: false, message: "Reference mode: saving is disabled."}
+        %{
+          ok: false,
+          message: "The timer no longer matches this revision. Reopen it and check brew history."
+        }
       end
 
     {:reply, reply, socket}
   end
 
-  defp assign_timer(socket, recipe, reference_mode) do
+  defp assign_timer(socket, recipe, revision_identity) do
     slug = recipe["recipe_slug"]
     revision = recipe["revision"]
+    reference_mode = is_nil(revision_identity)
 
     assign(socket,
       page_title: "Real brew timer",
@@ -88,6 +102,12 @@ defmodule CoffeeLabWeb.TimerLive do
       pour_steps: pour_steps(recipe["pours"]),
       reference_mode: reference_mode,
       can_save: not reference_mode,
+      revision_identity: revision_identity,
+      recovery_scope:
+        if(reference_mode,
+          do: nil,
+          else: OwnerAccess.brew_recovery_scope(slug, revision, revision_identity)
+        ),
       studio_path: if(reference_mode, do: ~p"/brew", else: ~p"/brew/#{slug}/#{revision}"),
       timer_path: if(reference_mode, do: ~p"/timer", else: ~p"/timer/#{slug}/#{revision}"),
       history_path:

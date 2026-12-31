@@ -1,10 +1,11 @@
 # Brew log recovery
 
-The timer generates a random 128-bit request ID and saves the exact brew
-payload in the current tab's session storage before sending it. It keeps one
-pending log per recipe revision. Reloading the page in that tab preserves
-the pending log. Closing the tab normally removes it. This is not a permanent
-offline journal or cross-device sync.
+The server-backed timer stores the exact brew payload and a random request ID
+in IndexedDB before sending. One attempt is kept per owner and saved database
+revision, in this browser profile only. Reloading or closing a tab preserves it.
+It is not synced across devices or encrypted separately from browser storage.
+Clearing site data or changing the owner or signing configuration can make an
+old attempt unavailable. The offline journal keeps its separate storage.
 
 The database stores the request ID and a digest of the typed observation and
 recipe revision. A unique index prevents duplicate inserts. Retrying the same
@@ -19,9 +20,12 @@ confirmation remains visible until Reset. A confirmed validation error allows
 a corrected submission with a new ID. An unknown outcome or ID conflict does
 not. Missing measurements stay unknown.
 
-Do not close a tab while a save is unconfirmed. If you do, inspect the recipe's
-brew history before submitting again. If session storage is unavailable, the
-timer refuses to send a new request that it could not recover.
+Reopen the same timer and select **Retry same log** to reconcile a pending save.
+If another tab already settled or replaced it, inspect brew history before
+recording again. Storage errors block new sends rather than risk a lost save.
+A pending attempt from an older app version is left untouched in its original
+tab because it cannot be linked safely to the configured owner or database
+revision. Check brew history before closing that tab and recording again.
 
 Tests cover duplicate and concurrent requests, changed payloads, revision
 mismatches, validation errors, timeouts, disconnects, reloads and reset.
