@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { bundledNpmPackages, productionMixNames, writeLegalDirectory } from '../../legal.mjs';
+import {
+  bundledNpmPackages,
+  lockedHexSource,
+  productionMixNames,
+  writeLegalDirectory
+} from '../../legal.mjs';
 
 test('include production and additionally bundled npm packages, not unused tools', () => {
   const packages = {
@@ -99,5 +105,32 @@ test('write deterministic browser notices, preserve caller index, reject missing
     );
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('Hex source requires the locked checksum and a cache copy in distribution builds', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'coffee-lab-hex-test-'));
+  const contents = Buffer.from('exact cached archive');
+  const checksum = createHash('sha256').update(contents).digest('hex');
+  const entry = { name: 'library', version: '1.2.3', checksum, env: { HEX_HOME: home } };
+
+  try {
+    assert.equal(await lockedHexSource(entry), null);
+    await assert.rejects(
+      lockedHexSource({ ...entry, env: { HEX_HOME: home, COFFEE_LAB_REQUIRE_SOURCE: '1' } }),
+      /Missing locked Hex source archive/
+    );
+    await writeFixture(home, 'packages/hexpm/library-1.2.3.tar', contents);
+    assert.deepEqual(await lockedHexSource(entry), contents);
+    await assert.rejects(
+      lockedHexSource({ ...entry, checksum: '0'.repeat(64) }),
+      /checksum mismatch/
+    );
+    await assert.rejects(
+      lockedHexSource({ ...entry, checksum: undefined }),
+      /Missing outer Hex package checksum/
+    );
+  } finally {
+    await rm(home, { recursive: true, force: true });
   }
 });

@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 // These exact packages omit their full MIT text from their published tarballs.
@@ -116,8 +118,10 @@ function mixLockEntries(text) {
     const hex = line.match(/^\s*"([^"]+)":\s*\{:hex,\s*:[^,]+,\s*"([^"]+)"/);
     const git = line.match(/^\s*"([^"]+)":\s*\{:git,\s*"([^"]+)",\s*"([a-f0-9]{40})"/);
 
-    if (hex) entries.set(hex[1], { type: 'hex', version: hex[2] });
-    else if (git) entries.set(git[1], { type: 'git', url: git[2], version: git[3] });
+    if (hex) {
+      const checksum = line.match(/,\s*"([a-f0-9]{64})"\},?\s*$/)?.[1];
+      entries.set(hex[1], { type: 'hex', version: hex[2], checksum });
+    } else if (git) entries.set(git[1], { type: 'git', url: git[2], version: git[3] });
   }
 
   return entries;
@@ -193,6 +197,100 @@ async function hexNotices(root, directory, name, version) {
   return { notices, ids };
 }
 
+function distributionBuild(env) {
+  return (
+    env.COFFEE_LAB_REQUIRE_SOURCE === '1' || env.RENDER === 'true' || Boolean(env.RENDER_GIT_COMMIT)
+  );
+}
+
+async function collectRuntime(root, files, inventory) {
+  const versions = execFileSync(
+    'elixir',
+    [
+      '-e',
+      `
+    IO.puts(System.version())
+    root = :code.root_dir() |> to_string()
+    major = :erlang.system_info(:otp_release) |> to_string()
+    IO.puts(File.read!(Path.join([root, "releases", major, "OTP_VERSION"])))
+  `
+    ],
+    { encoding: 'utf8' }
+  )
+    .trim()
+    .split(/\r?\n/);
+  const runtimes = [
+    {
+      name: 'elixir',
+      actual: versions[0],
+      version: '1.20.5',
+      repository: 'elixir-lang/elixir',
+      ref: 'v1.20.5',
+      license: 'LICENSE'
+    },
+    {
+      name: 'otp',
+      actual: versions[1],
+      version: '29.2.1',
+      repository: 'erlang/otp',
+      ref: 'OTP-29.2.1',
+      license: 'LICENSE.txt'
+    }
+  ];
+
+  async function copyTree(directory, prefix) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      const target = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) await copyTree(path, target);
+      else if (entry.isFile()) files.set(target, await requiredText(path));
+    }
+  }
+
+  for (const runtime of runtimes) {
+    // A developer may use another local toolchain. Do not report a pinned
+    // license as belonging to a different installed version.
+    if (runtime.actual !== runtime.version) {
+      const message = `Runtime ${runtime.name} ${runtime.actual}: no curated notices for this toolchain.`;
+      if (distributionBuild(process.env)) throw new Error(message);
+      inventory.push(message);
+      continue;
+    }
+
+    const name = `${runtime.name}-${runtime.version}`;
+    const directory = join(root, 'licenses/runtime', name);
+    const outputPath = `notices/runtime/${name}`;
+    await requiredText(join(directory, runtime.license));
+    await copyTree(directory, outputPath);
+    inventory.push(
+      `Runtime ${name}: Apache-2.0 and component notices (${outputPath}/)\n  Source: https://github.com/${runtime.repository}/tree/${runtime.ref}`
+    );
+  }
+}
+
+/** Return the exact cached Hex source archive, verifying its outer lockfile hash. */
+export async function lockedHexSource({ name, version, checksum, env = process.env }) {
+  if (!/^[a-f0-9]{64}$/.test(checksum ?? '')) {
+    throw new Error(`Missing outer Hex package checksum for ${name} ${version}.`);
+  }
+
+  const filename = `${name}-${version}.tar`;
+  const hexHome = env.HEX_HOME || join(homedir(), '.hex');
+  let contents;
+  try {
+    contents = await readFile(join(hexHome, 'packages', 'hexpm', filename));
+  } catch (error) {
+    if (error.code === 'ENOENT' && !distributionBuild(env)) return null;
+    throw new Error(`Missing locked Hex source archive: ${filename}`, { cause: error });
+  }
+
+  if (createHash('sha256').update(contents).digest('hex') !== checksum) {
+    throw new Error(`Hex source archive checksum mismatch: ${filename}`);
+  }
+
+  return contents;
+}
+
 async function collectServer(root, files, inventory) {
   const lock = mixLockEntries(await requiredText(join(root, 'mix.lock')));
   const tree = execFileSync('mix', ['deps.tree', '--only', 'prod', '--format', 'plain'], {
@@ -224,6 +322,17 @@ async function collectServer(root, files, inventory) {
       // LGPLv3 incorporates GPLv3. The published library contains its LGPL
       // notice but no separate copy of the GPLv3 text.
       if (ids.some((id) => /^(LGPL-3\.0)(?:-|$)/.test(id))) {
+        const filename = `${name}-${entry.version}.tar`;
+        const source = await lockedHexSource({
+          name,
+          version: entry.version,
+          checksum: entry.checksum
+        });
+        inventory.push(
+          `Exact Hex source: https://repo.hex.pm/tarballs/${filename}\n  SHA-256: ${entry.checksum}${source ? `\n  Local copy: source/${filename}` : ''}`
+        );
+        if (source) files.set(`source/${filename}`, source);
+
         files.set(
           `${outputPath}/GPL-3.0.txt`,
           await requiredText(join(root, 'licenses', 'GPL-3.0.txt'))
@@ -231,6 +340,8 @@ async function collectServer(root, files, inventory) {
       }
     }
   }
+
+  await collectRuntime(root, files, inventory);
 
   files.set(
     'notices/vendor/topbar-3.0.0.txt',
@@ -266,6 +377,7 @@ export async function writeLegalDirectory({ root, output, includeServer = false,
 
   // Only replace this generator's notices. The caller owns legal/index.html.
   await rm(join(output, 'notices'), { recursive: true, force: true });
+  await rm(join(output, 'source'), { recursive: true, force: true });
   for (const [path, value] of [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const destination = join(output, path);
     await mkdir(dirname(destination), { recursive: true });
