@@ -1420,11 +1420,75 @@ try {
   await until(() => loaded('#brew-leave-dialog[open]'), 'incomplete timing draft protection');
   await click('#brew-leave-discard');
   await until(() => loaded('.library-heading h1'), 'discard invalid drawdown');
+  // A real save appends only the intended planned change. The previous
+  // revision, measured journal, and Repeat target all remain untouched.
+  const beforeExperiment = JSON.parse(await readStored(recipeKey)).recipes;
+  const originalExperiment = beforeExperiment.find(
+    (recipe) => recipe.recipe_slug === 'offline-test' && recipe.revision === 2
+  );
+  await click('a[href="#brew/offline-test/2/experiment"]');
+  await until(() => loaded('#brew-experiment'), 'open current revision experiment');
+  await evaluate("document.querySelector('#brew-save-details').open = true");
+  await click('#brew-save-revision');
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('#brew-save-status').textContent.includes('Change one brewing parameter')"
+      ),
+    'reject unchanged experiment'
+  );
+  assert.deepEqual(JSON.parse(await readStored(recipeKey)).recipes, beforeExperiment);
+  await click('#brew-save-details .inspector-close');
+  await fill('[aria-label="Temperature (°C)"]', String(originalExperiment.temp_c - 1));
+  await evaluate("document.querySelector('#brew-save-details').open = true");
+  await click('#brew-save-revision');
+  await until(() => evaluate("location.hash === '#brew/offline-test/3'"), 'save exact experiment');
+  const afterExperiment = JSON.parse(await readStored(recipeKey)).recipes;
+  assert.deepEqual(afterExperiment, [
+    ...beforeExperiment,
+    { ...originalExperiment, revision: 3, temp_c: originalExperiment.temp_c - 1 }
+  ]);
+  assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
+
+  await click('a[href="#recipes"]');
+  await until(
+    () => loaded('.last-actual-brew a[href="#timer/offline-test/2"]'),
+    'still repeat revision 2'
+  );
+  await click('a[href="#brew/offline-test/2/experiment"]');
+  await until(() => loaded('#brew-experiment'), 'historical experiment');
+  assert.match(
+    await evaluate("document.querySelector('#brew-experiment').textContent"),
+    /A newer revision exists/
+  );
+  await fill('[aria-label="Temperature (°C)"]', String(originalExperiment.temp_c + 1));
+  await evaluate("document.querySelector('#brew-save-details').open = true");
+  assert.equal(await evaluate("document.querySelector('#brew-save-revision').hidden"), true);
+  await click('#brew-save-new');
+  await until(
+    () =>
+      evaluate("document.querySelector('#brew-save-status').textContent.includes('revision 1')"),
+    'save historical experiment as a copy'
+  );
+  const withCopy = JSON.parse(await readStored(recipeKey)).recipes;
+  const copied = withCopy.at(-1);
+  assert.notEqual(copied.recipe_slug, originalExperiment.recipe_slug);
+  assert.deepEqual(withCopy, [
+    ...afterExperiment,
+    {
+      ...originalExperiment,
+      revision: 1,
+      recipe_slug: copied.recipe_slug,
+      temp_c: originalExperiment.temp_c + 1
+    }
+  ]);
+  assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
+
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);
 
   console.log(
-    'Public PWA: online first visit, offline reload, local revisions, simulation, timer, Trash, backup import and restoration verified.'
+    'Public PWA: online first visit, offline reload, local revisions, simulation, timer, experiments, Trash, backup import and restoration verified.'
   );
 } finally {
   socket?.close();
