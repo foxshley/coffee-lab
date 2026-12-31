@@ -149,6 +149,32 @@ an error, not a reason to bypass a protection.
 - Keep the terminal interface, host preparation and target-specific operations
   separate. Reuse a deployment primitive when targets genuinely share it.
 
+## Dependency updates
+
+GitHub reads `.github/dependabot.yml` from the default branch. Dependabot
+submits weekly version updates to `staging`. Keep major releases
+separate from routine updates and review each pull request after CI passes.
+Security update pull requests target the default branch on GitHub.
+
+Keep dependency constraints and lockfiles together. Use full commit SHAs for
+GitHub Actions and image digests for containers. PostgreSQL image updates must
+match in both Compose files and the CI service definitions. Major PostgreSQL
+upgrades require a backup, migration and recovery test.
+
+Some build inputs need coordinated updates rather than independent version
+bumps:
+
+- Elixir, OTP and Node: update CI versions and Docker build images together.
+- Debian: update the builder and runtime image digests with their signed package
+  snapshot dates. Verify both Linux release architectures.
+- Hex, Rebar3, Tailwind, uv, Ruff, shfmt and Chrome: review the pinned versions
+  in the build, application and test configuration. Refresh the verified
+  checksums for downloaded tools when their versions change.
+
+Do not remove pins to resolve a failed dependency update. Run the relevant
+source checks and packaged browser tests before merging, then verify the
+staging deployment. See the [release build guide](deploy/build/README.md).
+
 ## Tests and review
 
 Write tests around observable behavior. Name each test after the case it

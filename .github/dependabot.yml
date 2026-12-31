@@ -1,0 +1,62 @@
+version: 2
+updates:
+  - package-ecosystem: mix
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      hex-patches:
+        patterns: ["*"]
+        update-types: [patch]
+
+  - package-ecosystem: npm
+    directory: /assets
+    target-branch: staging
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      frontend-patches:
+        patterns: ["*"]
+        update-types: [patch]
+      # Pre-1.0 minor releases may be breaking. Review them separately.
+      frontend-minors:
+        patterns: ["*"]
+        exclude-patterns: [three, "@types/three", esbuild, esbuild-svelte]
+        update-types: [minor]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      action-updates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Review base image updates with the corresponding runtime and archive pins.
+  - package-ecosystem: docker
+    directory: /deploy/build
+    target-branch: staging
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: docker-compose
+    directories: [/, /deploy/docker]
+    target-branch: staging
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    groups:
+      postgres-image:
+        patterns: [postgres]
+        group-by: dependency-name
+    ignore:
+      # Major database upgrades require an explicit migration and recovery plan.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
