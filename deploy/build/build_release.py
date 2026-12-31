@@ -3,14 +3,50 @@
 
 import argparse
 import hashlib
+import os
 import shutil
 import subprocess
 import tarfile
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = (
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "licenses/Apache-2.0.txt",
+    "licenses/GPL-3.0.txt",
+    "licenses/is-reference-3.0.3.txt",
+    "licenses/locate-character-3.0.0.txt",
+    "licenses/topbar-3.0.0.txt",
+    "licenses/runtime/elixir-1.20.5/LICENSE",
+    "licenses/runtime/elixir-1.20.5/LICENSES/Apache-2.0.txt",
+    "licenses/runtime/elixir-1.20.5/LICENSES/LicenseRef-elixir-trademark-policy.txt",
+    "licenses/runtime/elixir-1.20.5/LICENSES/LicenseRef-scancode-unicode.txt",
+    "licenses/runtime/otp-29.2.1/LICENSE.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/BSD-2-Clause.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/BSD-3-Clause.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-IETF-MIB.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-RSA-PKCS3.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-RSA-PKCS5v2-0.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-ietf-trust-AND-BSD-2-Clause.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-ietf-trust.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-ietf.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-w3c-docs-19990405.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/LicenseRef-scancode-wxwindows-free-doc-3.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/MIT.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/SGI-B-2.0.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/Unicode-3.0.txt",
+    "licenses/runtime/otp-29.2.1/LICENSES/W3C-19980720.txt",
+    "licenses/runtime/otp-29.2.1/erts/emulator/asmjit/LICENSE.md",
+    "licenses/runtime/otp-29.2.1/erts/emulator/ryu/LICENSE-Apache2",
+    "licenses/runtime/otp-29.2.1/erts/emulator/ryu/LICENSE-Boost",
+    "licenses/runtime/otp-29.2.1/erts/emulator/zstd/COPYING",
+    "licenses/runtime/otp-29.2.1/erts/emulator/zstd/LICENSE",
+    "licenses/runtime/otp-29.2.1/lib/eldap/LICENSE",
+    "licenses/runtime/otp-29.2.1/lib/stdlib/uc_spec/EastAsianWidth.txt.license",
+    "licenses/runtime/otp-29.2.1/lib/stdlib/uc_spec/UnicodeData.txt.license",
     "mix.exs",
     "mix.lock",
     "config/config.exs",
@@ -20,6 +56,8 @@ FILES = (
     "assets/package-lock.json",
     "assets/tsconfig.json",
     "assets/build.mjs",
+    "assets/legal.mjs",
+    "assets/source-offer.mjs",
     "priv/recipes/ud71_v1.json",
     "priv/recipes/water-model-v2.json",
     "priv/brews/observation-v1.json",
@@ -80,6 +118,39 @@ def stage(context: Path) -> None:
         shutil.copyfile(source, destination)
 
 
+def public_source_settings() -> dict[str, str]:
+    """Validate the nonsecret metadata shared by local and remote builders."""
+    settings = {}
+    if source := os.environ.get("COFFEE_LAB_SOURCE_URL"):
+        try:
+            url = urlsplit(source)
+            valid = (
+                url.scheme == "https"
+                and url.hostname
+                and not url.username
+                and not url.password
+                and not url.query
+                and not url.fragment
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("COFFEE_LAB_SOURCE_URL must be a public HTTPS URL without credentials")
+        settings["COFFEE_LAB_SOURCE_URL"] = source
+
+    if os.environ.get("COFFEE_LAB_REQUIRE_SOURCE") == "1":
+        settings["COFFEE_LAB_REQUIRE_SOURCE"] = "1"
+    return settings
+
+
+def source_build_args() -> list[str]:
+    """Forward only public source metadata into Docker."""
+    args = []
+    for name, value in public_source_settings().items():
+        args.extend(("--build-arg", f"{name}={value}"))
+    return args
+
+
 def verify(export: Path) -> None:
     """Reject invalid or incomplete archives before publishing the artifact."""
     bundle = export / "coffee-lab-linux-arm64.tar.gz"
@@ -96,6 +167,19 @@ def verify(export: Path) -> None:
         names = {Path(member.name) for member in archive.getmembers()}
     if Path("bin/coffee_lab") not in names or Path("releases/COOKIE") in names:
         raise ValueError("Release entrypoint missing, or generated COOKIE leaked")
+    legal_files = {
+        name.name
+        for name in names
+        if len(name.parts) == 6
+        and name.parts[0] == "lib"
+        and name.parts[1].startswith("coffee_lab-")
+        and name.parts[2:5] == ("priv", "static", "legal")
+    }
+    if (
+        Path("LICENSE") not in names
+        or not {"index.html", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"} <= legal_files
+    ):
+        raise ValueError("Release is missing its legal notices")
     if any(any(part.startswith(".env") for part in name.parts) for name in names):
         raise ValueError("Environment files are not allowed in the release")
 
@@ -141,6 +225,7 @@ def main() -> None:
                     "artifact",
                     "--progress",
                     "plain",
+                    *source_build_args(),
                     "--file",
                     str(context / "deploy/build/Dockerfile"),
                     "--output",

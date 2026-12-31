@@ -212,3 +212,27 @@ flow or integration. Review the changed code as a reader would: can the names,
 layout and comments explain the intended behavior on their own? Keep fixes
 small enough to review and note any tests or deployment targets that remain
 unverified.
+
+
+## Source and license
+
+Coffee Lab uses AGPL-3.0-only. Preserve the license and third-party notices in
+every distributed build. The official Render builds link to the deployed commit.
+
+When distributing a build or hosting a modified version, set
+`COFFEE_LAB_SOURCE_URL` to a public HTTPS address for that version's corresponding
+source, including the build scripts and dependencies needed to rebuild it. Set
+`COFFEE_LAB_REQUIRE_SOURCE=1` to reject a build without a source offer. The
+installer and native release builder accept both variables as build settings.
+
+Private local builds may omit the URL. Do not publish database contents, recipe
+data, credentials or private deployment configuration as source code.
+
+The server includes Anubis MCP under LGPLv3. Its locked Hex source archive is
+available from the legal page. To rebuild with a compatible modified copy,
+unpack the library source, replace its entry in `mix.exs` with a local
+`path:` dependency, and follow the standard Mix setup and release steps.
+When redistributing a build with a local Anubis dependency, set
+`COFFEE_LAB_DEP_SOURCE_URL_ANUBIS_MCP` to its exact public corresponding-source
+URL. Private local builds may omit it. Provide the corresponding source of any
+redistributed modified build.

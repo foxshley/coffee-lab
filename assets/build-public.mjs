@@ -1,11 +1,14 @@
 import { build } from 'esbuild';
 import sveltePlugin from 'esbuild-svelte';
+import { writeLegalDirectory } from './legal.mjs';
+import { writeSourceOffer } from './source-offer.mjs';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const assets = fileURLToPath(new URL('.', import.meta.url));
+const root = resolve(assets, '..');
 const output = resolve(assets, 'public-dist');
 const source = resolve(assets, 'public');
 const production = true;
@@ -72,6 +75,10 @@ for (const file of fontFiles) {
   await cp(resolve(assets, '../priv/static', file), resolve(output, file));
 }
 
+const legal = resolve(output, 'legal');
+const notices = await writeLegalDirectory({ root, output: legal, metafile: result.metafile });
+await writeSourceOffer({ root, output: legal, notices });
+
 const html = (await readFile(resolve(source, 'index.html'), 'utf8'))
   .replace('__STYLESHEET__', stylesheet)
   .replace('__SCRIPT__', script);
@@ -82,7 +89,9 @@ const files = [
   script,
   stylesheet,
   ...staticFiles.map((file) => '/' + file),
-  ...fontFiles.map((file) => '/' + file)
+  ...fontFiles.map((file) => '/' + file),
+  '/legal/index.html',
+  ...notices.map((file) => '/legal/' + file)
 ];
 const digest = createHash('sha256');
 

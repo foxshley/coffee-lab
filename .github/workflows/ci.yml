@@ -149,6 +149,8 @@ jobs:
       - name: Build Linux amd64 release image
         run: |
           docker build --platform linux/amd64 --target runtime \
+            --build-arg COFFEE_LAB_SOURCE_URL="https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}" \
+            --build-arg COFFEE_LAB_REQUIRE_SOURCE=1 \
             --file deploy/build/Dockerfile --tag coffee-lab-ci:package .
 
       - name: Smoke-test packaged server

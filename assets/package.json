@@ -1,13 +1,14 @@
 {
   "name": "coffee-lab-assets",
   "version": "0.1.0",
+  "license": "AGPL-3.0-only",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "tsx --test \"src/**/*.test.*\"",
-    "format": "prettier --plugin prettier-plugin-svelte --write \"src/**/*.{ts,svelte,mjs}\" build.mjs",
-    "format:check": "prettier --plugin prettier-plugin-svelte --check \"src/**/*.{ts,svelte,mjs}\" build.mjs",
+    "format": "prettier --plugin prettier-plugin-svelte --write \"src/**/*.{ts,svelte,mjs}\" build.mjs build-public.mjs legal.mjs source-offer.mjs",
+    "format:check": "prettier --plugin prettier-plugin-svelte --check \"src/**/*.{ts,svelte,mjs}\" build.mjs build-public.mjs legal.mjs source-offer.mjs",
     "build:public": "node build-public.mjs"
   },
   "dependencies": {

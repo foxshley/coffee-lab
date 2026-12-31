@@ -21,7 +21,7 @@ from typing import BinaryIO
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
-from deploy.build.build_release import ROOT, stage
+from deploy.build.build_release import ROOT, source_build_args, stage
 from deploy.errors import RecoveryRequired
 
 COMPOSE = ROOT / "deploy/docker/compose.yaml"
@@ -391,6 +391,7 @@ def build_image(settings: ContainerSettings) -> None:
             "build",
             "--target",
             "runtime",
+            *source_build_args(),
             "--load",
             "--tag",
             settings.image,
