@@ -19,7 +19,7 @@
       </p>
       <p class="library-note">
         {if @reference_mode,
-          do: "Using the reference recipe. Save it in Studio before recording a brew.",
+          do: "Using the reference recipe.",
           else: "Using revision #{@recipe["revision"]}."} Unsaved studio edits are not included.
       </p>
     </header>
@@ -38,6 +38,7 @@
       }
       data-recovery-scope={@recovery_scope}
       data-can-save={to_string(@can_save)}
+      data-save-recipe-url={@save_recipe_path}
       data-history-url={@history_path}
     >
       <section class="library-card timer-timeline">

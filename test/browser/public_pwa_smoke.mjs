@@ -206,6 +206,18 @@ try {
     await evaluate("document.querySelector('#brew-phase').textContent.trim()"),
     'V60 Daily'
   );
+  await click('#brew-real-timer');
+  await until(() => loaded('#reference-brew-notice'), 'reference practice guidance');
+  assert.match(
+    await evaluate("document.querySelector('#reference-brew-notice').textContent"),
+    /Practice timer/
+  );
+  assert.equal(
+    await evaluate("document.querySelector('#reference-brew-notice a').getAttribute('href')"),
+    '#brew'
+  );
+  await click('#reference-brew-notice a');
+  await until(ready, 'return to Studio for saving');
   await screenshot('public-desktop');
   await evaluate("document.querySelector('#brew-draft-details').open=true");
   await until(
@@ -1467,7 +1479,7 @@ try {
   await click('#brew-save-new');
   await until(
     () =>
-      evaluate("document.querySelector('#brew-save-status').textContent.includes('revision 1')"),
+      evaluate("document.querySelector('#brew-save-toast')?.textContent.includes('Revision 1')"),
     'automatic recipe identity saved offline'
   );
   const stored = JSON.parse(await readStored(recipeKey)).recipes.find(
@@ -1477,8 +1489,14 @@ try {
   assert.match(stored.recipe_slug, /^cafe-test-[a-z0-9]+$/);
   assert.ok(stored.recipe_slug.length <= 80);
 
+  // Confirmed save closes the drawer, restores focus, and shows the toast.
+  assert.equal(await evaluate("document.querySelector('#brew-save-details').open"), false);
+  assert.equal(await evaluate('document.activeElement.id'), 'brew-save-summary');
+  assert.equal(
+    await evaluate("document.querySelector('#brew-save-toast a').getAttribute('href')"),
+    '#recipes'
+  );
   // Incomplete drawdown text must count as an unsaved change.
-  await click('#brew-save-details .inspector-close');
   await click('#brew-pour-details > summary');
   await fill('#brew_target_min', '2');
   await click('#brew-pour-details .inspector-close');
@@ -1503,6 +1521,8 @@ try {
       ),
     'reject unchanged experiment'
   );
+  assert.equal(await evaluate("document.querySelector('#brew-save-details').open"), true);
+  assert.equal(await evaluate("!!document.querySelector('#brew-save-toast')"), false);
   assert.deepEqual(JSON.parse(await readStored(recipeKey)).recipes, beforeExperiment);
   await click('#brew-save-details .inspector-close');
   await fill('[aria-label="Temperature (°C)"]', String(originalExperiment.temp_c - 1));
@@ -1533,7 +1553,7 @@ try {
   await click('#brew-save-new');
   await until(
     () =>
-      evaluate("document.querySelector('#brew-save-status').textContent.includes('revision 1')"),
+      evaluate("document.querySelector('#brew-save-toast')?.textContent.includes('Revision 1')"),
     'save historical experiment as a copy'
   );
   const withCopy = JSON.parse(await readStored(recipeKey)).recipes;

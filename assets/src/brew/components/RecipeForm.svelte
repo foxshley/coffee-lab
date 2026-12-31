@@ -55,6 +55,7 @@
   let form: HTMLFormElement;
   let warning: HTMLElement;
   let startButton: HTMLButtonElement;
+  let savePanel: HTMLDetailsElement;
   let feedback = $derived(feedbackForDraft(draft, fields, error));
   let repair = $derived(feedback?.kind === 'water-mismatch' ? feedback : null);
   let grindUnit = $derived(grinderSettingUnit(draft.grinder, draft.grindUnit));
@@ -63,6 +64,16 @@
   );
 
   onMount(() => mountInspectorNavigation(form));
+
+  $effect(() => {
+    if (!saveState.saved || !savePanel?.open) return;
+
+    const restoreFocus =
+      savePanel.contains(document.activeElement) || document.activeElement === document.body;
+    savePanel.open = false;
+    // The compact inspector releases its modal background on closure.
+    if (restoreFocus) void tick().then(() => savePanel?.querySelector('summary')?.focus());
+  });
 
   async function focusWarning() {
     await tick();
@@ -314,8 +325,8 @@
     <PourSettings bind:draft />
     <ModelSettings bind:fields {draft} />
 
-    <details class="brew-details" id="brew-save-details" name="brew-tools">
-      <summary>{canSave ? 'Save' : 'Preview'}</summary>
+    <details class="brew-details" id="brew-save-details" name="brew-tools" bind:this={savePanel}>
+      <summary id="brew-save-summary">{canSave ? 'Save' : 'Preview'}</summary>
 
       <section class="brew-detail-body brew-inspector" aria-label="Save recipe">
         <InspectorHeading title={canSave ? 'Save recipe' : 'Preview'} />
@@ -392,18 +403,7 @@
             </button>
           </div>
           <p id="brew-save-status" role="status">
-            {saveState.message}
-            {#if saveState.saved}
-              <a
-                data-phx-link={localLibrary ? undefined : 'redirect'}
-                data-phx-link-state={localLibrary ? undefined : 'push'}
-                href={localLibrary
-                  ? '#recipes'
-                  : `/recipes/${encodeURIComponent(saveState.saved.recipe_slug)}?revision=${saveState.saved.revision}`}
-              >
-                View saved history ↗
-              </a>
-            {/if}
+            {saveState.saved ? '' : saveState.message}
           </p>
         </div>
       </section>

@@ -59,6 +59,14 @@
   </header>
 
   <div id="brew-timer">
-    <BrewTimer {controller} recipe={selected} {steps} {canSave} historyUrl="#recipes" />
+    <BrewTimer
+      {controller}
+      recipe={selected}
+      {steps}
+      {canSave}
+      historyUrl="#recipes"
+      saveRecipeUrl={saved ? undefined : '#brew'}
+      localLibrary
+    />
   </div>
 </main>

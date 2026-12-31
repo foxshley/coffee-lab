@@ -10,9 +10,19 @@
     steps: readonly TimerStep[];
     canSave: boolean;
     historyUrl: string;
+    saveRecipeUrl?: string;
+    localLibrary?: boolean;
   }
 
-  let { controller, recipe, steps, canSave, historyUrl }: Props = $props();
+  let {
+    controller,
+    recipe,
+    steps,
+    canSave,
+    historyUrl,
+    saveRecipeUrl,
+    localLibrary = false
+  }: Props = $props();
 
   let view = $state.raw(untrack(() => controller.snapshot()));
   let current = $derived(view.activeStep < 0 ? undefined : steps[view.activeStep]);
@@ -33,6 +43,28 @@
     };
   });
 </script>
+
+{#if !canSave}
+  <section class="library-card" id="reference-brew-notice">
+    <h2>Practice timer</h2>
+    {#if saveRecipeUrl}
+      <p>
+        Finish a practice brew without saving, or save a recipe in Studio first to record
+        observations.
+      </p>
+      <a
+        class="library-button library-primary"
+        data-phx-link={localLibrary ? undefined : 'redirect'}
+        data-phx-link-state={localLibrary ? undefined : 'push'}
+        href={saveRecipeUrl}
+      >
+        Open Studio to save a recipe
+      </a>
+    {:else}
+      <p>This preview does not save brew observations.</p>
+    {/if}
+  </section>
+{/if}
 
 <section class="timer-layout" aria-label="Brew timer">
   <div class="timer-readout">
@@ -145,9 +177,5 @@
     </ol>
   </div>
 </section>
-
-{#if !canSave}
-  <p class="library-notice">Save the reference recipe before recording a brew.</p>
-{/if}
 
 <BrewLogForm {controller} {view} plannedDose={recipe.coffee_g} {historyUrl} />

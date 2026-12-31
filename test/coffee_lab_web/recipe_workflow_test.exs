@@ -185,6 +185,7 @@ defmodule CoffeeLabWeb.RecipeWorkflowTest do
 
     assert {:ok, reference, _html} = live(conn, ~p"/timer")
     assert has_element?(reference, "#brew-timer-interactive[data-can-save=false]")
+    assert has_element?(reference, ~s(#brew-timer-interactive[data-save-recipe-url="/brew"]))
     assert has_element?(reference, ".library-heading", "Using the reference recipe")
     assert has_element?(reference, ~s(.app-nav-tab[href="/brew"]))
 

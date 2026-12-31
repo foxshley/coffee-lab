@@ -102,6 +102,7 @@ defmodule CoffeeLabWeb.TimerLive do
       pour_steps: pour_steps(recipe["pours"]),
       reference_mode: reference_mode,
       can_save: not reference_mode,
+      save_recipe_path: if(reference_mode and Recipes.persistence_available?(), do: ~p"/brew"),
       revision_identity: revision_identity,
       recovery_scope:
         if(reference_mode,

@@ -619,15 +619,17 @@ try {
     await click('#brew-save-new');
     await until(
       () =>
-        evaluate(`document.querySelector('#brew-save-status').textContent.includes('revision 1')`),
+        evaluate(`document.querySelector('#brew-save-toast')?.textContent.includes('Revision 1')`),
       'new recipe saved'
     );
 
     assert.equal(
-      await evaluate(`document.querySelector('#brew-save-status a').getAttribute('href')`),
+      await evaluate(`document.querySelector('#brew-save-toast a').getAttribute('href')`),
       `/recipes/${slug}?revision=1`
     );
 
+    assert.equal(await evaluate("document.querySelector('#brew-save-details').open"), false);
+    await evaluate("document.querySelector('#brew-save-details').open = true");
     await fill('#brew-new-slug', `${slug}-copy-not-selected`);
     await fill('#brew_title', 'Edited browser test');
     await fill('[data-model-param="assumed_pour_rate_g_s"]', '9.1');
@@ -1143,7 +1145,7 @@ try {
     await until(
       () =>
         evaluate(
-          `document.querySelector('#brew-save-status a')?.getAttribute('href') === '/recipes/${slug}?revision=3'`
+          `document.querySelector('#brew-save-toast a')?.getAttribute('href') === '/recipes/${slug}?revision=3'`
         ),
       'primary Save changes appends a version to the original recipe'
     );

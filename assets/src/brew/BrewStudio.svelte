@@ -23,6 +23,7 @@
   import { PlaybackClock } from './state/playback';
   import { createRecipeSaver, type SaveRecipe, type SaveState } from './transport/recipe-save';
   import RecipeForm from './components/RecipeForm.svelte';
+  import SaveToast from './components/SaveToast.svelte';
   import PlaybackControls from './components/PlaybackControls.svelte';
   import type { Catalog } from './domain/catalog';
   import BrewExperiment from './components/BrewExperiment.svelte';
@@ -324,11 +325,11 @@
 
     // Links remain native anchors. Reuse the same element after saving so that
     // Timer resolves to the new revision rather than the original one.
-    const isHistoryLink = Boolean(link.closest('#brew-save-status'));
+    const isHistoryLink = Boolean(link.closest('#brew-save-toast'));
     if (
       !guardNavigation(() => {
         const updatedLink = isHistoryLink
-          ? document.querySelector<HTMLAnchorElement>('#brew-save-status a')
+          ? document.querySelector<HTMLAnchorElement>('#brew-save-toast a')
           : null;
         if (updatedLink) updatedLink.click();
         else if (link.isConnected) link.click();
@@ -505,6 +506,17 @@
     <span>Water balance, not measured flow</span>
   </div>
 </section>
+
+{#if saveState.saved}
+  {#key saveState.saved}
+    <SaveToast
+      recipe={saveState.saved}
+      {localLibrary}
+      message={saveState.message}
+      onDismiss={() => focus('brew-save-summary')}
+    />
+  {/key}
+{/if}
 
 {#if pendingNavigation}
   <DraftLeaveDialog

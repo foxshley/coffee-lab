@@ -25,7 +25,8 @@ export const BrewTimer = {
     const token = {};
     mounting.set(this.el, token);
 
-    const { recipe, pourSteps, canSave, historyUrl, recoveryScope } = this.el.dataset;
+    const { recipe, pourSteps, canSave, historyUrl, recoveryScope, saveRecipeUrl } =
+      this.el.dataset;
 
     if (!recipe || !pourSteps || !historyUrl) {
       throw new Error('Missing timer recipe or route data.');
@@ -56,7 +57,14 @@ export const BrewTimer = {
 
     const component = mount(BrewTimerComponent, {
       target: this.el,
-      props: { controller, recipe: selected, steps, canSave: saveEnabled, historyUrl }
+      props: {
+        controller,
+        recipe: selected,
+        steps,
+        canSave: saveEnabled,
+        historyUrl,
+        saveRecipeUrl
+      }
     });
 
     timers.set(this.el, {

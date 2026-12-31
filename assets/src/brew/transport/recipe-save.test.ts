@@ -70,3 +70,34 @@ test('dispose ignores late acknowledgements and prevents further saves', () => {
   assert.equal(requests.length, 1);
   assert.equal(states.length, 1);
 });
+
+test('only a confirmed retry receipt reports success after a lost acknowledgement', async () => {
+  const requests: { payload: SaveRequest; reply: (value: SaveReply) => void }[] = [];
+  const states: SaveState[] = [];
+  const saver = createRecipeSaver(
+    (payload, reply) => {
+      requests.push({ payload, reply });
+    },
+    (state) => states.push(state),
+    { timeoutMs: 10, requestId: () => 'retry-receipt' }
+  );
+
+  try {
+    saver.save(recipe, 1);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(states.at(-1)?.pending, false);
+    assert.equal(states.at(-1)?.saved, undefined);
+
+    saver.save(recipe, 1);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[0].payload, requests[1].payload);
+    const saved = { ...recipe, revision: 2 };
+    requests[0].reply({ ok: true, recipe: saved });
+    assert.equal(states.at(-1)?.pending, true);
+    requests[1].reply({ ok: true, recipe: saved });
+    assert.deepEqual(states.at(-1)?.saved, saved);
+    assert.equal(states.filter((state) => state.saved).length, 1);
+  } finally {
+    saver.dispose();
+  }
+});
