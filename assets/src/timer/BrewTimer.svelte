@@ -82,6 +82,33 @@
         {canSave ? 'Finish & log' : 'Finish'}
       </button>
     </div>
+    {#if view.canMarkMeasurement && !view.logVisible}
+      <div class="library-actions mt-3">
+        <button
+          type="button"
+          class="library-button library-quiet"
+          onclick={() => controller.markMeasurement('surface_clear_s')}
+        >
+          Mark surface clear
+        </button>
+        <button
+          type="button"
+          class="library-button library-quiet"
+          onclick={() => controller.markMeasurement('beverage_at_s')}
+        >
+          Capture beverage time
+        </button>
+      </div>
+      <p class="library-note" role="status">
+        Surface clear: {view.measurements.surface_clear_s || 'Not marked'}{view.measurements
+          .surface_clear_s
+          ? ' s'
+          : ''} · Beverage time: {view.measurements.beverage_at_s || 'Not marked'}{view.measurements
+          .beverage_at_s
+          ? ' s'
+          : ''}
+      </p>
+    {/if}
   </div>
 
   <div class="timer-timeline">

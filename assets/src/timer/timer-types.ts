@@ -64,6 +64,7 @@ export interface TimerView {
   toggleLabel: 'Start' | 'Pause' | 'Resume';
   canToggle: boolean;
   canFinish: boolean;
+  canMarkMeasurement: boolean;
   canReset: boolean;
   resetLabel: 'Reset' | 'New brew';
   logVisible: boolean;

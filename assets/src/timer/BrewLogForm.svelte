@@ -33,6 +33,28 @@
     measurement is taken.
   </p>
 
+  {#if view.canMarkMeasurement}
+    <div class="library-actions">
+      <button
+        type="button"
+        class="library-button library-quiet"
+        onclick={() => controller.markMeasurement('surface_clear_s')}
+      >
+        Mark surface clear
+      </button>
+      <button
+        type="button"
+        class="library-button library-quiet"
+        onclick={() => controller.markMeasurement('beverage_at_s')}
+      >
+        Capture beverage time
+      </button>
+    </div>
+    <p class="library-note">
+      Markers use time since brew start, including pauses. You can edit or clear them below.
+    </p>
+  {/if}
+
   <form id="timer-form" class="timer-form" onsubmit={submit}>
     <p>Planned recipe dose: {plannedDose} g. Confirm your actual dose manually if known.</p>
 

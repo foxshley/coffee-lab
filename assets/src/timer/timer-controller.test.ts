@@ -352,3 +352,43 @@ test('extended measurements remain exact through timeout and retry', async () =>
   await second;
   controller.dispose();
 });
+
+test('physical markers include pauses and continue after finish, while elapsed time stays active', () => {
+  const f = fixture();
+  const controller = f.create();
+  controller.markMeasurement('surface_clear_s');
+  assert.equal(controller.snapshot().measurements.surface_clear_s, '');
+  controller.toggle();
+  f.advance(3000);
+  controller.toggle();
+  f.advance(9300);
+  f.setWallClock('2027-01-01T00:00:00Z');
+  controller.markMeasurement('surface_clear_s');
+  assert.equal(controller.snapshot().measurements.surface_clear_s, '12.3');
+  controller.finish();
+  f.advance(2700);
+  controller.markMeasurement('beverage_at_s');
+  assert.equal(controller.snapshot().measurements.beverage_at_s, '15.0');
+  assert.equal(controller.snapshot().elapsed, '0:03');
+  controller.reset();
+  assert.equal(controller.snapshot().canMarkMeasurement, false);
+  assert.equal(controller.snapshot().measurements.surface_clear_s, '');
+});
+
+test('markers cannot alter a submitted or recovered attempt', async () => {
+  const f = fixture();
+  const controller = f.create();
+  controller.toggle();
+  f.advance(10000);
+  controller.markMeasurement('surface_clear_s');
+  controller.finish();
+  void controller.submit();
+  assert.equal(f.requests.length, 1);
+  f.advance(1000);
+  controller.markMeasurement('surface_clear_s');
+  assert.equal(controller.snapshot().measurements.surface_clear_s, '10.0');
+  const restored = f.create();
+  assert.equal(restored.snapshot().canMarkMeasurement, false);
+  restored.markMeasurement('surface_clear_s');
+  assert.equal(Number(restored.snapshot().measurements.surface_clear_s), 10);
+});

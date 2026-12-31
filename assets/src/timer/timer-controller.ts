@@ -41,6 +41,8 @@ export function createTimerController(options: TimerOptions) {
   // Never infer elapsed time from a wall-clock timestamp.
   let offset = log.restoredTiming?.elapsedMs ?? 0;
   let started: number | null = null;
+  // A separate clock includes pauses and continues after Finish until submission.
+  let physicalStart: number | null = null;
   let startedAt: string | null = log.restoredTiming?.startedAt ?? null;
   let finished = log.restoredTiming !== null;
   let disposed = false;
@@ -64,6 +66,7 @@ export function createTimerController(options: TimerOptions) {
       toggleLabel: started !== null ? 'Pause' : startedAt ? 'Resume' : 'Start',
       canToggle: !finished,
       canFinish: startedAt !== null && !finished,
+      canMarkMeasurement: canSave && physicalStart !== null && !logView.measurementsLocked,
       logVisible: finished && canSave,
       canSubmit: finished && logView.canSubmit
     };
@@ -107,8 +110,12 @@ export function createTimerController(options: TimerOptions) {
     if (finished || disposed) return;
 
     if (started === null) {
-      startedAt ??= environment.wallClockNow();
-      started = environment.monotonicNow();
+      const now = environment.monotonicNow();
+      if (startedAt === null) {
+        startedAt = environment.wallClockNow();
+        physicalStart = now;
+      }
+      started = now;
     } else {
       pause();
     }
@@ -130,8 +137,18 @@ export function createTimerController(options: TimerOptions) {
     offset = 0;
     started = null;
     startedAt = null;
+    physicalStart = null;
     finished = false;
     publish();
+  }
+
+  function markMeasurement(field: 'surface_clear_s' | 'beverage_at_s'): void {
+    if (!canSave || disposed || physicalStart === null || log.snapshot().measurementsLocked) return;
+
+    // Never convert wall-clock changes or restored active elapsed time into a physical timestamp.
+    const seconds = (environment.monotonicNow() - physicalStart) / 1000;
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds > 86_400) return;
+    log.setMeasurement(field, (Math.round(seconds * 10) / 10).toFixed(1));
   }
 
   async function submit(): Promise<void> {
@@ -153,6 +170,7 @@ export function createTimerController(options: TimerOptions) {
     toggle,
     finish,
     reset,
+    markMeasurement,
     setMeasurement: log.setMeasurement,
     setDetails: log.setDetails,
     setDetailError: log.setDetailError,
