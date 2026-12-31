@@ -851,17 +851,20 @@ try {
       await click('#timer-finish');
       await until(() => shot('#timer-log'), 'timer log form available');
       await evaluate(
-        "[...document.querySelectorAll('#timer-log button')].find(button => button.textContent.trim() === 'Mark surface clear').click()"
+        "[...document.querySelectorAll('.timer-markers button')].find(button => button.textContent.trim() === 'Mark surface clear').click()"
       );
       assert.ok(Number(await evaluate("document.querySelector('#log_surface_clear_s').value")) > 0);
       await evaluate(
-        "[...document.querySelectorAll('#timer-log button')].find(button => button.textContent.trim() === 'Capture beverage time').click()"
+        "[...document.querySelectorAll('.timer-markers button')].find(button => button.textContent.trim() === 'Capture beverage time').click()"
       );
       assert.ok(Number(await evaluate("document.querySelector('#log_beverage_at_s').value")) > 0);
+      assert.equal(await evaluate("document.querySelector('#advanced-measurements').open"), false);
+      await click('#advanced-measurements > summary');
       await fill('#log_beverage_g', '50');
       await fill('#log_tds_percent', '1.5');
       await fill('#log_tasting_notes', 'Disposable browser test');
       await fill('#log_actual_dose_g', '0.1');
+      await click('#advanced-measurements > summary');
       await click('#timer-save');
       await until(
         () =>
@@ -870,6 +873,7 @@ try {
           ),
         'impossible yield rejected'
       );
+      assert.equal(await evaluate("document.querySelector('#advanced-measurements').open"), true);
       await fill('#log_actual_dose_g', '6');
       await fill('#log_actual_water_g', '70');
       await fill('#log_actual_temp_c', '87');
@@ -1002,6 +1006,7 @@ try {
       await click('#timer-toggle');
       await sleep(1100);
       await click('#timer-finish');
+      await click('#advanced-measurements > summary');
       await fill('#log_beverage_g', '50');
       await fill('#log_tds_percent', '1.5');
       await click('#timer-save');

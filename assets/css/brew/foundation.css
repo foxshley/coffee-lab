@@ -286,7 +286,7 @@
   .brew-grid {
     gap: 5px;
   }
-  :is(.brew-detail-body, .timer-form) > .brew-grid {
+  :is(.brew-detail-body, .timer-advanced-body) > .brew-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .brew-pour-fields {

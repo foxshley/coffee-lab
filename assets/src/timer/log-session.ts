@@ -36,6 +36,7 @@ export function createLogSession(
   let cancelAcknowledgement: (() => void) | null = null;
   let status = recovery?.warning ?? '';
   let detailError = '';
+  let validationError = false;
   let generation = 0;
   let disposed = false;
 
@@ -95,6 +96,7 @@ export function createLogSession(
         attempt && !saved && ready ? ('Retry same log' as const) : ('Save brew log' as const),
       measurements: { ...measurements },
       details: structuredClone(details),
+      advancedError: Boolean(detailError || validationError),
       status: detailError || status
     };
   }
@@ -135,6 +137,7 @@ export function createLogSession(
     measurements = emptyMeasurements();
     details = { measured_pours: null, scale_trace: null };
     detailError = '';
+    validationError = false;
     status = recovery?.warning ?? '';
 
     return !disposed;
@@ -268,7 +271,9 @@ export function createLogSession(
 
     try {
       next = previous ?? makeAttempt(startedAt, elapsedSeconds);
+      validationError = false;
     } catch (error) {
+      validationError = true;
       status =
         error instanceof Error
           ? 'Check the log values: ' + error.message

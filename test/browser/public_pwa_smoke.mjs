@@ -1170,12 +1170,19 @@ try {
     () => evaluate("document.querySelector('#timer-cue').textContent === 'Brew finished'"),
     'timer finished'
   );
+  assert.equal(await evaluate("document.querySelector('#advanced-measurements').open"), false);
+  await screenshot('public-quick-log-mobile');
   await evaluate(
-    "[...document.querySelectorAll('#timer-log button')].find(button => button.textContent.trim() === 'Mark surface clear').click()"
+    "[...document.querySelectorAll('.timer-markers button')].find(button => button.textContent.trim() === 'Mark surface clear').click()"
   );
   assert.ok(Number(await evaluate("document.querySelector('#log_surface_clear_s').value")) > 0);
+  await click('#advanced-measurements > summary');
   await fill('#log_surface_clear_s', '95');
   await fill('#log_beverage_at_s', '100');
+  await fill('#log_actual_dose_g', '-1');
+  await click('#advanced-measurements > summary');
+  await click('#timer-save');
+  assert.equal(await evaluate("document.querySelector('#advanced-measurements').open"), true);
   await fill('#log_actual_dose_g', '10');
   await fill('#log_actual_water_g', '50');
   await fill('#log_beverage_g', '36');
@@ -1569,6 +1576,49 @@ try {
     }
   ]);
   assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
+
+  // A quick log should never manufacture missing observations.
+  await click('a[href="#recipes"]');
+  await until(() => loaded('a[href="#timer/offline-test/2"]'), 'repeat recipe available');
+  await click('a[href="#timer/offline-test/2"]');
+  await until(() => loaded('#timer-toggle'), 'quick timer');
+  await click('#timer-reset');
+  await until(() => evaluate("!document.querySelector('#timer-toggle').disabled"), 'new brew');
+  await click('#timer-toggle');
+  await sleep(1100);
+  await click('#timer-finish');
+  assert.equal(await evaluate("document.querySelector('#advanced-measurements').open"), false);
+  await fill('#log_tasting_notes', 'Synthetic quick log');
+  await evaluate(`(() => {
+    const rating = document.querySelector('#log_rating');
+    rating.value = '4';
+    rating.dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
+  await click('#timer-save');
+  await until(
+    () =>
+      evaluate(
+        "document.querySelector('#timer-log-status').textContent.includes('Saved actual brew')"
+      ),
+    'quick log saved'
+  );
+  const quickJournal = JSON.parse(await readStored('coffee-lab.public.brews.v1'));
+  const quick = quickJournal.brews.find(
+    (brew) => brew.observation.tasting_notes === 'Synthetic quick log'
+  );
+  assert.equal(quick.observation.rating, '4');
+  for (const field of [
+    'actual_dose_g',
+    'actual_water_g',
+    'actual_temp_c',
+    'surface_clear_s',
+    'beverage_g',
+    'beverage_at_s',
+    'tds_percent',
+    'measured_pours',
+    'scale_trace'
+  ])
+    assert.equal(quick.observation[field], null);
 
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);

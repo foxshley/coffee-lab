@@ -73,5 +73,6 @@ export interface TimerView {
   saveLabel: 'Save brew log' | 'Retry same log';
   measurements: Readonly<Measurements>;
   details: Readonly<ObservationDetails>;
+  advancedError: boolean;
   status: string;
 }

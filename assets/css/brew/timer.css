@@ -153,6 +153,37 @@
   margin: 12px 0;
 }
 
+.timer-advanced {
+  border-top: 1px solid var(--brew-line);
+  border-bottom: 1px solid var(--brew-line);
+  padding-block: var(--brew-space-md);
+}
+
+.timer-advanced > summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+
+.timer-advanced > summary .library-note {
+  font-weight: 400;
+  margin-left: 8px;
+}
+
+.timer-advanced-body {
+  display: grid;
+  gap: var(--brew-space-md);
+  padding-top: var(--brew-space-md);
+}
+
+.timer-markers {
+  justify-content: center;
+  margin-top: var(--brew-space-md);
+}
+
+.timer-log-status {
+  margin: 0;
+}
+
 #brew-timer [hidden] {
   display: none !important;
 }

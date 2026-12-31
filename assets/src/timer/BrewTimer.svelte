@@ -114,8 +114,8 @@
         {canSave ? 'Finish & log' : 'Finish'}
       </button>
     </div>
-    {#if view.canMarkMeasurement && !view.logVisible}
-      <div class="library-actions mt-3">
+    {#if view.canMarkMeasurement}
+      <div class="library-actions timer-markers">
         <button
           type="button"
           class="library-button library-quiet"
@@ -139,6 +139,9 @@
           .beverage_at_s
           ? ' s'
           : ''}
+      </p>
+      <p class="library-note">
+        Markers include pauses. Beverage time requires a measured beverage mass.
       </p>
     {/if}
   </div>
