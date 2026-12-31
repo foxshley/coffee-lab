@@ -5,6 +5,7 @@ on:
     branches: [main, staging]
   push:
     branches: [main, staging]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -261,3 +262,40 @@ jobs:
           test "$SOURCE_RESULT" = success
           test "$SERVER_RESULT" = success
           test "$OFFLINE_RESULT" = success
+
+  production:
+    name: Request production deployments
+    needs: gate
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: production
+    concurrency:
+      group: production-deployment
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify the release tag matches main and app versions
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${RELEASE_TAG#v}"
+          grep -Fxq "      version: \"$version\"," mix.exs
+          python3 -c 'import json, sys; assert json.load(open("assets/package.json"))["version"] == sys.argv[1]' "$version"
+          # Use the checked-out commit, including for annotated tags.
+          commit="$(git rev-parse HEAD)"
+          main="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          test "$commit" = "$main"
+          echo "RELEASE_COMMIT=$commit" >> "$GITHUB_ENV"
+
+      - name: Request both Render deployments
+        env:
+          RENDER_SERVER_DEPLOY_HOOK: ${{ secrets.RENDER_SERVER_DEPLOY_HOOK }}
+          RENDER_OFFLINE_DEPLOY_HOOK: ${{ secrets.RENDER_OFFLINE_DEPLOY_HOOK }}
+        run: |
+          python3 scripts/request_render_deploy.py

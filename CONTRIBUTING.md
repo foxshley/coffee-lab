@@ -175,6 +175,20 @@ Do not remove pins to resolve a failed dependency update. Run the relevant
 source checks and packaged browser tests before merging, then verify the
 staging deployment. See the [release build guide](deploy/build/README.md).
 
+## Releases
+
+Promote a verified staging commit to `main`. Create a signed `vX.Y.Z` tag on
+that commit, matching the application and frontend package versions.
+Pushing the tag runs the full CI suite again and requests the exact commit
+from both production Render services. Only the tag-restricted GitHub Actions
+production environment holds the two deploy hook secrets.
+
+Keep automatic branch deploys disabled for production. Confirm both services
+are live at the tagged commit before publishing the GitHub release notes.
+A successful hook request is not proof that the build completed. If a request
+fails or its outcome is uncertain, inspect Render before retrying. Never move
+an existing release tag or replay both hooks blindly after a partial deployment.
+
 ## Tests and review
 
 Write tests around observable behavior. Name each test after the case it
