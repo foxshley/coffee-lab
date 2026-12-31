@@ -356,7 +356,12 @@ try {
     ]);
     assert.deepEqual(firstBackup, secondBackup);
     assert.equal(JSON.parse(firstBackup[1]).brews.length, 4 + 2 * (index + 1));
-    assert.equal(JSON.parse(firstBackup[0]).recipes.filter(recipe => recipe.recipe_slug.startsWith('stress-')).length, 2 * (index + 1));
+    assert.equal(
+      JSON.parse(firstBackup[0]).recipes.filter((recipe) =>
+        recipe.recipe_slug.startsWith('stress-')
+      ).length,
+      2 * (index + 1)
+    );
   }
   const durableBackup = await second('harness.backup()');
   await assert.rejects(first('harness.abortWrite()'), /Deliberate transaction failure/);

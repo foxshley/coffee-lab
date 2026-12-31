@@ -117,7 +117,11 @@ for a new brew.
 
 ## Tests
 
-Style checks require uv, Prettier 3.10.2 and shfmt 3.14.1.
+CI runs style and source tests, the Linux amd64 server release browser test,
+and the offline browser test. The CI gate requires all three jobs to pass.
+
+Style checks require uv, the locked frontend dependencies and shfmt 3.14.1.
+Add `assets/node_modules/.bin` to PATH for the CSS and browser-script formatter.
 
 ```sh
 scripts/check.sh --style

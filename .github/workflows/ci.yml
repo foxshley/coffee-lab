@@ -1,0 +1,226 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main, staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    name: Source checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_USER: coffee_lab
+          POSTGRES_PASSWORD: ci-disposable-postgres-password-not-for-production
+        ports:
+          - "127.0.0.1:55483:5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U coffee_lab"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      COFFEE_LAB_TEST_DB_PORT: '55483'
+      COFFEE_LAB_TEST_DB_PASSWORD: ci-disposable-postgres-password-not-for-production
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: '29.2.1'
+          elixir-version: '1.20.5'
+          install-hex: false
+          install-rebar: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.2'
+
+      - name: Install pinned build tools
+        run: |
+          mix local.hex 2.8.0 --force
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 https://github.com/erlang/rebar3/releases/download/3.28.0/rebar3 -o "$RUNNER_TEMP/bin/rebar3"
+          echo "5a28b1cca082d3b023ec0f5df9d9f9d52557036c6f2a21c1ffa11b93a984dd42  $RUNNER_TEMP/bin/rebar3" | sha256sum -c -
+          curl -fsSL --retry 3 https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_amd64 -o "$RUNNER_TEMP/bin/shfmt"
+          echo "76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf  $RUNNER_TEMP/bin/shfmt" | sha256sum -c -
+          chmod 755 "$RUNNER_TEMP/bin/rebar3" "$RUNNER_TEMP/bin/shfmt"
+          echo "MIX_REBAR3=$RUNNER_TEMP/bin/rebar3" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          python -m pip install uv==0.13.12
+
+      - name: Install locked dependencies
+        run: |
+          mix deps.get --check-locked
+          npm --prefix assets ci --no-audit --no-fund
+          echo "$GITHUB_WORKSPACE/assets/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Style and full source tests
+        run: |
+          scripts/check.sh --style
+          scripts/check.sh --full
+
+      - name: Synthetic MCP OAuth smoke test
+        env:
+          COFFEE_LAB_NO_DB: '1'
+          MIX_ENV: dev
+        run: |
+          mix compile --warnings-as-errors
+          python scripts/mcp_oauth_smoke.py
+
+  server:
+    name: Server package and browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_USER: coffee_lab
+          POSTGRES_PASSWORD: ci-disposable-postgres-password-not-for-production
+          POSTGRES_DB: coffee_lab_package
+        ports:
+          - "127.0.0.1:55484:5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U coffee_lab -d coffee_lab_package"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+
+      - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        id: chrome
+        with:
+          chrome-version: '159.0.8154.112'
+
+      - name: Build Linux amd64 release image
+        run: |
+          docker build --platform linux/amd64 --target runtime \
+            --file deploy/build/Dockerfile --tag coffee-lab-ci:package .
+
+      - name: Smoke-test packaged server
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+          BREW_TEST_SAVE: '1'
+          BREW_TEST_PHASE5: '1'
+          BREW_TEST_RECOVERY: '1'
+          BREW_WAIT_TIMEOUT_MS: '30000'
+          BREW_CDP_TIMEOUT_MS: '15000'
+          DATABASE_URL: ecto://coffee_lab:ci-disposable-postgres-password-not-for-production@127.0.0.1:55484/coffee_lab_package
+          PHX_HOST: 127.0.0.1
+          PORT: '4187'
+          PHX_SERVER: 'true'
+          COFFEE_LAB_WEB_MODE: local
+          COFFEE_LAB_LOCAL_MCP: '0'
+          COFFEE_LAB_CLOUD_MCP: '0'
+        run: |
+          export SECRET_KEY_BASE="$(openssl rand -hex 64)"
+          export RELEASE_COOKIE="$(openssl rand -hex 32)"
+          echo "::add-mask::$SECRET_KEY_BASE"
+          echo "::add-mask::$RELEASE_COOKIE"
+
+          # Linux host networking keeps the release on its own loopback trust boundary.
+          docker run --detach --name coffee-lab-ci-package --network host \
+            --env DATABASE_URL --env SECRET_KEY_BASE --env RELEASE_COOKIE \
+            --env PHX_HOST --env PORT --env PHX_SERVER --env COFFEE_LAB_WEB_MODE \
+            --env COFFEE_LAB_LOCAL_MCP --env COFFEE_LAB_CLOUD_MCP \
+            coffee-lab-ci:package bin/start-cloud
+          cleanup() {
+            local result=$?
+            if (( result != 0 )); then
+              docker logs --tail 100 coffee-lab-ci-package || true
+            fi
+            docker rm --force coffee-lab-ci-package >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          for attempt in {1..90}; do
+            if [[ "$(docker inspect --format '{{.State.Running}}' coffee-lab-ci-package)" != true ]]; then
+              exit 1
+            fi
+            if curl -fsS --max-time 2 "http://127.0.0.1:$PORT/recipes" >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS --max-time 5 "http://127.0.0.1:$PORT/recipes" >/dev/null
+          node test/browser/brew_studio_smoke.mjs "http://127.0.0.1:$PORT"
+
+  offline:
+    name: Offline package and browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+
+      - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        id: chrome
+        with:
+          chrome-version: '159.0.8154.112'
+
+      - name: Build and smoke-test offline app
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          npm --prefix assets ci --no-audit --no-fund
+          npm --prefix assets run build:public
+          node test/browser/public_pwa_smoke.mjs
+          node test/browser/public_storage_lock_smoke.mjs
+
+  gate:
+    name: CI gate
+    needs: [source, server, offline]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      SOURCE_RESULT: ${{ needs.source.result }}
+      SERVER_RESULT: ${{ needs.server.result }}
+      OFFLINE_RESULT: ${{ needs.offline.result }}
+    steps:
+      - name: Require all checks to pass
+        run: |
+          test "$SOURCE_RESULT" = success
+          test "$SERVER_RESULT" = success
+          test "$OFFLINE_RESULT" = success
