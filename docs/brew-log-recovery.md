@@ -57,3 +57,27 @@ offline journal entries require the timer's own start and elapsed time.
 The offline journal uses the same storage write lock as recipes. A known
 storage rejection does not lock the draft; export and remove older observations
 if storage is full. An uncertain commit retains the original attempt ID.
+
+## Comparing a saved brew
+
+The timer offers optional surface-clear and beverage-time markers. They use
+the current session's monotonic clock from the first Start, including paused
+time. The active elapsed timer retains its existing meaning. Device sleep
+can affect timing, and the marker fields can be corrected or cleared before
+submission. Restored pending saves are immutable and cannot add markers.
+
+Open **Compare with simulation** in a recorded brew's history. The comparison
+requires an actual dose, a complete measured pour schedule, and at least
+one measured endpoint: surface-clear time or beverage mass with its timestamp.
+It uses the immutable recipe revision and recorded model version and explicit
+settings. If no snapshot was saved, it uses current defaults and reports
+historical settings as unknown. If measured temperature is absent, it labels
+the recipe temperature as assumed. Unknown agitation is not measured absence
+of agitation.
+
+A comparison is a retrospective calculation, not validation or calibration.
+It does not modify the recipe or observation. Modeled drained water excludes
+dissolved solids, so the difference from measured beverage mass is
+approximate. If the replay cap prevents surface clear, no modeled clear time
+is reported. A partial or unsupported observation remains in history even
+when comparison is unavailable.

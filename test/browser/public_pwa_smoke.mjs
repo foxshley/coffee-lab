@@ -1158,6 +1158,12 @@ try {
     () => evaluate("document.querySelector('#timer-cue').textContent === 'Brew finished'"),
     'timer finished'
   );
+  await evaluate(
+    "[...document.querySelectorAll('#timer-log button')].find(button => button.textContent.trim() === 'Mark surface clear').click()"
+  );
+  assert.ok(Number(await evaluate("document.querySelector('#log_surface_clear_s').value")) > 0);
+  await fill('#log_surface_clear_s', '95');
+  await fill('#log_beverage_at_s', '100');
   await fill('#log_actual_dose_g', '10');
   await fill('#log_actual_water_g', '50');
   await fill('#log_beverage_g', '36');
@@ -1227,6 +1233,22 @@ try {
       ),
     'offline journal entry'
   );
+  await evaluate(
+    "[...document.querySelectorAll('#local-brew-journal summary')].find(summary => summary.textContent.trim() === 'Compare with simulation').click()"
+  );
+  await until(
+    () => evaluate("!!document.querySelector('[data-brew-comparison-result]')"),
+    'offline recorded brew comparison'
+  );
+  assert.match(
+    await evaluate("document.querySelector('[data-brew-comparison-result]').textContent"),
+    /Observed beverage: 36.0 g/
+  );
+  assert.match(
+    await evaluate("document.querySelector('[data-brew-comparison-result]').textContent"),
+    /Modeled drained water/
+  );
+  assert.equal(await readStored('coffee-lab.public.brews.v1'), journalRaw);
   await evaluate(`(() => {
     const input = document.querySelector('#journal-import');
     const transfer = new DataTransfer();

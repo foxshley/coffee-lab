@@ -5,6 +5,7 @@ import { hooks as colocatedHooks } from 'phoenix-colocated/coffee_lab';
 import topbar from '../vendor/topbar';
 
 import { BrewStudioHook } from './brew/transport/liveview-hook';
+import { RecordedBrewComparison } from './comparison/liveview-hook';
 import { BrewTimer } from './timer/liveview-hook';
 import { installLiveViewMotion } from './navigation/liveview-motion';
 
@@ -14,7 +15,7 @@ if (!csrfToken) throw new Error('Missing Phoenix CSRF token.');
 const liveSocket = new LiveSocket('/live', Socket, {
   longPollFallbackMs: 2500,
   params: { _csrf_token: csrfToken },
-  hooks: { ...colocatedHooks, BrewStudio: BrewStudioHook, BrewTimer }
+  hooks: { ...colocatedHooks, BrewStudio: BrewStudioHook, BrewTimer, RecordedBrewComparison }
 });
 
 topbar.config({ barColors: { 0: '#29d' } });

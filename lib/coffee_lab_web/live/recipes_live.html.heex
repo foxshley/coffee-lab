@@ -306,6 +306,14 @@
             </p>
             <p :if={brew.rating}>Rating: {brew.rating}/5</p>
             <p :if={brew.tasting_notes} class="whitespace-pre-wrap">{brew.tasting_notes}</p>
+            <div
+              id={"brew-comparison-#{brew.id}"}
+              phx-hook="RecordedBrewComparison"
+              phx-update="ignore"
+              data-recipe={Jason.encode!(recipe)}
+              data-observation={Jason.encode!(comparison_observation(brew))}
+            >
+            </div>
           </article>
           <nav
             :if={

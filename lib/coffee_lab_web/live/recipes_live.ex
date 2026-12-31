@@ -232,6 +232,30 @@ defmodule CoffeeLabWeb.RecipesLive do
     ~p"/recipes/#{selected["recipe_slug"]}?#{query}"
   end
 
+  # Only comparison inputs are sent to the client hook. The associated recipe
+  # revision belongs to this exact log, not the latest recipe.
+  defp comparison_observation(brew) do
+    measurements = [
+      :actual_dose_g,
+      :actual_water_g,
+      :actual_temp_c,
+      :surface_clear_s,
+      :beverage_g,
+      :beverage_at_s
+    ]
+
+    measurements
+    |> Map.new(fn field ->
+      value = Map.get(brew, field)
+      {field, if(is_nil(value), do: nil, else: Decimal.to_string(value, :normal))}
+    end)
+    |> Map.merge(%{
+      started_at: brew.started_at,
+      elapsed_seconds: brew.elapsed_seconds,
+      measured_pours: brew.measured_pours
+    })
+  end
+
   defp observation_time(brew), do: brew.started_at || brew.inserted_at
 
   defp measurement(nil, _unit), do: "Not measured"

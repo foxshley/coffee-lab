@@ -818,6 +818,14 @@ try {
 
       await click('#timer-finish');
       await until(() => shot('#timer-log'), 'timer log form available');
+      await evaluate(
+        "[...document.querySelectorAll('#timer-log button')].find(button => button.textContent.trim() === 'Mark surface clear').click()"
+      );
+      assert.ok(Number(await evaluate("document.querySelector('#log_surface_clear_s').value")) > 0);
+      await evaluate(
+        "[...document.querySelectorAll('#timer-log button')].find(button => button.textContent.trim() === 'Capture beverage time').click()"
+      );
+      assert.ok(Number(await evaluate("document.querySelector('#log_beverage_at_s').value")) > 0);
       await fill('#log_beverage_g', '50');
       await fill('#log_tds_percent', '1.5');
       await fill('#log_tasting_notes', 'Disposable browser test');
@@ -963,6 +971,25 @@ try {
           'reconciled save appears once'
         );
       }
+      await evaluate(
+        "[...document.querySelectorAll('#recipe-brew-logs summary')].filter(summary => summary.textContent.trim() === 'Compare with simulation').forEach(summary => summary.click())"
+      );
+      await until(
+        () => evaluate("!!document.querySelector('[data-brew-comparison-result]')"),
+        'recorded brew comparison'
+      );
+      assert.match(
+        await evaluate("document.querySelector('[data-brew-comparison-result]').textContent"),
+        /Observed beverage: 50.0 g/
+      );
+      assert.match(
+        await evaluate("document.querySelector('[data-brew-comparison-result]').textContent"),
+        /Modeled drained water/
+      );
+      assert.match(
+        await evaluate("document.querySelector('[data-brew-comparison-unavailable]').textContent"),
+        /Actual coffee dose/
+      );
       await snapshot('brew-log-history');
     }
 

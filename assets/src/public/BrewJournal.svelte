@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { createBrewJournal, type BrewJournal } from './brew-journal';
   import { withLibraryStorage, watchLibraryChanges } from './library-storage';
+  import BrewComparison from '../comparison/BrewComparison.svelte';
   import { extractionYield, SCALE_LABELS } from '../timer/observation';
 
   let records = $state.raw<ReturnType<BrewJournal['list']>>([]);
@@ -146,6 +147,7 @@
         </p>
         <p>{entry.recipe.simulation_snapshot?.version ?? 'No explicit model snapshot'}</p>
       </details>
+      <BrewComparison recipe={entry.recipe} observation={entry.observation} />
       <div class="library-actions">
         {#if deleting === entry.request_id}
           <p>Remove this observation? Export your journal first if you want to keep a backup.</p>

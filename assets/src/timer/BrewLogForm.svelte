@@ -51,7 +51,8 @@
       </button>
     </div>
     <p class="library-note">
-      Markers use time since brew start, including pauses. You can edit or clear them below.
+      Markers use this session’s clock, including pauses. Correct or clear a marker if the device
+      slept or the time was missed.
     </p>
   {/if}
 
