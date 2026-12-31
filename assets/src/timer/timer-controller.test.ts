@@ -353,7 +353,7 @@ test('extended measurements remain exact through timeout and retry', async () =>
   controller.dispose();
 });
 
-test('physical markers include pauses and continue after finish, while elapsed time stays active', () => {
+test('physical markers include pauses and continue after finish, while elapsed time stays active', async () => {
   const f = fixture();
   const controller = f.create();
   controller.markMeasurement('surface_clear_s');
@@ -370,7 +370,7 @@ test('physical markers include pauses and continue after finish, while elapsed t
   controller.markMeasurement('beverage_at_s');
   assert.equal(controller.snapshot().measurements.beverage_at_s, '15.0');
   assert.equal(controller.snapshot().elapsed, '0:03');
-  controller.reset();
+  await controller.reset();
   assert.equal(controller.snapshot().canMarkMeasurement, false);
   assert.equal(controller.snapshot().measurements.surface_clear_s, '');
 });
