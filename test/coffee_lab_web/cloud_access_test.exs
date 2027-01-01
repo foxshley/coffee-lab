@@ -92,6 +92,13 @@ defmodule CoffeeLabWeb.CloudAccessTest do
     assert html =~ "Brew Studio"
   end
 
+  test "legacy Basic mode does not expose OIDC account functions" do
+    assert gate(request("/account")).status == 401
+    account = gate(login(request("/account")))
+    assert account.status in [302, 303]
+    assert get_resp_header(account, "location") == ["/brew"]
+  end
+
   test "the owner cookie authenticates reconnects but forged and rotated cookies fail" do
     token = OwnerAccess.issue_marker(@mode)
     conn = request("/live/websocket") |> put_req_header("origin", @origin)

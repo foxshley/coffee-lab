@@ -35,23 +35,39 @@
     <div class="brew-brand"><span class="brand-mark" aria-hidden="true"></span> COFFEE LAB</div>
   </div>
   <div class="app-nav-utilities">
-    <a
-      class="app-source-link"
-      href="/legal/index.html"
-      target="_blank"
-      rel="noopener"
-      aria-label="Source &amp; license (opens in a new tab)"
-    >
-      Source &amp; license
-    </a>
-    {#if ownerSignOut}
-      <details class="app-account-menu">
-        <summary>Account <span class="app-account-chevron" aria-hidden="true"></span></summary>
-        <form action="/auth/logout" method="post" class="app-account-panel">
-          <button type="submit">Sign out</button>
-        </form>
-      </details>
-    {/if}
+    <details class="app-utility-menu">
+      <summary aria-label="App menu" title="App menu">
+        <span class="app-utility-ellipsis" aria-hidden="true"></span>
+      </summary>
+      <div class="app-utility-panel">
+        {#if ownerSignOut}
+          <a
+            href="/account"
+            data-phx-link={live ? 'redirect' : undefined}
+            data-phx-link-state={live ? 'push' : undefined}
+          >
+            Account
+          </a>
+          <hr class="app-utility-divider" />
+        {/if}
+        <a href="/legal/about.html" target="_blank" rel="noopener">About Coffee Lab</a>
+        <a
+          class="app-source-link"
+          href="/legal/index.html"
+          target="_blank"
+          rel="noopener"
+          aria-label="Source &amp; license (opens in a new tab)"
+        >
+          Source &amp; license
+        </a>
+        {#if ownerSignOut}
+          <hr class="app-utility-divider" />
+          <form action="/auth/logout" method="post" class="app-account-panel">
+            <button type="submit">Sign out</button>
+          </form>
+        {/if}
+      </div>
+    </details>
   </div>
   <nav class="app-nav-tabs" aria-label="Coffee Lab">
     {#each routes as route}

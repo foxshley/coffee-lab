@@ -56,65 +56,51 @@
   pointer-events: auto;
 }
 
-.app-source-link,
-.app-account-menu summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  color: var(--brew-soft);
-  white-space: nowrap;
-  font-size: 0.75rem;
-  line-height: 1.25;
-  text-decoration: none;
-  pointer-events: auto;
-}
-
-.app-source-link:hover,
-.app-account-menu summary:hover {
-  color: var(--brew-ink);
-}
-
-.app-source-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.app-account-menu {
+/* Quiet utility disclosures keep secondary actions out of the main navigation. */
+.app-utility-menu {
   position: relative;
 }
 
-.app-account-menu summary {
+.app-utility-menu summary {
+  display: grid;
+  place-items: center;
+  width: var(--brew-control-height);
+  min-height: var(--brew-control-height);
+  border: 0;
+  border-radius: var(--brew-radius-field);
+  color: var(--brew-soft);
+  pointer-events: auto;
   list-style: none;
   cursor: pointer;
-  gap: 6px;
 }
 
-.app-account-menu summary::-webkit-details-marker {
+.app-utility-menu summary::-webkit-details-marker {
   display: none;
 }
 
-.app-account-chevron {
-  width: 6px;
-  height: 6px;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
+/* Three small dots communicate optional actions without competing with the wordmark. */
+.app-utility-ellipsis {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    -7px 0 currentColor,
+    7px 0 currentColor;
 }
 
-.app-account-menu[open] summary {
+.app-utility-menu summary:hover,
+.app-utility-menu[open] summary {
   color: var(--brew-ink);
+  background: var(--brew-hover);
 }
 
-.app-account-menu[open] .app-account-chevron {
-  transform: translateY(2px) rotate(225deg);
-}
-
-.app-account-panel {
+.app-utility-panel {
   position: absolute;
   z-index: 5;
   inset-inline-end: 0;
   inset-block-start: calc(100% + var(--brew-space-xs));
-  min-width: 132px;
+  min-width: 196px;
   margin: 0;
   padding: var(--brew-space-xs);
   border: 1px solid var(--brew-line);
@@ -124,11 +110,23 @@
   pointer-events: auto;
 }
 
-.app-account-menu:not([open]) .app-account-panel {
+.app-utility-divider {
+  margin: var(--brew-space-xs) 6px;
+  border: 0;
+  border-top: 1px solid var(--brew-line);
+}
+
+.app-account-panel {
+  margin: 0;
+}
+
+.app-utility-menu:not([open]) .app-utility-panel {
   display: none;
 }
 
-:is(#brew-studio, .brew-library) .app-account-panel button {
+:is(#brew-studio, .brew-library) .app-utility-panel :is(a, button) {
+  display: flex;
+  align-items: center;
   width: 100%;
   min-height: var(--brew-control-height);
   padding: 6px 12px;
@@ -139,10 +137,12 @@
   font-size: 0.875rem;
   font-weight: var(--brew-type-nav-weight);
   text-align: start;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-:is(#brew-studio, .brew-library) .app-account-panel button:hover {
+:is(#brew-studio, .brew-library) .app-utility-panel :is(a, button):hover {
   background: var(--brew-hover);
 }
 

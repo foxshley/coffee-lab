@@ -102,8 +102,8 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
   defp gate(conn), do: OwnerAccess.call(conn, :front_door)
 
-  defp start do
-    conn = gate(request("/recipes"))
+  defp start(path \\ "/recipes") do
+    conn = gate(request(path))
     assert conn.status == 303
     [redirect] = get_resp_header(conn, "location")
     uri = URI.parse(redirect)
@@ -185,6 +185,24 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     assert gate(request("/_health")).status == 200
     assert gate(request("/legal/missing-file")).status == 404
     assert gate(request("/auth/signed-out")).resp_body =~ "/legal/index.html"
+  end
+
+  test "direct Account navigation starts OIDC without exposing a page" do
+    {conn, params} = start("/account")
+    assert conn.status == 303
+    assert params["client_id"] == @client_id
+    assert params["scope"] == "openid"
+  end
+
+  @tag :database
+  test "direct Account login returns to Account after the validated provider callback", %{
+    key: key
+  } do
+    {start, params} = start("/account")
+    install_token(key, params)
+    signed_in = callback(start, params["state"])
+    assert signed_in.status == 303
+    assert get_resp_header(signed_in, "location") == ["/account"]
   end
 
   test "hosted MCP routing retains its independent transport boundary in OIDC mode" do
@@ -291,12 +309,18 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     assert page.status == 200
     assert page.resp_body =~ ~s(data-owner-sign-out="true")
 
-    for path <- ["/recipes", "/timer"] do
+    for path <- ["/recipes", "/timer", "/account"] do
       view_page = request(path) |> Plug.Test.recycle_cookies(signed_in) |> gate()
       assert view_page.status == 200
       assert view_page.resp_body =~ ~s(action="/auth/logout")
       assert view_page.resp_body =~ ~s(href="/legal/index.html")
+      assert view_page.resp_body =~ ~s(href="/account")
     end
+
+    account = request("/account") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert account.resp_body =~ "Sign-in &amp; security"
+    assert account.resp_body =~ "Forgot password"
+    assert account.resp_body =~ "Passkeys"
 
     assert {:ok, view, _html} = live(page)
     marker = get_session(page, "coffee_lab_owner")

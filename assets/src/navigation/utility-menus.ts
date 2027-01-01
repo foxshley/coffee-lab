@@ -1,12 +1,20 @@
 /** Preserve native disclosure semantics and dismiss on Escape or an outside press. */
-export function installAccountMenu() {
-  const opened = () => document.querySelectorAll<HTMLDetailsElement>('.app-account-menu[open]');
+export function installUtilityMenus() {
+  const opened = () => document.querySelectorAll<HTMLDetailsElement>('.app-utility-menu[open]');
 
   document.addEventListener('pointerdown', (event) => {
     if (!(event.target instanceof Node)) return;
     for (const menu of opened()) {
       if (!menu.contains(event.target)) menu.open = false;
     }
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+
+    const link = event.target.closest('.app-utility-panel a');
+    const menu = link?.closest<HTMLDetailsElement>('.app-utility-menu');
+    if (menu) menu.open = false;
   });
 
   document.addEventListener(

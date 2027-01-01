@@ -1,0 +1,42 @@
+/* Account is intentionally separate from the brewing workspace. */
+.account-page .library-heading,
+.account-content {
+  max-width: 720px;
+}
+
+.account-content {
+  display: grid;
+  gap: var(--brew-space-lg);
+}
+
+.account-session-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--brew-space-md);
+}
+
+.account-session-row form {
+  margin: 0;
+}
+
+.account-setting {
+  margin-top: var(--brew-space-lg);
+  padding-top: var(--brew-space-lg);
+  border-top: 1px solid var(--brew-line);
+}
+
+.account-setting h3 {
+  margin: 0 0 var(--brew-space-xs);
+  color: var(--brew-ink);
+  font-weight: 600;
+}
+
+.account-source-link {
+  justify-self: start;
+  color: var(--brew-soft);
+  font-size: 0.8rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

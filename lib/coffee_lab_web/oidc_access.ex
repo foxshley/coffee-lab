@@ -80,7 +80,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   defp browser_page?(%Plug.Conn{method: "GET", path_info: path} = conn) do
     get_req_header(conn, "upgrade") == [] and
-      (path == [] or List.first(path) in ["brew", "recipes", "timer", "catalog"])
+      (path == [] or List.first(path) in ["brew", "recipes", "timer", "catalog", "account"])
   end
 
   defp browser_page?(_), do: false

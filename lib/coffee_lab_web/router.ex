@@ -27,6 +27,7 @@ defmodule CoffeeLabWeb.Router do
       live "/brew/:slug/:revision", BrewLive, :show
       live "/timer", TimerLive, :reference
       live "/timer/:slug/:revision", TimerLive, :show
+      live "/account", AccountLive, :show
       live "/catalog", CatalogLive, :index
       live "/recipes", RecipesLive, :index
       live "/recipes/:slug", RecipesLive, :show

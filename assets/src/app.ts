@@ -8,7 +8,7 @@ import { BrewStudioHook } from './brew/transport/liveview-hook';
 import { RecordedBrewComparison } from './comparison/liveview-hook';
 import { BrewTimer } from './timer/liveview-hook';
 import { installLiveViewMotion } from './navigation/liveview-motion';
-import { installAccountMenu } from './navigation/account-menu';
+import { installUtilityMenus } from './navigation/utility-menus';
 
 const csrfToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content;
 if (!csrfToken) throw new Error('Missing Phoenix CSRF token.');
@@ -24,7 +24,7 @@ window.addEventListener('phx:page-loading-start', () => topbar.show(300));
 window.addEventListener('phx:page-loading-stop', () => topbar.hide());
 
 installLiveViewMotion();
-installAccountMenu();
+installUtilityMenus();
 liveSocket.connect();
 
 // Keep the development console available without exporting application state.
