@@ -15,6 +15,10 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
       field :scope, :binary
       field :expires_at, :utc_datetime
       field :reset_authorized_until, :utc_datetime
+      field :passkey_count, :integer
+      field :passkey_checked_at, :utc_datetime
+      field :passkey_check_hash, :binary
+      field :passkey_check_claimed, :boolean, default: false
     end
   end
 
@@ -97,6 +101,112 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
   end
 
   def valid?(_, _), do: false
+
+  @doc "Check that an account lookup still belongs to the initiating session."
+  def valid_for_generation?(digest, scope, generation) do
+    case Repo.transaction(fn ->
+           lock_generation(scope).value == generation and valid?(digest, scope)
+         end) do
+      {:ok, valid?} -> valid?
+      _ -> false
+    end
+  rescue
+    _ -> false
+  end
+
+  @doc "Return the last successful passkey count or the most recent failed check."
+  def passkey_status(digest, scope) do
+    case Repo.one(
+           from s in Session,
+             where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^now(),
+             select: {s.passkey_count, s.passkey_checked_at}
+         ) do
+      {count, %DateTime{} = checked_at} when is_integer(count) ->
+        {:checked, count, checked_at}
+
+      {nil, %DateTime{} = checked_at} ->
+        {:unavailable, checked_at}
+
+      _ ->
+        :unknown
+    end
+  rescue
+    _ -> :unknown
+  end
+
+  @doc "Reserve one pending status check for this session, replacing any earlier request."
+  def begin_passkey_check(digest, scope, generation, state) do
+    update_passkey_check(digest, scope, generation, fn query ->
+      Repo.update_all(query,
+        set: [passkey_check_hash: hash(state), passkey_check_claimed: false]
+      )
+    end)
+  end
+
+  @doc "Consume a matching status authorization once before contacting the provider."
+  def claim_passkey_check(digest, scope, generation, state) do
+    state_hash = hash(state)
+
+    update_passkey_check(digest, scope, generation, fn query ->
+      Repo.update_all(
+        from(s in query,
+          where: s.passkey_check_hash == ^state_hash and not s.passkey_check_claimed
+        ),
+        set: [passkey_check_claimed: true]
+      )
+    end)
+  end
+
+  # A newer check can supersede a claimed request while the provider is
+  # responding. Recheck the exact claim before storing its result. A status
+  # refresh never creates a browser session or authorizes password recovery.
+  def save_passkey_status(digest, scope, generation, state, result) do
+    count =
+      case result do
+        {:ok, count} when count in 0..20 -> count
+        :unavailable -> nil
+      end
+
+    state_hash = hash(state)
+
+    update_passkey_check(digest, scope, generation, fn query ->
+      Repo.update_all(
+        from(s in query,
+          where: s.passkey_check_hash == ^state_hash and s.passkey_check_claimed
+        ),
+        set: [
+          passkey_count: count,
+          passkey_checked_at: now(),
+          passkey_check_hash: nil,
+          passkey_check_claimed: false
+        ]
+      )
+    end)
+  end
+
+  # All lookup mutations use the same generation lock as scope revocation.
+  defp update_passkey_check(digest, scope, generation, update) do
+    Repo.transaction(fn ->
+      if lock_generation(scope).value != generation, do: Repo.rollback(:stale_login)
+
+      current = now()
+
+      query =
+        from s in Session,
+          where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current
+
+      case update.(query) do
+        {1, _} -> :ok
+        _ -> Repo.rollback(:invalid_session)
+      end
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
 
   def revoke(digest, scope) do
     Repo.delete_all(from s in Session, where: s.token_hash == ^digest and s.scope == ^scope)

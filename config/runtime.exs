@@ -285,6 +285,13 @@ if config_env() == :prod do
                 recovery_digest: digest
               }
 
+              auth =
+                case System.get_env("COFFEE_LAB_WEB_OIDC_PASSKEY_STATUS", "0") do
+                  "0" -> auth
+                  "1" -> Map.put(auth, :passkey_status, true)
+                  _ -> raise "Passkey status must be 0 or 1"
+                end
+
               reset_email = System.get_env("COFFEE_LAB_WEB_OIDC_RESET_EMAIL")
               reset_connection = System.get_env("COFFEE_LAB_WEB_OIDC_RESET_CONNECTION")
 

@@ -2,13 +2,22 @@ defmodule CoffeeLabWeb.AccountController do
   @moduledoc "Native CSRF-protected account actions behind the OIDC front door."
   use CoffeeLabWeb, :controller
 
-  alias CoffeeLab.WebAuth.{OwnerSessions, PasswordReset}
+  alias CoffeeLab.WebAuth.{OwnerSessions, PasskeyStatus, PasswordReset}
   alias CoffeeLabWeb.{OIDCAccess, OwnerAccess}
 
   def verify(conn, _params) do
     case authorized(conn) do
       {:ok, access, _settings, _scope, _digest} -> OIDCAccess.reauthenticate(conn, access)
       :error -> unavailable(conn)
+    end
+  end
+
+  def passkey_status(conn, _params) do
+    with {:ok, access, settings, _scope, _digest} <- authorized(conn),
+         true <- PasskeyStatus.enabled?(settings) do
+      OIDCAccess.check_passkeys(conn, access)
+    else
+      _ -> unavailable(conn)
     end
   end
 

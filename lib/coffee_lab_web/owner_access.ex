@@ -229,7 +229,12 @@ defmodule CoffeeLabWeb.OwnerAccess do
   def oidc_scope({:cloud, origin, _host, %{method: :oidc} = auth}) do
     :crypto.hash(
       :sha256,
-      :erlang.term_to_binary({:oidc, origin, auth, Endpoint.config(:secret_key_base)})
+      :erlang.term_to_binary({
+        :oidc,
+        origin,
+        Map.delete(auth, :passkey_status),
+        Endpoint.config(:secret_key_base)
+      })
     )
   end
 

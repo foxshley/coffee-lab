@@ -45,14 +45,38 @@
         </div>
         <div class="account-setting">
           <div>
-            <h3>Passkey setup</h3>
-            <p>Passkey setup may be offered after signing in with your password.</p>
+            <h3>Passkeys</h3>
+            <p :if={@passkey_status_enabled}>{passkey_summary(@passkey_status)}</p>
+            <p :if={!@passkey_status_enabled}>Enrollment status is not available here.</p>
+            <p
+              :if={@passkey_status_enabled && passkey_checked_at(@passkey_status)}
+              class="library-note"
+            >
+              Last checked
+              <time datetime={DateTime.to_iso8601(passkey_checked_at(@passkey_status))}>
+                {Calendar.strftime(passkey_checked_at(@passkey_status), "%d %b %Y, %H:%M UTC")}
+              </time>
+            </p>
+            <p :if={@passkey_status_enabled} class="library-note">
+              Checking registered passkeys requires signing in again.
+            </p>
+            <p class="library-note">
+              Use a saved passkey when signing in. If you do not have one, the sign-in provider may
+              offer enrollment after password authentication.
+            </p>
             <p :if={!@reset_enabled} class="library-note">
               To recover your password, choose Forgot password during sign-in.
             </p>
           </div>
-          <.form for={%{}} action={~p"/account/verify"} method="post">
-            <button type="submit" class="library-button">Sign in to set up a passkey</button>
+          <.form
+            :if={@passkey_status_enabled}
+            for={%{}}
+            action={~p"/account/passkey-status"}
+            method="post"
+          >
+            <button type="submit" class="library-button">
+              {if @passkey_status == :unknown, do: "Check passkeys", else: "Check again"}
+            </button>
           </.form>
         </div>
         <div class="account-setting">
