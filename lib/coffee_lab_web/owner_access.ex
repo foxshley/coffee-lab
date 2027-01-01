@@ -6,6 +6,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
   """
   import Plug.Conn
   import Phoenix.LiveView, only: [attach_hook: 4, redirect: 2]
+  alias CoffeeLab.WebAuth.OwnerSessions
   alias CoffeeLabWeb.{CloudAccess, Endpoint}
 
   @behaviour Plug
@@ -14,6 +15,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
   @salt "coffee-lab:web-owner:v1"
   @demo_salt "coffee-lab:web-demo:v1"
   @cloud_salt "coffee-lab:web-cloud:v1"
+  @oidc_salt "coffee-lab:web-oidc-session:v1"
   @max_age 8 * 60 * 60
 
   def mode, do: Application.get_env(:coffee_lab, :web_access, :development)
@@ -68,6 +70,20 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   def call(conn, :put_owner_session) do
     case mode() do
+      {:cloud, _, _, %{method: :oidc}} = access ->
+        if conn.private[:coffee_lab_web_verified] == verified_scope(access) do
+          digest = conn.private[:coffee_lab_oidc_session]
+
+          if OwnerSessions.valid?(digest, oidc_scope(access)) do
+            token = Phoenix.Token.sign(Endpoint, @oidc_salt, {oidc_scope(access), digest})
+            put_session(conn, @marker, token)
+          else
+            forbidden(conn)
+          end
+        else
+          forbidden(conn)
+        end
+
       access when elem(access, 0) in [:owner_proxy, :demo, :cloud] ->
         if conn.private[:coffee_lab_web_verified] == verified_scope(access) do
           marker = marker_key(access)
@@ -199,11 +215,22 @@ defmodule CoffeeLabWeb.OwnerAccess do
   defp scope({:owner_proxy, origin, _host, login}),
     do: :crypto.hash(:sha256, :erlang.term_to_binary({origin, login}))
 
+  defp scope({:cloud, _, _, %{method: :oidc}} = access), do: oidc_scope(access)
+
   defp scope({:cloud, origin, _host, digest}),
     do: :crypto.hash(:sha256, :erlang.term_to_binary({:cloud, origin, digest}))
 
   defp scope({:demo, origin, _host, _port}),
     do: :crypto.hash(:sha256, :erlang.term_to_binary({:demo, origin}))
+
+  def oidc_scope({:cloud, origin, _host, %{method: :oidc} = auth}) do
+    :crypto.hash(
+      :sha256,
+      :erlang.term_to_binary({:oidc, origin, auth, Endpoint.config(:secret_key_base)})
+    )
+  end
+
+  def oidc_enabled?, do: match?({:cloud, _, _, %{method: :oidc}}, mode())
 
   defp marker_key({:demo, _, _, _}), do: @demo_marker
   defp marker_key({:owner_proxy, _, _, _}), do: @marker
@@ -218,7 +245,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   @doc "Opaque browser storage namespace, not an authentication credential."
   def brew_recovery_scope(slug, revision, revision_identity) do
-    binding = {:brew_recovery, verified_scope(mode()), slug, revision, revision_identity}
+    binding = {:brew_recovery, recovery_scope(mode()), slug, revision, revision_identity}
     secret = Endpoint.config(:secret_key_base)
 
     :hmac
@@ -226,10 +253,26 @@ defmodule CoffeeLabWeb.OwnerAccess do
     |> Base.url_encode64(padding: false)
   end
 
+  # Keep existing pending brew records reachable when migrating cloud login
+  # methods. This namespace is not accepted as a browser/session credential.
+  defp recovery_scope({:cloud, origin, host, %{recovery_digest: digest}}),
+    do: scope({:cloud, origin, host, digest})
+
+  defp recovery_scope(access), do: verified_scope(access)
+
   @doc false
   def issue_marker(access), do: Phoenix.Token.sign(Endpoint, marker_salt(access), scope(access))
 
   @doc false
+  def valid_marker?(token, {:cloud, _, _, %{method: :oidc}} = access) when is_binary(token) do
+    expected = oidc_scope(access)
+
+    case Phoenix.Token.verify(Endpoint, @oidc_salt, token, max_age: OwnerSessions.lifetime()) do
+      {:ok, {^expected, digest}} -> OwnerSessions.valid?(digest, expected)
+      _ -> false
+    end
+  end
+
   def valid_marker?(token, access) when is_binary(token) do
     expected = scope(access)
 

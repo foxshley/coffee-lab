@@ -14,6 +14,7 @@
     timerHref: string;
     libraryHref?: string;
     liveNavigation?: boolean;
+    ownerSignOut?: boolean;
     dockTop: () => number;
     getFrame: (
       now: number,
@@ -31,6 +32,7 @@
     timerHref,
     libraryHref = '/recipes',
     liveNavigation = false,
+    ownerSignOut = false,
     dockTop,
     getFrame,
     onFrame,
@@ -152,6 +154,7 @@
   recipesHref={libraryHref}
   {timerHref}
   live={liveNavigation}
+  {ownerSignOut}
   immersive
 />
 <span class="sr-only" id="brew-renderer-tag" role="status">

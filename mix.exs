@@ -5,7 +5,7 @@ defmodule CoffeeLab.MixProject do
     [
       app: :coffee_lab,
       version: "0.1.0",
-      elixir: "~> 1.17",
+      elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
@@ -71,7 +71,8 @@ defmodule CoffeeLab.MixProject do
       {:dns_cluster, "~> 0.3.1"},
       {:bandit, "~> 1.5"},
       {:anubis_mcp, "== 2.2.0"},
-      {:jose, "~> 1.11"}
+      {:jose, "~> 1.11"},
+      {:assent, "~> 0.4.0"}
     ]
   end
 

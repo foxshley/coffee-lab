@@ -99,15 +99,20 @@ defmodule CoffeeLabWeb.Layouts do
     <header class="app-navigation">
       <div class="app-nav-brand">
         <div class="brew-brand"><span class="brand-mark" aria-hidden="true"></span> COFFEE LAB</div>
-        <a
-          class="app-source-link"
-          href="/legal/index.html"
-          target="_blank"
-          rel="noopener"
-          aria-label="Source &amp; license (opens in a new tab)"
-        >
-          Source &amp; license
-        </a>
+        <div class="app-nav-utilities">
+          <a
+            class="app-source-link"
+            href="/legal/index.html"
+            target="_blank"
+            rel="noopener"
+            aria-label="Source &amp; license (opens in a new tab)"
+          >
+            Source &amp; license
+          </a>
+          <form :if={CoffeeLabWeb.OwnerAccess.oidc_enabled?()} method="post" action="/auth/logout">
+            <button class="app-source-link" type="submit">Sign out</button>
+          </form>
+        </div>
       </div>
       <nav class="app-nav-tabs" aria-label="Coffee Lab">
         <%= for {page, label, path} <- @routes do %>
