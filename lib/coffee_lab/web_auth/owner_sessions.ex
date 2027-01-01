@@ -19,6 +19,8 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
       field :passkey_checked_at, :utc_datetime
       field :passkey_check_hash, :binary
       field :passkey_check_claimed, :boolean, default: false
+      field :verification_hash, :binary
+      field :verification_claimed, :boolean, default: false
     end
   end
 
@@ -136,7 +138,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
 
   @doc "Reserve one pending status check for this session, replacing any earlier request."
   def begin_passkey_check(digest, scope, generation, state) do
-    update_passkey_check(digest, scope, generation, fn query ->
+    update_current_session(digest, scope, generation, fn query ->
       Repo.update_all(query,
         set: [passkey_check_hash: hash(state), passkey_check_claimed: false]
       )
@@ -147,7 +149,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
   def claim_passkey_check(digest, scope, generation, state) do
     state_hash = hash(state)
 
-    update_passkey_check(digest, scope, generation, fn query ->
+    update_current_session(digest, scope, generation, fn query ->
       Repo.update_all(
         from(s in query,
           where: s.passkey_check_hash == ^state_hash and not s.passkey_check_claimed
@@ -169,7 +171,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
 
     state_hash = hash(state)
 
-    update_passkey_check(digest, scope, generation, fn query ->
+    update_current_session(digest, scope, generation, fn query ->
       Repo.update_all(
         from(s in query,
           where: s.passkey_check_hash == ^state_hash and s.passkey_check_claimed
@@ -184,8 +186,71 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
     end)
   end
 
-  # All lookup mutations use the same generation lock as scope revocation.
-  defp update_passkey_check(digest, scope, generation, update) do
+  @doc "Reserve a password verification for the initiating browser session."
+  def begin_verification(digest, scope, generation, state) do
+    update_current_session(digest, scope, generation, fn query ->
+      Repo.update_all(query, set: [verification_hash: hash(state), verification_claimed: false])
+    end)
+  end
+
+  @doc "Claim a matching verification once before exchanging the provider code."
+  def claim_verification(digest, scope, generation, state) do
+    state_hash = hash(state)
+
+    update_current_session(digest, scope, generation, fn query ->
+      Repo.update_all(
+        from(s in query,
+          where: s.verification_hash == ^state_hash and not s.verification_claimed
+        ),
+        set: [verification_claimed: true]
+      )
+    end)
+  end
+
+  @doc "Rotate the initiating session only if its claimed verification is still valid."
+  def complete_verification(digest, scope, generation, state, %DateTime{} = expiry) do
+    token = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
+    state_hash = hash(state)
+
+    Repo.transaction(fn ->
+      if lock_generation(scope).value != generation, do: Repo.rollback(:stale_login)
+      current = now()
+      if DateTime.compare(expiry, current) != :gt, do: Repo.rollback(:expired_verification)
+
+      # Deleting exactly the initiating session under the generation lock
+      # prevents a callback from resurrecting a logged-out or rotated session.
+      query =
+        from s in Session,
+          where:
+            s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current and
+              s.verification_hash == ^state_hash and s.verification_claimed,
+          select: {s.passkey_count, s.passkey_checked_at}
+
+      case Repo.delete_all(query) do
+        {1, [{passkey_count, passkey_checked_at}]} ->
+          Repo.insert!(%Session{
+            token_hash: hash(token),
+            scope: scope,
+            expires_at: DateTime.add(current, @lifetime, :second),
+            reset_authorized_until: expiry,
+            passkey_count: passkey_count,
+            passkey_checked_at: passkey_checked_at
+          })
+
+        _ ->
+          Repo.rollback(:invalid_session)
+      end
+    end)
+    |> case do
+      {:ok, _session} -> {:ok, token}
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
+
+  # Account flow mutations use the same generation lock as scope revocation.
+  defp update_current_session(digest, scope, generation, update) do
     Repo.transaction(fn ->
       if lock_generation(scope).value != generation, do: Repo.rollback(:stale_login)
 

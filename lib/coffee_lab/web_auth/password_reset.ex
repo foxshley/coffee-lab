@@ -6,6 +6,9 @@ defmodule CoffeeLab.WebAuth.PasswordReset do
   alias CoffeeLab.WebAuth.OwnerSessions
 
   @freshness 5 * 60
+  @verification_max_age 4 * 60
+
+  def verification_max_age, do: @verification_max_age
 
   def enabled?(%{password_reset: %{email: email, connection: connection}}),
     do: is_binary(email) and is_binary(connection)
@@ -26,6 +29,21 @@ defmodule CoffeeLab.WebAuth.PasswordReset do
   end
 
   def authorization_expiry(_, _), do: nil
+
+  # Reuse a recent provider authentication only when its signed timestamp is
+  # within the requested four-minute window. The reset deadline stays anchored
+  # to the original authentication, not to the new token's issue time.
+  def verification_expiry(settings, claims, now \\ System.system_time(:second))
+
+  def verification_expiry(%{email: email}, %{"email" => claim, "auth_time" => auth_time}, now)
+      when is_binary(claim) and is_integer(auth_time) do
+    if String.downcase(claim) == String.downcase(email) and
+         auth_time <= now and auth_time >= now - @verification_max_age do
+      DateTime.from_unix!(auth_time + @freshness)
+    end
+  end
+
+  def verification_expiry(_, _, _), do: nil
 
   def request(settings, digest, scope) do
     if enabled?(settings) do
