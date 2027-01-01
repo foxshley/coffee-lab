@@ -186,7 +186,6 @@ defmodule CoffeeLabWeb.OIDCAccess do
           passkey_callback(conn, settings, origin, access, scope, generation, digest, params)
 
         {:error, :error, {:ok, generation, digest, params}} ->
-          conn = delete_resp_cookie(conn, @verification_cookie, cookie_options(0))
           verification_callback(conn, settings, origin, access, scope, generation, digest, params)
 
         _ ->
@@ -273,7 +272,10 @@ defmodule CoffeeLabWeb.OIDCAccess do
          true <- subject == settings.owner_sub,
          {:ok, token} <-
            OwnerSessions.complete_verification(digest, scope, generation, params.state, expiry) do
+      # A newer verification may replace the cookie while this callback waits
+      # for the provider. Only a successful session rotation consumes it.
       conn
+      |> delete_resp_cookie(@verification_cookie, cookie_options(0))
       |> put_resp_cookie(@cookie, token, cookie_options(OwnerSessions.lifetime()))
       |> redirect("/account")
     else

@@ -1019,6 +1019,61 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
   end
 
   @tag :database
+  test "an in-flight verification failure preserves the newer browser cookie", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+    signed_in = sign_in(key)
+    account = account_page(signed_in)
+    scope = OwnerAccess.oidc_scope(@reset_mode)
+    token = signed_in.resp_cookies[@cookie].value
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+    {first_flow, first_params} = begin_verification(account)
+    install_token(key, first_params, fresh_claims())
+
+    # Tab B begins verification while tab A is exchanging its code.
+    Process.put(:before_exchange, fn ->
+      Process.put(:second_verification, begin_verification(account))
+    end)
+
+    failed = callback(first_flow, first_params["state"])
+    Process.delete(:before_exchange)
+    {second_flow, second_params} = Process.get(:second_verification)
+    assert failed.status == 403
+    assert OwnerSessions.valid?(digest, scope)
+    refute OwnerSessions.reset_authorized?(digest, scope)
+
+    # Apply the actual Set-Cookie effects in browser response order: B's
+    # authorization redirect first, followed by A's late error response.
+    cookie_jar =
+      signed_in.resp_cookies
+      |> Map.merge(first_flow.resp_cookies)
+      |> Map.merge(second_flow.resp_cookies)
+      |> Map.merge(failed.resp_cookies)
+      |> Map.reject(fn {_name, cookie} -> cookie[:max_age] == 0 end)
+
+    assert cookie_jar[@verification_flow] == second_flow.resp_cookies[@verification_flow]
+    refute Map.has_key?(failed.resp_cookies, @cookie)
+    install_token(key, second_params, fresh_claims())
+
+    completed =
+      request("/auth/callback?code=test-code&state=#{second_params["state"]}")
+      |> put_req_header(
+        "cookie",
+        Enum.map_join(cookie_jar, "; ", fn {name, cookie} -> "#{name}=#{cookie.value}" end)
+      )
+      |> gate()
+
+    assert completed.status == 303
+    assert completed.resp_cookies[@verification_flow].max_age == 0
+
+    assert {:ok, new_digest} =
+             OwnerSessions.authenticate(completed.resp_cookies[@cookie].value, scope)
+
+    assert OwnerSessions.reset_authorized?(new_digest, scope)
+    refute OwnerSessions.valid?(digest, scope)
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+  end
+
+  @tag :database
   test "passkey callbacks cannot replace a session rotated by reauthentication or logout", %{
     key: key
   } do
