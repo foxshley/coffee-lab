@@ -3,7 +3,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   import Plug.Conn
 
-  alias CoffeeLab.WebAuth.{OIDC, OwnerSessions}
+  alias CoffeeLab.WebAuth.{OIDC, OwnerSessions, PasskeyStatus}
   alias CoffeeLabWeb.{Endpoint, OwnerAccess}
 
   @cookie "__Host-coffee_lab_oidc"
@@ -119,6 +119,28 @@ defmodule CoffeeLabWeb.OIDCAccess do
     end
   end
 
+  @doc "Request a delegated passkey list without changing the current session."
+  def check_passkeys(conn, {:cloud, origin, _host, %{method: :oidc} = settings} = access) do
+    scope = OwnerAccess.oidc_scope(access)
+
+    with true <- PasskeyStatus.enabled?(settings),
+         {:ok, digest} <- session(conn |> fetch_cookies(), access),
+         {:ok, generation} <- OwnerSessions.generation(scope),
+         true <- OwnerSessions.valid_for_generation?(digest, scope, generation),
+         {:ok, %{url: url, session_params: params}} <-
+           OIDC.authorize_url(settings, origin, :passkey_status),
+         :ok <- OwnerSessions.begin_passkey_check(digest, scope, generation, params.state) do
+      flow = {:passkey_status, scope, generation, digest, params}
+      cookie = Phoenix.Token.encrypt(Endpoint, @flow_salt, flow)
+
+      conn
+      |> put_resp_cookie(@flow_cookie, cookie, cookie_options(@flow_age))
+      |> redirect(url)
+    else
+      _ -> account_error(conn, 503, "Passkey status could not be checked. Please try again.")
+    end
+  end
+
   defp return_path(conn) do
     if browser_page?(conn) and
          Regex.match?(~r/\A\/[a-zA-Z0-9\/_-]{0,512}\z/, conn.request_path) and
@@ -135,12 +157,20 @@ defmodule CoffeeLabWeb.OIDCAccess do
     conn = delete_resp_cookie(conn, @flow_cookie, cookie_options(0))
     scope = OwnerAccess.oidc_scope(access)
 
-    with {:ok,
-          {^scope, generation, %{state: state, nonce: nonce, code_verifier: verifier} = params,
-           target}} <-
-           Phoenix.Token.decrypt(Endpoint, @flow_salt, flow, max_age: @flow_age),
-         true <- is_integer(generation) and generation >= 0,
-         true <- Enum.all?([state, nonce, verifier], &is_binary/1),
+    case Phoenix.Token.decrypt(Endpoint, @flow_salt, flow, max_age: @flow_age) do
+      {:ok, {^scope, generation, params, target}} ->
+        sign_in_callback(conn, settings, origin, access, scope, generation, params, target)
+
+      {:ok, {:passkey_status, ^scope, generation, digest, params}} ->
+        passkey_callback(conn, settings, origin, access, scope, generation, digest, params)
+
+      _ ->
+        login_error(conn, 403, "Sign-in could not be completed.")
+    end
+  end
+
+  defp sign_in_callback(conn, settings, origin, access, scope, generation, params, target) do
+    with true <- valid_flow?(generation, params),
          true <- valid_callback_params?(conn),
          {:ok, %{user: %{"sub" => subject} = user}} <-
            OIDC.callback(settings, origin, params, conn.query_params),
@@ -159,6 +189,62 @@ defmodule CoffeeLabWeb.OIDCAccess do
       _ -> login_error(conn, 403, "Sign-in could not be completed.")
     end
   end
+
+  defp passkey_callback(conn, settings, origin, access, scope, generation, digest, params) do
+    with true <- PasskeyStatus.enabled?(settings),
+         true <- valid_flow?(generation, params),
+         {:ok, ^digest} <- session(conn, access),
+         true <- OwnerSessions.valid_for_generation?(digest, scope, generation),
+         true <- valid_status_response?(conn, params.state),
+         :ok <- OwnerSessions.claim_passkey_check(digest, scope, generation, params.state) do
+      result = read_passkey_status(conn, settings, origin, scope, generation, digest, params)
+
+      case OwnerSessions.save_passkey_status(digest, scope, generation, params.state, result) do
+        :ok -> redirect(conn, "/account")
+        _ -> account_error(conn, 403, "Account verification could not be completed.")
+      end
+    else
+      _ -> account_error(conn, 403, "Account verification could not be completed.")
+    end
+  end
+
+  defp read_passkey_status(conn, settings, origin, scope, generation, digest, params) do
+    with true <- valid_callback_params?(conn),
+         {:ok, %{user: %{"sub" => subject}, token: token}} <-
+           OIDC.callback(settings, origin, params, conn.query_params, :passkey_status),
+         true <- subject == settings.owner_sub,
+         true <- OwnerSessions.valid_for_generation?(digest, scope, generation) do
+      PasskeyStatus.fetch(settings, token)
+    else
+      _ -> :unavailable
+    end
+  end
+
+  defp valid_flow?(generation, %{state: state, nonce: nonce, code_verifier: verifier}) do
+    is_integer(generation) and generation >= 0 and
+      Enum.all?([state, nonce, verifier], &is_binary/1)
+  end
+
+  defp valid_flow?(_, _), do: false
+
+  # Provider denials have no code. Accept only a single matching state and a
+  # single bounded error value, and do not forward the provider's message.
+  defp valid_status_response?(
+         %Plug.Conn{query_params: %{"state" => state} = params, query_string: query} = conn,
+         expected
+       )
+       when is_binary(state) and byte_size(query) <= 8192 do
+    keys = URI.query_decoder(query) |> Enum.map(&elem(&1, 0)) |> Enum.frequencies()
+
+    valid_error? =
+      is_binary(params["error"]) and byte_size(params["error"]) in 1..128 and
+        keys["error"] == 1 and not Map.has_key?(params, "code")
+
+    keys["state"] == 1 and Assent.constant_time_compare(expected, state) and
+      (valid_callback_params?(conn) or valid_error?)
+  end
+
+  defp valid_status_response?(_, _), do: false
 
   defp valid_callback_params?(%Plug.Conn{
          query_params: %{"state" => state, "code" => code} = params,
@@ -220,7 +306,10 @@ defmodule CoffeeLabWeb.OIDCAccess do
   defp signed_out(conn), do: page(conn, 200, "Signed out", "Sign in again to open your recipes.")
   defp login_error(conn, status, message), do: page(conn, status, "Sign in", message)
 
-  defp page(conn, status, title, message) do
+  defp account_error(conn, status, message),
+    do: page(conn, status, "Passkey status", message, {"/account", "Return to account"})
+
+  defp page(conn, status, title, message, {path, label} \\ {"/auth/login", "Sign in"}) do
     # These strings and URLs are application constants, never provider input.
     html = """
     <!doctype html>
@@ -247,7 +336,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
         <div class="brand">COFFEE LAB</div>
         <h1>#{title}</h1>
         <p>#{message}</p>
-        <a class="action" href="/auth/login">Sign in</a>
+        <a class="action" href="#{path}">#{label}</a>
         <a class="source" href="/legal/index.html">Source &amp; license</a>
       </main>
     </body>

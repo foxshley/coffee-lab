@@ -9,15 +9,15 @@ defmodule CoffeeLab.WebAuth.OIDC do
   alias Assent.Strategy.OIDC, as: Strategy
   alias CoffeeLab.WebAuth.PasswordReset
 
-  def authorize_url(settings, origin) do
+  def authorize_url(settings, origin, purpose \\ :sign_in) do
     settings
-    |> configuration(origin)
+    |> configuration(origin, purpose)
     |> Strategy.authorize_url()
   end
 
-  def callback(settings, origin, session_params, query) do
+  def callback(settings, origin, session_params, query, purpose \\ :sign_in) do
     settings
-    |> configuration(origin)
+    |> configuration(origin, purpose)
     |> Keyword.put(:session_params, session_params)
     |> Strategy.callback(query, __MODULE__)
   rescue
@@ -59,7 +59,7 @@ defmodule CoffeeLab.WebAuth.OIDC do
   defp valid_not_before?(%{"nbf" => nbf}, now), do: is_integer(nbf) and nbf <= now
   defp valid_not_before?(_, _), do: true
 
-  defp configuration(settings, origin) do
+  defp configuration(settings, origin, purpose) do
     issuer = settings.issuer
 
     [
@@ -71,8 +71,8 @@ defmodule CoffeeLab.WebAuth.OIDC do
       client_authentication_method: :client_secret_post,
       code_verifier: true,
       nonce: true,
-      authorization_params: authorization_params(settings),
-      password_reset: Map.get(settings, :password_reset),
+      authorization_params: authorization_params(settings, purpose),
+      password_reset: if(purpose == :sign_in, do: Map.get(settings, :password_reset)),
       id_token_signed_response_alg: "RS256",
       id_token_ttl_seconds: 300,
       jwt_adapter: Assent.JWTAdapter.JOSE,
@@ -89,10 +89,18 @@ defmodule CoffeeLab.WebAuth.OIDC do
     ]
   end
 
-  defp authorization_params(%{password_reset: %{}}),
+  defp authorization_params(settings, :passkey_status) do
+    [
+      prompt: "login",
+      audience: settings.issuer <> "me/",
+      scope: "read:me:authentication_methods"
+    ]
+  end
+
+  defp authorization_params(%{password_reset: %{}}, :sign_in),
     do: [prompt: "login", max_age: 0, scope: "email"]
 
-  defp authorization_params(_settings), do: [prompt: "login"]
+  defp authorization_params(_settings, :sign_in), do: [prompt: "login"]
 
   defp http_adapter do
     Application.get_env(

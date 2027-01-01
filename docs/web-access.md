@@ -147,9 +147,33 @@ receives the new password.
 Validate the Auth0 database connection, email delivery configuration and the
 fresh ID-token claims in staging before enabling recovery on a production
 deployment. If the provider does not return the required claims, use Forgot
-password in the provider sign-in flow. Passkey setup navigates to fresh
-Universal Login, which may offer enrollment after password authentication.
-Listing and removing passkeys is not implemented.
+password in the provider sign-in flow.
+
+### Passkey status (optional)
+
+Passkeys remain managed by Auth0 Universal Login. The provider may offer
+enrollment after password authentication. A registered passkey can be used
+at regular sign-in. The Account page does not promise enrollment during
+reauthentication.
+
+To check enrollment from Account, activate the [My Account API](https://auth0.com/docs/api/myaccount)
+and grant the web application's **user-delegated** access to
+`read:me:authentication_methods` only. Do not grant client or anonymous
+access, write permissions, or Management API access. Confirm that your
+provider plan supports this capability.
+
+Set `COFFEE_LAB_WEB_OIDC_PASSKEY_STATUS=1` after applying the owner passkey-status
+migration. Omitting the setting or setting it to `0` disables the check.
+The separate **Check passkeys** action asks the owner to sign in again
+and requests the read scope for the provider's My Account API. Regular
+sign-in and password recovery do not request that scope.
+
+Coffee Lab reads the authenticated owner's passkeys and keeps only the
+count and check time in the existing browser session. It does not retain
+access tokens, credential identifiers or keys. A failed check is unavailable,
+not an empty passkey list. Repeat the check to refresh the snapshot. Turning
+the feature off does not invalidate otherwise valid web sessions.
+Passkey enrollment and removal from Coffee Lab are not implemented.
 
 After applying the session-table migration and starting the service, open
 the private web app. Complete the first sign-in and enroll a passkey on
