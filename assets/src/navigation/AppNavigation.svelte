@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   interface Props {
     current: 'studio' | 'recipes' | 'timer';
     studioHref: string;
@@ -7,6 +9,7 @@
     live?: boolean;
     immersive?: boolean;
     ownerSignOut?: boolean;
+    controls?: Snippet;
   }
 
   let {
@@ -16,7 +19,8 @@
     timerHref,
     live = false,
     immersive = false,
-    ownerSignOut = false
+    ownerSignOut = false,
+    controls
   }: Props = $props();
 
   const routes = $derived([
@@ -67,4 +71,5 @@
       {/if}
     {/each}
   </nav>
+  {@render controls?.()}
 </header>

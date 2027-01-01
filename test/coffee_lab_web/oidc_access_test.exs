@@ -289,6 +289,15 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
     page = request("/brew") |> Plug.Test.recycle_cookies(signed_in) |> gate()
     assert page.status == 200
+    assert page.resp_body =~ ~s(data-owner-sign-out="true")
+
+    for path <- ["/recipes", "/timer"] do
+      view_page = request(path) |> Plug.Test.recycle_cookies(signed_in) |> gate()
+      assert view_page.status == 200
+      assert view_page.resp_body =~ ~s(action="/auth/logout")
+      assert view_page.resp_body =~ ~s(href="/legal/index.html")
+    end
+
     assert {:ok, view, _html} = live(page)
     marker = get_session(page, "coffee_lab_owner")
     assert OwnerAccess.valid_marker?(marker, @mode)

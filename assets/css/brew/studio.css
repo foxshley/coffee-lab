@@ -41,11 +41,7 @@
 }
 
 .brew-view-controls {
-  position: absolute;
-  z-index: 3;
-  top: calc(max(16px, env(safe-area-inset-top)) + 60px);
-  right: var(--brew-edge);
-  left: var(--brew-edge);
+  grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -151,7 +147,6 @@
     margin-bottom: 7px;
   }
   .brew-view-controls {
-    top: calc(max(16px, env(safe-area-inset-top)) + 60px);
     justify-content: center;
     gap: 6px;
   }
@@ -193,9 +188,9 @@
 
 @media (min-width: 600px) and (max-height: 500px) {
   .brew-view-controls {
-    top: max(16px, env(safe-area-inset-top));
-    left: calc(var(--brew-edge) + 128px);
-    right: auto;
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: center;
     flex-wrap: nowrap;
   }
 }
@@ -209,11 +204,5 @@
   .brew-dock {
     bottom: max(8px, env(safe-area-inset-bottom));
     padding: 10px 12px 8px;
-  }
-}
-
-@media (min-width: 600px) and (max-width: 759px) and (max-height: 500px) {
-  .brew-view-controls {
-    left: calc(var(--brew-edge) + 112px);
   }
 }
