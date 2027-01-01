@@ -6,6 +6,7 @@ const viewports = [
   [360, 800, true],
   [390, 844, true],
   [412, 915, true],
+  [640, 400, true],
   [844, 390, true],
   [1280, 850, false]
 ];
