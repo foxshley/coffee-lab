@@ -225,10 +225,17 @@ try {
     () => evaluate('!!document.querySelector(".library-heading h1")'),
     'library before starting new recipe'
   );
-  await click('a[href="#brew?new=1"]');
-  await until(ready, 'new recipe starts with empty replay');
+  await click('.notebook-empty a[href="#brew?new=1"]');
+  await until(ready, 'empty notebook creates a recipe without resuming replay');
   assert.equal(await evaluate("!!document.querySelector('#brew-playback')"), false);
   // Continue the existing smoke tests from the usual Studio route.
+  await click('#brew-start');
+  await until(() => loaded('#brew-play'), 'replay before header New recipe');
+  await click('a[href="#recipes"]');
+  await until(() => loaded('.notebook-empty'), 'empty library with suspended replay');
+  await click('a[href="#brew?new=1"]:not(.notebook-empty a)');
+  await until(ready, 'header New recipe starts with empty replay');
+  assert.equal(await evaluate("!!document.querySelector('#brew-playback')"), false);
   await click('a[href="#recipes"]');
   await until(
     () => evaluate('!!document.querySelector(".library-heading h1")'),
@@ -1065,6 +1072,64 @@ try {
   await click('a[href="#brew/offline-test/1"]');
   await until(ready, 'saved revision loaded');
   assert.equal(await evaluate('location.hash'), '#brew/offline-test/1');
+
+  // Direct Studio-to-Studio hash navigation replaces the keyed editor.
+  // A new replay position must win over any previous suspended replay.
+  for (const seconds of [47, 19]) {
+    await click('#brew-start');
+    await until(() => loaded('#brew-play'), 'saved revision replay');
+    await click('#brew-play');
+    await evaluate(`(() => {
+      const timeline = document.querySelector('#brew-timeline');
+      timeline.value = '${seconds}';
+      timeline.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await until(
+      () =>
+        evaluate(`document.querySelector('#brew-time')?.textContent.startsWith('0:${seconds} /')`),
+      'seek saved revision before direct navigation'
+    );
+    const playback = await evaluate(
+      "['#brew-time', '#brew-poured', '#brew-drained'].map(id => document.querySelector(id).textContent)"
+    );
+    await evaluate(`document.querySelector('#brew-studio').dataset.departing = 'true';
+      location.hash = '#brew';`);
+    await until(
+      () =>
+        evaluate(
+          "location.hash === '#brew' && !document.querySelector('#brew-studio[data-departing]') && !!document.querySelector('#brew-play')"
+        ),
+      'replacement Studio restored saved replay'
+    );
+    await until(
+      () =>
+        evaluate(
+          "document.querySelector('#brew-play')?.getAttribute('aria-label') === 'Resume replay'"
+        ),
+      'direct navigation pauses replay'
+    );
+    assert.deepEqual(
+      await evaluate(
+        "['#brew-time', '#brew-poured', '#brew-drained'].map(id => document.querySelector(id).textContent)"
+      ),
+      playback
+    );
+    assert.match(
+      await evaluate("document.querySelector('#brew-real-timer').href"),
+      /#timer\/offline-test\/1$/
+    );
+
+    await evaluate(`document.querySelector('#brew-studio').dataset.departing = 'true';
+      location.hash = '#brew/offline-test/1';`);
+    await until(
+      () =>
+        evaluate(
+          "location.hash === '#brew/offline-test/1' && !document.querySelector('#brew-studio[data-departing]') && !!document.querySelector('#brew-start:not([disabled])')"
+        ),
+      'explicit recipe replaces Studio with fresh setup'
+    );
+    assert.equal(await evaluate("!!document.querySelector('#brew-playback')"), false);
+  }
 
   // Disable the actual HTTP server and network before a full page reload.
   server.close();
