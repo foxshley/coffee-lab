@@ -25,6 +25,10 @@
   margin-top: var(--brew-space-lg);
   padding-top: var(--brew-space-lg);
   border-top: 1px solid var(--brew-line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--brew-space-md);
 }
 
 .account-setting h3 {
@@ -42,5 +46,17 @@
 }
 
 .account-setting form {
-  margin-block-start: var(--brew-space-md);
+  margin: 0;
+}
+
+.account-setting .library-button,
+.account-session-row .library-button {
+  min-height: 44px;
+}
+
+@media (max-width: 600px) {
+  .account-setting {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
 }

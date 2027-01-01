@@ -27,13 +27,32 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
     end
   end
 
+  defmodule Generation do
+    use Ecto.Schema
+
+    @primary_key {:scope, :binary, autogenerate: false}
+    schema "web_owner_session_generations" do
+      field :value, :integer
+    end
+  end
+
   def lifetime, do: @lifetime
 
-  def issue(scope, previous_digest \\ nil, reset_authorized_until \\ nil) do
+  # Capture the generation before redirecting to the identity provider.
+  # A later callback cannot establish a session across a scope revocation.
+  def generation(scope) do
+    Repo.transaction(fn -> lock_generation(scope).value end)
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
+
+  def issue(scope, generation, previous_digest \\ nil, reset_authorized_until \\ nil) do
     token = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
     now = now()
 
     Repo.transaction(fn ->
+      if lock_generation(scope).value != generation, do: Repo.rollback(:stale_login)
+
       Repo.delete_all(from s in Session, where: s.expires_at <= ^now)
 
       if is_binary(previous_digest) do
@@ -52,6 +71,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
     end)
     |> case do
       {:ok, _session} -> {:ok, token}
+      {:error, :stale_login} -> {:error, :stale_login}
       {:error, _reason} -> {:error, :session_unavailable}
     end
   rescue
@@ -130,6 +150,8 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
     current = now()
 
     Repo.transaction(fn ->
+      generation = lock_generation(scope)
+
       current_session =
         Repo.one(
           from s in Session,
@@ -138,7 +160,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
         )
 
       if is_nil(current_session), do: Repo.rollback(:invalid_session)
-      Repo.delete_all(from s in Session, where: s.scope == ^scope)
+      revoke_scope(generation)
       :ok
     end)
     |> case do
@@ -151,10 +173,32 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
 
   # Called only after a claimed reset request is accepted by the provider.
   def revoke_after_password_reset(scope) do
-    Repo.delete_all(from s in Session, where: s.scope == ^scope)
-    :ok
+    Repo.transaction(fn ->
+      scope |> lock_generation() |> revoke_scope()
+      :ok
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, _reason} -> {:error, :revocation_failed}
+    end
   rescue
     _ -> {:error, :revocation_failed}
+  end
+
+  # Every session issue and scope-wide revocation takes the same row lock.
+  # The generation persists even when there are no browser sessions.
+  defp lock_generation(scope) do
+    Repo.insert_all(Generation, [%{scope: scope, value: 0}],
+      conflict_target: [:scope],
+      on_conflict: :nothing
+    )
+
+    Repo.one!(from g in Generation, where: g.scope == ^scope, lock: "FOR UPDATE")
+  end
+
+  defp revoke_scope(%Generation{scope: scope, value: value}) do
+    Repo.update_all(from(g in Generation, where: g.scope == ^scope), set: [value: value + 1])
+    Repo.delete_all(from s in Session, where: s.scope == ^scope)
   end
 
   defp eligible_reset(digest, scope, current) do

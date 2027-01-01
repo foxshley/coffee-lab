@@ -114,7 +114,9 @@ The owner Account page supports fresh provider sign-in and signing out every
 Coffee Lab browser. These actions use the existing owner session and
 same-origin, CSRF-protected POST requests. Signing out all browsers revokes
 only the sessions for this Coffee Lab web configuration, not Auth0 sessions
-or the separately authenticated MCP integration.
+or the separately authenticated MCP integration. Sign-in flows already in
+progress before all-browser sign-out or accepted password recovery are
+invalidated. A new sign-in can begin immediately afterward.
 
 To enable the password recovery button, configure both of these private
 runtime settings. Leave both unset to keep this optional feature disabled.
@@ -131,7 +133,9 @@ token matches the pinned email and exact owner subject, with an authentication
 timestamp less than five minutes old. It never accepts an email address from
 a browser form.
 
-Apply the owner security-actions migration before enabling the feature. The
+Apply the owner security-actions and session-generation migrations before
+enabling the feature. Changing either optional recovery setting changes the
+web authentication scope and requires a fresh sign-in. The
 database allows at most one attempted reset every fifteen minutes per owner,
 including unsuccessful provider requests, and preserves this cooldown across
 restarts. Auth0 sends the recovery email using its Authentication API, without

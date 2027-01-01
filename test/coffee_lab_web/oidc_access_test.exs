@@ -41,6 +41,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     def request(:post, "https://auth.example.invalid/oauth/token", body, _headers, _opts) do
       params = URI.decode_query(body)
       Process.put(:exchanged, params)
+      if hook = Process.get(:before_exchange), do: hook.()
 
       if Process.get(:code_used, false) do
         {:ok,
@@ -170,6 +171,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     |> gate()
   end
 
+  @tag :database
   test "login starts with state, nonce, S256 PKCE and an encrypted, short-lived Lax cookie" do
     {conn, params} = start()
     assert params["response_type"] == "code"
@@ -213,6 +215,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     assert gate(request("/auth/signed-out")).resp_body =~ "/legal/index.html"
   end
 
+  @tag :database
   test "direct Account navigation starts OIDC without exposing a page" do
     {conn, params} = start("/account")
     assert conn.status == 303
@@ -240,6 +243,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
              @origin <> "/.well-known/oauth-protected-resource/mcp"
   end
 
+  @tag :database
   test "state mismatch, duplicate state, missing cookie and tampered cookie cannot exchange a code" do
     {start, params} = start()
 
@@ -267,6 +271,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     refute Process.get(:exchanged)
   end
 
+  @tag :database
   test "wrong owner, issuer, audience, nonce, signature and timing never establish a session", %{
     key: key
   } do
@@ -370,6 +375,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
     signed_out = gate(put_req_header(sign_out, "origin", @origin))
     assert signed_out.status == 303
+    assert signed_out.resp_cookies[@flow].max_age == 0
     assert get_resp_header(signed_out, "location") == ["/auth/signed-out"]
     refute OwnerAccess.valid_marker?(marker, @mode)
     assert :error = OwnerSessions.authenticate(token, OwnerAccess.oidc_scope(@mode))
@@ -386,6 +392,11 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     signed_in = callback(start, params["state"])
     assert signed_in.status == 303
     signed_in
+  end
+
+  defp issue_session(scope, digest \\ nil) do
+    {:ok, generation} = OwnerSessions.generation(scope)
+    OwnerSessions.issue(scope, generation, digest)
   end
 
   defp fresh_claims do
@@ -423,16 +434,16 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     scope = OwnerAccess.oidc_scope(@reset_mode)
     assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
     assert OwnerSessions.reset_authorized?(digest, scope)
-    assert {:ok, other_token} = OwnerSessions.issue(scope)
+    assert {:ok, other_token} = issue_session(scope)
     other_scope = :crypto.hash(:sha256, "other web app")
-    assert {:ok, unrelated} = OwnerSessions.issue(other_scope)
+    assert {:ok, unrelated} = issue_session(other_scope)
 
     account = account_page(signed_in)
     assert account.resp_body =~ "Send reset email"
     refute account.resp_body =~ @owner_email
 
     assert account.resp_body =~
-             ~s(data-confirm="Send a password reset email and sign out all Coffee Lab browsers?")
+             ~s(data-confirm="Send reset email and sign out everywhere? Your saved recipes will remain.")
 
     unauthorized = request("/account/password-reset", :post) |> put_req_header("origin", @origin)
     assert gate(unauthorized).status == 401
@@ -456,6 +467,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
       post_action(account, "/account/password-reset", %{"email" => "attacker@example.invalid"})
 
     assert response.status == 303
+    assert response.resp_cookies[@flow].max_age == 0
     assert get_resp_header(response, "location") == ["/auth/reset-requested"]
 
     assert Process.get(:reset_requests) == [
@@ -485,7 +497,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
       sign_in(key, Map.put(fresh_claims(), "auth_time", System.system_time(:second) - 301))
       |> account_page()
 
-    assert account.resp_body =~ "Verify identity"
+    assert account.resp_body =~ "Verify to reset password"
     refute account.resp_body =~ "Send reset email"
     assert post_action(account, "/account/password-reset").status == 303
     refute Process.get(:reset_requests)
@@ -493,7 +505,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     account =
       sign_in(key, Map.put(fresh_claims(), "email", "other@example.invalid")) |> account_page()
 
-    assert account.resp_body =~ "Verify identity"
+    assert account.resp_body =~ "Verify to reset password"
     refute account.resp_body =~ "Send reset email"
     assert post_action(account, "/account/password-reset").status == 303
     refute Process.get(:reset_requests)
@@ -547,9 +559,9 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     refute Process.get(:reset_requests)
 
     scope = OwnerAccess.oidc_scope(@mode)
-    assert {:ok, second} = OwnerSessions.issue(scope)
+    assert {:ok, second} = issue_session(scope)
     other_scope = :crypto.hash(:sha256, "another instance")
-    assert {:ok, unrelated} = OwnerSessions.issue(other_scope)
+    assert {:ok, unrelated} = issue_session(other_scope)
     marker = get_session(account, "coffee_lab_owner")
 
     assert post_action(account, "/account/sign-out-all", %{}, "https://evil.invalid").status ==
@@ -563,6 +575,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     response = post_action(account, "/account/sign-out-all")
     assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
     assert response.status == 303
+    assert response.resp_cookies[@flow].max_age == 0
     assert get_resp_header(response, "location") == ["/auth/signed-out"]
     refute OwnerAccess.valid_marker?(marker, @mode)
     assert :error = OwnerSessions.authenticate(second, scope)
@@ -570,14 +583,51 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
   end
 
   @tag :database
+  test "callbacks in flight across all-browser logout or accepted reset cannot establish a session",
+       %{key: key} do
+    for action <- [:logout, :reset] do
+      scope = OwnerAccess.oidc_scope(@mode)
+      signed_in = sign_in(key)
+      token = signed_in.resp_cookies[@cookie].value
+      assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+      {pending, params} = start("/account")
+      install_token(key, params)
+
+      # Pause the callback at the provider exchange. Revocation runs from a
+      # separate process after the callback started but before session issue.
+      Process.put(:before_exchange, fn ->
+        task =
+          Task.async(fn ->
+            case action do
+              :logout -> OwnerSessions.revoke_all(digest, scope)
+              :reset -> OwnerSessions.revoke_after_password_reset(scope)
+            end
+          end)
+
+        assert :ok = Task.await(task)
+      end)
+
+      stale = callback(pending, params["state"])
+      Process.delete(:before_exchange)
+      assert stale.status == 403
+      refute Map.has_key?(stale.resp_cookies, @cookie)
+      assert :error = OwnerSessions.authenticate(token, scope)
+
+      fresh = sign_in(key)
+      fresh_token = fresh.resp_cookies[@cookie].value
+      assert {:ok, _digest} = OwnerSessions.authenticate(fresh_token, scope)
+    end
+  end
+
+  @tag :database
   test "expiry invalidates all existing markers and a changed authorization scope cannot reuse a session" do
     scope = OwnerAccess.oidc_scope(@mode)
-    assert {:ok, token} = OwnerSessions.issue(scope)
+    assert {:ok, token} = issue_session(scope)
     assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
     assert :error = OwnerSessions.authenticate(token, :crypto.hash(:sha256, "changed"))
     assert OwnerSessions.valid?(digest, scope)
 
-    assert {:ok, replacement} = OwnerSessions.issue(scope, digest)
+    assert {:ok, replacement} = issue_session(scope, digest)
     refute OwnerSessions.valid?(digest, scope)
     assert {:ok, digest} = OwnerSessions.authenticate(replacement, scope)
     token = replacement

@@ -12,7 +12,7 @@
         <div class="account-session-row">
           <div>
             <h2 id="account-session">Current session</h2>
-            <p>Signed in to Coffee Lab through Auth0.</p>
+            <p>Signed in</p>
           </div>
           <form method="post" action="/auth/logout">
             <button type="submit" class="library-button library-quiet">Sign out</button>
@@ -23,36 +23,45 @@
       <section class="library-card account-card" aria-labelledby="account-security">
         <h2 id="account-security">Sign-in &amp; security</h2>
         <div :if={@reset_enabled} class="account-setting">
-          <h3>Password recovery</h3>
-          <p>Request a recovery email for your configured owner address.</p>
-          <.form :if={!@reset_ready} for={%{}} action={~p"/account/verify"} method="post">
-            <button type="submit" class="library-button">Verify identity</button>
-            <p class="library-note">
-              If verification doesn't enable recovery, use Forgot password during sign-in.
+          <div>
+            <h3>Password recovery</h3>
+            <p>Send a recovery link to your account email.</p>
+            <p :if={!@reset_ready} class="library-note">
+              You can also use Forgot password during sign-in.
             </p>
+          </div>
+          <.form :if={!@reset_ready} for={%{}} action={~p"/account/verify"} method="post">
+            <button type="submit" class="library-button">Verify to reset password</button>
           </.form>
           <.form :if={@reset_ready} for={%{}} action={~p"/account/password-reset"} method="post">
             <button
               type="submit"
               class="library-button"
-              data-confirm="Send a password reset email and sign out all Coffee Lab browsers?"
+              data-confirm="Send reset email and sign out everywhere? Your saved recipes will remain."
             >
               Send reset email
             </button>
           </.form>
         </div>
         <div class="account-setting">
-          <h3>Passkey setup</h3>
-          <p>
-            Continue to sign-in. The provider may offer passkey enrollment after password sign-in.
-          </p>
+          <div>
+            <h3>Passkey setup</h3>
+            <p>Passkey setup may be offered after signing in with your password.</p>
+            <p :if={!@reset_enabled} class="library-note">
+              To recover your password, choose Forgot password during sign-in.
+            </p>
+          </div>
           <.form for={%{}} action={~p"/account/verify"} method="post">
-            <button type="submit" class="library-button">Continue to sign-in</button>
+            <button type="submit" class="library-button">Sign in to set up a passkey</button>
           </.form>
         </div>
         <div class="account-setting">
-          <h3>Browser sessions</h3>
-          <p>Revoke all your Coffee Lab browser sessions, including this one.</p>
+          <div>
+            <h3>Browser sessions</h3>
+            <p>
+              Sign out on every browser and device using Coffee Lab. Your saved recipes remain.
+            </p>
+          </div>
           <.form for={%{}} action={~p"/account/sign-out-all"} method="post">
             <button
               type="submit"

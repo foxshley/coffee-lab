@@ -8,7 +8,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   @cookie "__Host-coffee_lab_oidc"
   @flow_cookie "__Host-coffee_lab_oidc_flow"
-  @flow_salt "coffee-lab:web-oidc-flow:v1"
+  @flow_salt "coffee-lab:web-oidc-flow:v2"
   @flow_age 300
   @legal_static Plug.Static.init(
                   at: "/legal",
@@ -102,16 +102,18 @@ defmodule CoffeeLabWeb.OIDCAccess do
   end
 
   defp begin_login(conn, settings, origin, access, target \\ nil) do
-    case OIDC.authorize_url(settings, origin) do
-      {:ok, %{url: url, session_params: params}} ->
-        flow = {OwnerAccess.oidc_scope(access), params, target || return_path(conn)}
-        cookie = Phoenix.Token.encrypt(Endpoint, @flow_salt, flow)
+    scope = OwnerAccess.oidc_scope(access)
 
-        # The authorization server returns via a cross-site top-level GET.
-        conn
-        |> put_resp_cookie(@flow_cookie, cookie, cookie_options(@flow_age))
-        |> redirect(url)
+    with {:ok, generation} <- OwnerSessions.generation(scope),
+         {:ok, %{url: url, session_params: params}} <- OIDC.authorize_url(settings, origin) do
+      flow = {scope, generation, params, target || return_path(conn)}
+      cookie = Phoenix.Token.encrypt(Endpoint, @flow_salt, flow)
 
+      # The authorization server returns via a cross-site top-level GET.
+      conn
+      |> put_resp_cookie(@flow_cookie, cookie, cookie_options(@flow_age))
+      |> redirect(url)
+    else
       {:error, _reason} ->
         login_error(conn, 503, "Sign-in is temporarily unavailable.")
     end
@@ -133,8 +135,11 @@ defmodule CoffeeLabWeb.OIDCAccess do
     conn = delete_resp_cookie(conn, @flow_cookie, cookie_options(0))
     scope = OwnerAccess.oidc_scope(access)
 
-    with {:ok, {^scope, %{state: state, nonce: nonce, code_verifier: verifier} = params, target}} <-
+    with {:ok,
+          {^scope, generation, %{state: state, nonce: nonce, code_verifier: verifier} = params,
+           target}} <-
            Phoenix.Token.decrypt(Endpoint, @flow_salt, flow, max_age: @flow_age),
+         true <- is_integer(generation) and generation >= 0,
          true <- Enum.all?([state, nonce, verifier], &is_binary/1),
          true <- valid_callback_params?(conn),
          {:ok, %{user: %{"sub" => subject} = user}} <-
@@ -143,6 +148,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
          {:ok, token} <-
            OwnerSessions.issue(
              scope,
+             generation,
              previous_digest(conn, access),
              user["reset_authorized_until"]
            ) do
@@ -183,6 +189,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
   def clear_browser_session(conn) do
     conn
     |> delete_resp_cookie(@cookie, cookie_options(0))
+    |> delete_resp_cookie(@flow_cookie, cookie_options(0))
     |> delete_resp_cookie(Endpoint.oidc_session_cookie(), cookie_options(0))
   end
 
