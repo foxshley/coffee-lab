@@ -724,7 +724,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     result = callback(pending, params["state"])
     assert result.status == 303
     assert get_resp_header(result, "location") == ["/account"]
-    assert result.resp_cookies[@passkey_flow].max_age == 0
+    refute Map.has_key?(result.resp_cookies, @passkey_flow)
     refute Map.has_key?(result.resp_cookies, @flow)
     refute Map.has_key?(result.resp_cookies, @cookie)
     assert OwnerSessions.valid?(digest, scope)
@@ -866,6 +866,29 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
   end
 
   @tag :database
+  test "late passkey callback preserves a newer flow cookie", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    signed_in = sign_in(key)
+    account = account_page(signed_in)
+    {first, first_params} = begin_passkey_check(account)
+    install_token(key, first_params)
+
+    Process.put(:before_passkey_list, fn ->
+      Process.put(:newer_passkey, begin_passkey_check(account))
+    end)
+
+    late = callback(first, first_params["state"])
+    Process.delete(:before_passkey_list)
+    {newer, newer_params} = Process.get(:newer_passkey)
+
+    assert late.status == 403
+    refute Map.has_key?(late.resp_cookies, @passkey_flow)
+    install_token(key, newer_params)
+    assert callback(newer, newer_params["state"]).status == 303
+    assert callback(newer, newer_params["state"]).status == 403
+  end
+
+  @tag :database
   test "an optional passkey check preserves a pending password verification", %{key: key} do
     Application.put_env(:coffee_lab, :web_access, @passkey_mode)
     signed_in = sign_in(key)
@@ -899,7 +922,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
       |> gate()
 
     assert checked.status == 303
-    assert checked.resp_cookies[@passkey_flow].max_age == 0
+    refute Map.has_key?(checked.resp_cookies, @passkey_flow)
     refute Map.has_key?(checked.resp_cookies, @flow)
     refute Map.has_key?(checked.resp_cookies, @verification_flow)
     refute Map.has_key?(checked.resp_cookies, @cookie)
@@ -997,7 +1020,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     account = account_page(signed_in)
     scope = OwnerAccess.oidc_scope(@reset_mode)
 
-    assert {:ok, digest} =
+    assert {:ok, _digest} =
              OwnerSessions.authenticate(signed_in.resp_cookies[@cookie].value, scope)
 
     {old_flow, old_params} = begin_verification(account)
@@ -1011,7 +1034,14 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     install_token(key, new_params, fresh_claims())
 
     Process.put(:before_exchange, fn ->
-      task = Task.async(fn -> OwnerSessions.revoke(digest, scope) end)
+      task =
+        Task.async(fn ->
+          {:ok, browser_id} =
+            OwnerSessions.logout_identity(signed_in.resp_cookies[@cookie].value, scope)
+
+          OwnerSessions.revoke_browser(browser_id, scope)
+        end)
+
       assert :ok = Task.await(task)
     end)
 
@@ -1019,6 +1049,29 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     assert result.status == 403
     refute Map.has_key?(result.resp_cookies, @cookie)
     assert Repo.aggregate(OwnerSessions.Session, :count) == 0
+  end
+
+  @tag :database
+  test "logout revokes a concurrently rotated browser without affecting another", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+    signed_in = sign_in(key)
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@reset_mode)
+    assert {:ok, browser_id} = OwnerSessions.logout_identity(token, scope)
+    assert {:ok, other_token} = issue_session(scope)
+
+    # The logout request has authenticated, but verification completes before
+    # it acquires the generation lock. Revoke the replacement, not the stale digest.
+    {flow, params} = begin_verification(account_page(signed_in))
+    install_token(key, params, fresh_claims())
+    completed = callback(flow, params["state"])
+    assert completed.status == 303
+    replacement = completed.resp_cookies[@cookie].value
+    assert {:ok, ^browser_id} = OwnerSessions.logout_identity(replacement, scope)
+    assert :ok = OwnerSessions.revoke_browser(browser_id, scope)
+    assert :error = OwnerSessions.authenticate(token, scope)
+    assert :error = OwnerSessions.authenticate(replacement, scope)
+    assert {:ok, _digest} = OwnerSessions.authenticate(other_token, scope)
   end
 
   @tag :database

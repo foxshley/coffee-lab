@@ -13,6 +13,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
     @primary_key {:token_hash, :binary, autogenerate: false}
     schema "web_owner_sessions" do
       field :scope, :binary
+      field :browser_id, :binary
       field :expires_at, :utc_datetime
       field :reset_authorized_until, :utc_datetime
       field :passkey_count, :integer
@@ -71,6 +72,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
       Repo.insert!(%Session{
         token_hash: hash(token),
         scope: scope,
+        browser_id: :crypto.strong_rand_bytes(32),
         expires_at: DateTime.add(now, @lifetime, :second),
         reset_authorized_until: reset_authorized_until
       })
@@ -224,13 +226,14 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
           where:
             s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current and
               s.verification_hash == ^state_hash and s.verification_claimed,
-          select: {s.passkey_count, s.passkey_checked_at}
+          select: {s.browser_id, s.passkey_count, s.passkey_checked_at}
 
       case Repo.delete_all(query) do
-        {1, [{passkey_count, passkey_checked_at}]} ->
+        {1, [{browser_id, passkey_count, passkey_checked_at}]} ->
           Repo.insert!(%Session{
             token_hash: hash(token),
             scope: scope,
+            browser_id: browser_id,
             expires_at: DateTime.add(current, @lifetime, :second),
             reset_authorized_until: expiry,
             passkey_count: passkey_count,
@@ -273,9 +276,40 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
     _ -> {:error, :session_unavailable}
   end
 
-  def revoke(digest, scope) do
-    Repo.delete_all(from s in Session, where: s.token_hash == ^digest and s.scope == ^scope)
-    :ok
+  @doc "Authenticate a logout request and capture the browser identity before rotation."
+  def logout_identity(token, scope) when is_binary(token) and byte_size(token) == 43 do
+    digest = hash(token)
+    current = now()
+
+    case Repo.one(
+           from s in Session,
+             where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current,
+             select: s.browser_id
+         ) do
+      id when is_binary(id) -> {:ok, id}
+      _ -> :error
+    end
+  rescue
+    _ -> :error
+  end
+
+  def logout_identity(_, _), do: :error
+
+  @doc "Revoke a browser and any replacement token issued during verification."
+  def revoke_browser(browser_id, scope) do
+    # A logout request authenticates the original token, then deletes by the
+    # stable browser identity under the same lock as session rotation.
+    Repo.transaction(fn ->
+      lock_generation(scope)
+
+      Repo.delete_all(from s in Session, where: s.scope == ^scope and s.browser_id == ^browser_id)
+
+      :ok
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      _ -> {:error, :session_unavailable}
+    end
   rescue
     _ -> {:error, :session_unavailable}
   end
