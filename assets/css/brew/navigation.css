@@ -1,9 +1,10 @@
-/* Navigation remains in the same order on each screen. */
+/* The wordmark, route navigation and utility actions have separate roles. */
 .app-navigation {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: 'brand tabs utilities';
   align-items: center;
-  gap: var(--brew-space-md);
+  gap: var(--brew-space-sm) var(--brew-space-md);
   min-height: 48px;
 }
 
@@ -12,61 +13,16 @@
   z-index: 2;
   top: max(16px, env(safe-area-inset-top));
   inset-inline: var(--brew-edge);
+  grid-template-areas:
+    'brand tabs utilities'
+    'controls controls controls';
   pointer-events: none;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--brew-space-sm) var(--brew-space-md);
 }
 
 .app-nav-brand {
-  display: grid;
-  justify-items: start;
+  grid-area: brand;
+  justify-self: start;
   min-width: 0;
-}
-
-.app-nav-utilities {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--brew-space-sm);
-}
-
-.app-nav-utilities form {
-  margin: 0;
-}
-
-.app-source-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  color: var(--brew-soft);
-  white-space: nowrap;
-  font-size: 0.75rem;
-  line-height: 1.25;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  pointer-events: auto;
-}
-
-/* The utility button shares the link's geometry, not the studio's
-   prominent instrument-control button styling. */
-:is(#brew-studio, .brew-library) button.app-source-link {
-  min-height: 28px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--brew-soft);
-  font-weight: var(--brew-type-nav-weight);
-  cursor: pointer;
-}
-
-:is(#brew-studio, .brew-library) button.app-source-link:hover {
-  background: none;
-  color: var(--brew-ink);
-}
-
-.app-source-link:hover {
-  color: var(--brew-ink);
 }
 
 .brew-brand {
@@ -91,14 +47,107 @@
   background: radial-gradient(circle, currentColor 0 24%, transparent 27%);
 }
 
-.app-nav-tabs {
+.app-nav-utilities {
+  grid-area: utilities;
   display: flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: var(--brew-radius-nav);
+  justify-self: end;
+  gap: var(--brew-space-md);
+  pointer-events: auto;
+}
+
+.app-source-link,
+.app-account-menu summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--brew-soft);
+  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.app-source-link:hover,
+.app-account-menu summary:hover {
+  color: var(--brew-ink);
+}
+
+.app-source-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.app-account-menu {
+  position: relative;
+}
+
+.app-account-menu summary {
+  list-style: none;
+  cursor: pointer;
+  gap: 6px;
+}
+
+.app-account-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-account-chevron {
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.app-account-menu[open] summary {
+  color: var(--brew-ink);
+}
+
+.app-account-menu[open] .app-account-chevron {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.app-account-panel {
+  position: absolute;
+  z-index: 5;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + var(--brew-space-xs));
+  min-width: 132px;
+  margin: 0;
+  padding: var(--brew-space-xs);
   border: 1px solid var(--brew-line);
-  background: var(--brew-nav-surface);
+  border-radius: var(--brew-radius-nav);
+  background: var(--brew-surface);
+  box-shadow: var(--brew-panel-shadow);
+  pointer-events: auto;
+}
+
+:is(#brew-studio, .brew-library) .app-account-panel button {
+  width: 100%;
+  min-height: var(--brew-control-height);
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--brew-radius-field);
+  background: transparent;
+  color: var(--brew-ink);
+  font-size: 0.875rem;
+  font-weight: var(--brew-type-nav-weight);
+  text-align: start;
+  cursor: pointer;
+}
+
+:is(#brew-studio, .brew-library) .app-account-panel button:hover {
+  background: var(--brew-hover);
+}
+
+.app-nav-tabs {
+  grid-area: tabs;
+  display: flex;
+  align-items: center;
+  gap: var(--brew-space-sm);
+  border-block-end: 1px solid var(--brew-line);
   pointer-events: auto;
 }
 
@@ -108,7 +157,7 @@
   justify-content: center;
   min-height: var(--brew-control-height);
   padding: 0 16px;
-  border-radius: var(--brew-radius-field);
+  border-block-end: 2px solid transparent;
   color: var(--brew-soft);
   font-size: 0.875rem;
   font-weight: var(--brew-type-nav-weight);
@@ -117,12 +166,11 @@
 }
 
 .app-nav-tab[aria-current='page'] {
-  background: var(--brew-nav-active);
+  border-block-end-color: var(--brew-ink);
   color: var(--brew-ink);
 }
 
 a.app-nav-tab:hover {
-  background: var(--brew-highlight);
   color: var(--brew-ink);
 }
 
@@ -134,17 +182,28 @@ a.app-nav-tab:hover {
   text-decoration: underline;
 }
 
-@media (max-width: 600px), (max-width: 759px) and (max-height: 500px) {
+@media (max-width: 759px) {
   .app-navigation {
-    gap: var(--brew-space-sm);
-  }
-
-  .app-nav-tabs {
-    flex-shrink: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand utilities'
+      'tabs tabs';
+    gap: var(--brew-space-xs) var(--brew-space-sm);
   }
 
   .app-navigation.immersive {
-    inset-inline: max(15px, var(--brew-edge));
+    grid-template-areas:
+      'brand utilities'
+      'tabs tabs'
+      'controls controls';
+  }
+
+  .app-navigation.immersive :is(.app-nav-brand, .app-nav-utilities) {
+    margin-inline: var(--brew-space-sm);
+  }
+
+  .app-nav-utilities {
+    gap: var(--brew-space-sm);
   }
 
   .brew-brand {
@@ -152,26 +211,27 @@ a.app-nav-tab:hover {
     gap: 5px;
   }
 
-  .app-nav-tab {
-    padding-inline: 9px;
-    font-size: 0.8rem;
-  }
-
   .brand-mark {
     width: 13px;
     height: 13px;
   }
-}
 
-/* A compact landscape viewport has less vertical space. Keep all three
-   groups in one in-flow row rather than positioning a second overlay. */
-@media (min-width: 600px) and (max-height: 500px) {
-  .app-navigation.immersive {
-    grid-template-columns: minmax(min-content, 1fr) auto auto;
+  .app-nav-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
   }
 
-  .app-navigation.immersive .app-nav-tabs {
-    grid-column: 3;
-    grid-row: 1;
+  .app-nav-tab {
+    padding-inline: 9px;
+    font-size: 0.8rem;
+  }
+}
+
+/* Consolidate the instrument controls on short, wide studio viewports. */
+@media (min-width: 760px) and (max-height: 500px) {
+  .app-navigation.immersive {
+    grid-template-columns: minmax(min-content, 1fr) auto auto auto;
+    grid-template-areas: 'brand controls tabs utilities';
   }
 }

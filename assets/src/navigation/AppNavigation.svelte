@@ -33,22 +33,25 @@
 <header class={['app-navigation', immersive && 'immersive']}>
   <div class="app-nav-brand">
     <div class="brew-brand"><span class="brand-mark" aria-hidden="true"></span> COFFEE LAB</div>
-    <div class="app-nav-utilities">
-      <a
-        class="app-source-link"
-        href="/legal/index.html"
-        target="_blank"
-        rel="noopener"
-        aria-label="Source &amp; license (opens in a new tab)"
-      >
-        Source &amp; license
-      </a>
-      {#if ownerSignOut}
-        <form action="/auth/logout" method="post">
-          <button class="app-source-link" type="submit">Sign out</button>
+  </div>
+  <div class="app-nav-utilities">
+    <a
+      class="app-source-link"
+      href="/legal/index.html"
+      target="_blank"
+      rel="noopener"
+      aria-label="Source &amp; license (opens in a new tab)"
+    >
+      Source &amp; license
+    </a>
+    {#if ownerSignOut}
+      <details class="app-account-menu">
+        <summary>Account <span class="app-account-chevron" aria-hidden="true"></span></summary>
+        <form action="/auth/logout" method="post" class="app-account-panel">
+          <button type="submit">Sign out</button>
         </form>
-      {/if}
-    </div>
+      </details>
+    {/if}
   </div>
   <nav class="app-nav-tabs" aria-label="Coffee Lab">
     {#each routes as route}
