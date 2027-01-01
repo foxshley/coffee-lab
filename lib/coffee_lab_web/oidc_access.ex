@@ -440,7 +440,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
         <h1>#{title}</h1>
         <p>#{message}</p>
         <a class="action" href="#{path}">#{label}</a>
-        <a class="source" href="/legal/index.html">Source &amp; license</a>
+        <a class="source" href="/legal/about.html" title="Source code and license" aria-label="About (source code and license)">About</a>
       </main>
     </body>
     </html>

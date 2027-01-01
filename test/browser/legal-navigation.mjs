@@ -5,7 +5,7 @@ export async function assertSourceOffer(evaluate, label) {
   const offer = await evaluate(`(() => {
     const menu = document.querySelector('.app-navigation .app-utility-menu');
     const trigger = menu?.querySelector('summary');
-    const link = menu?.querySelector('.app-source-link');
+    const link = menu?.querySelector('.app-about-link');
     if (!trigger || !link) return null;
     const triggerBounds = trigger.getBoundingClientRect();
     const triggerHit = document.elementFromPoint(
@@ -18,6 +18,7 @@ export async function assertSourceOffer(evaluate, label) {
       triggerBounds.top >= 0 && triggerBounds.bottom <= innerHeight;
     const closedByDefault = !menu.open && !link.getClientRects().length;
     trigger.click();
+    link.focus();
     const bounds = link.getBoundingClientRect();
     const hit = document.elementFromPoint(
       bounds.left + bounds.width / 2,
@@ -25,6 +26,9 @@ export async function assertSourceOffer(evaluate, label) {
     );
 
     const result = {
+      directSourceLinks: menu.querySelectorAll('[href="/legal/index.html"]').length,
+      keyboardFocusable: trigger.tabIndex >= 0 && link.tabIndex >= 0 && document.activeElement === link,
+      title: link.title,
       triggerLabel: trigger.getAttribute('aria-label'),
       triggerVisible,
       closedByDefault,
@@ -43,6 +47,7 @@ export async function assertSourceOffer(evaluate, label) {
       unobstructed: document.documentElement.matches(':active-view-transition')
         ? null : hit === link || link.contains(hit)
     };
+    trigger.focus();
     trigger.click();
     return result;
   })()`);
@@ -52,14 +57,17 @@ export async function assertSourceOffer(evaluate, label) {
   assert.deepEqual(
     attributes,
     {
+      directSourceLinks: 0,
+      keyboardFocusable: true,
+      title: 'Source code and license',
       triggerLabel: 'App menu',
       triggerVisible: true,
       closedByDefault: true,
-      href: '/legal/index.html',
+      href: '/legal/about.html',
       target: '_blank',
       rel: true,
-      accessibleName: 'Source & license (opens in a new tab)',
-      text: 'Source & license',
+      accessibleName: 'About (source code and license, opens in a new tab)',
+      text: 'About',
       fits: true,
       interactive: true
     },
@@ -113,5 +121,9 @@ export async function assertLegalDocuments(fetchText, includeServer = false) {
     (process.env.GITHUB_REPOSITORY === 'foxshley/coffee-lab' && process.env.GITHUB_SHA
       ? 'https://github.com/foxshley/coffee-lab/tree/' + process.env.GITHUB_SHA
       : null);
-  if (expected) assert.ok(page.includes(expected), 'source URL identifies this build');
+  if (expected) {
+    assert.ok(page.includes(expected), 'source URL identifies this build');
+    assert.ok(about.includes(expected), 'About links directly to the corresponding source');
+  }
+  assert.match(about, /Source code &amp; license/);
 }

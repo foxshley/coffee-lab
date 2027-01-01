@@ -112,16 +112,14 @@ defmodule CoffeeLabWeb.Layouts do
               </.link>
               <hr class="app-utility-divider" />
             <% end %>
-            <a href="/legal/about.html" target="_blank" rel="noopener">About Coffee Lab</a>
             <a
-              class="app-source-link"
-              href="/legal/index.html"
+              class="app-about-link"
+              href="/legal/about.html"
               target="_blank"
               rel="noopener"
-              aria-label="Source &amp; license (opens in a new tab)"
-            >
-              Source &amp; license
-            </a>
+              title="Source code and license"
+              aria-label="About (source code and license, opens in a new tab)"
+            >About</a>
             <%= if CoffeeLabWeb.OwnerAccess.oidc_enabled?() do %>
               <hr class="app-utility-divider" />
               <form method="post" action="/auth/logout" class="app-account-panel">

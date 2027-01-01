@@ -113,7 +113,7 @@ export async function assertOwnerNavigation({ call, evaluate, until, size, url }
       })()`);
       assert.deepEqual(
         items,
-        ['Account', 'divider', 'About Coffee Lab', 'Source & license', 'divider', 'Sign out'],
+        ['Account', 'divider', 'About', 'divider', 'Sign out'],
         label + ' app menu order'
       );
       assert.ok(

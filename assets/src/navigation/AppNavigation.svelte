@@ -50,15 +50,15 @@
           </a>
           <hr class="app-utility-divider" />
         {/if}
-        <a href="/legal/about.html" target="_blank" rel="noopener">About Coffee Lab</a>
         <a
-          class="app-source-link"
-          href="/legal/index.html"
+          class="app-about-link"
+          href="/legal/about.html"
           target="_blank"
           rel="noopener"
-          aria-label="Source &amp; license (opens in a new tab)"
+          title="Source code and license"
+          aria-label="About (source code and license, opens in a new tab)"
         >
-          Source &amp; license
+          About
         </a>
         {#if ownerSignOut}
           <hr class="app-utility-divider" />

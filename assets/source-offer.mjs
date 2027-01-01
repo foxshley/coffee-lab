@@ -146,8 +146,10 @@ export async function writeSourceOffer({ root, output, notices, env = process.en
     `<h1>About Coffee Lab</h1>
     <p>Version ${escapeHtml(version)}</p>
     <p>A coffee recipe notebook and brewing simulation studio.</p>
+    <h2>Source code &amp; license</h2>
     <p>Coffee Lab is licensed under AGPLv3.</p>
-    <p><a href="index.html">Source &amp; license</a></p>`
+    ${offer}
+    <p><a href="index.html">License and third-party notices</a></p>`
   );
   await writeFile(resolve(output, 'index.html'), legal, 'utf8');
   await writeFile(resolve(output, 'about.html'), about, 'utf8');

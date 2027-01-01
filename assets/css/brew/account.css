@@ -37,14 +37,6 @@
   font-weight: 600;
 }
 
-.account-source-link {
-  justify-self: start;
-  color: var(--brew-soft);
-  font-size: 0.8rem;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .account-setting form {
   margin: 0;
 }
