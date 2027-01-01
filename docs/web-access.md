@@ -131,9 +131,12 @@ recovery is enabled, sign-in requests the email claim and fresh authentication
 timestamp. Coffee Lab authorizes one reset request only when a signed ID
 token matches the pinned email and exact owner subject, with an authentication
 timestamp less than five minutes old. It never accepts an email address from
-a browser form.
+a browser form. Account password verification requests a provider authentication
+no more than four minutes old. It reuses an eligible provider session or asks
+for sign-in. The reset authorization expires five minutes after the original
+authentication, regardless of token issue time.
 
-Apply the owner security-actions and session-generation migrations before
+Apply the owner security-actions, session-generation and verification-state migrations before
 enabling the feature. Changing either optional recovery setting changes the
 web authentication scope and requires a fresh sign-in. The
 database allows at most one attempted reset every fifteen minutes per owner,
@@ -164,8 +167,9 @@ provider plan supports this capability.
 
 Set `COFFEE_LAB_WEB_OIDC_PASSKEY_STATUS=1` after applying the owner passkey-status
 migration. Omitting the setting or setting it to `0` disables the check.
-The separate **Check passkeys** action asks the owner to sign in again
-and requests the read scope for the provider's My Account API. Regular
+The separate **Check passkeys** action requests the read scope for the
+provider's My Account API. It can reuse the current provider session and
+may prompt for sign-in or consent. Regular
 sign-in and password recovery do not request that scope.
 
 Coffee Lab reads the authenticated owner's passkeys and keeps only the

@@ -3,7 +3,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   import Plug.Conn
 
-  alias CoffeeLab.WebAuth.{OIDC, OwnerSessions, PasskeyStatus}
+  alias CoffeeLab.WebAuth.{OIDC, OwnerSessions, PasskeyStatus, PasswordReset}
   alias CoffeeLabWeb.{Endpoint, OwnerAccess}
 
   @cookie "__Host-coffee_lab_oidc"
@@ -11,6 +11,8 @@ defmodule CoffeeLabWeb.OIDCAccess do
   @flow_salt "coffee-lab:web-oidc-flow:v2"
   @passkey_flow_cookie "__Host-coffee_lab_passkey_flow"
   @passkey_flow_salt "coffee-lab:web-passkey-flow:v1"
+  @verification_cookie "__Host-coffee_lab_verify_flow"
+  @verification_salt "coffee-lab:web-verification-flow:v1"
   @flow_age 300
   @legal_static Plug.Static.init(
                   at: "/legal",
@@ -95,20 +97,33 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   defp browser_page?(_), do: false
 
-  @doc "Start a fresh provider sign-in for an already authenticated account."
+  @doc "Verify recent provider authentication for the current recovery session."
   def reauthenticate(conn, {:cloud, origin, _host, %{method: :oidc} = settings} = access) do
-    case session(conn |> fetch_cookies(), access) do
-      {:ok, _digest} -> begin_login(conn, settings, origin, access, "/account")
-      :error -> login_error(conn, 401, "Sign in again to manage your account.")
+    scope = OwnerAccess.oidc_scope(access)
+
+    with true <- PasswordReset.enabled?(settings),
+         {:ok, digest} <- session(fetch_cookies(conn), access),
+         {:ok, generation} <- OwnerSessions.generation(scope),
+         {:ok, %{url: url, session_params: params}} <-
+           OIDC.authorize_url(settings, origin, :password_verification),
+         :ok <- OwnerSessions.begin_verification(digest, scope, generation, params.state) do
+      flow = {:password_verification, scope, generation, digest, params}
+      cookie = Phoenix.Token.encrypt(Endpoint, @verification_salt, flow)
+
+      conn
+      |> put_resp_cookie(@verification_cookie, cookie, cookie_options(@flow_age))
+      |> redirect(url)
+    else
+      _ -> recovery_error(conn, 503, "Password verification could not start. Please try again.")
     end
   end
 
-  defp begin_login(conn, settings, origin, access, target \\ nil) do
+  defp begin_login(conn, settings, origin, access) do
     scope = OwnerAccess.oidc_scope(access)
 
     with {:ok, generation} <- OwnerSessions.generation(scope),
          {:ok, %{url: url, session_params: params}} <- OIDC.authorize_url(settings, origin) do
-      flow = {scope, generation, params, target || return_path(conn)}
+      flow = {scope, generation, params, return_path(conn)}
       cookie = Phoenix.Token.encrypt(Endpoint, @flow_salt, flow)
 
       # The authorization server returns via a cross-site top-level GET.
@@ -157,17 +172,22 @@ defmodule CoffeeLabWeb.OIDCAccess do
     conn = fetch_query_params(conn)
     scope = OwnerAccess.oidc_scope(access)
 
-    # Both purposes share a callback URL, but use independent encrypted cookies.
+    # Each purpose shares the callback URL but uses an independent encrypted cookie.
     # A stale or ambiguous callback must not consume another pending flow.
     with {:ok, state} <- callback_state(conn) do
-      case {matching_sign_in(conn, scope, state), matching_passkey_check(conn, scope, state)} do
-        {{:ok, generation, params, target}, :error} ->
+      case {matching_sign_in(conn, scope, state), matching_passkey_check(conn, scope, state),
+            matching_verification(conn, scope, state)} do
+        {{:ok, generation, params, target}, :error, :error} ->
           conn = delete_resp_cookie(conn, @flow_cookie, cookie_options(0))
           sign_in_callback(conn, settings, origin, access, scope, generation, params, target)
 
-        {:error, {:ok, generation, digest, params}} ->
+        {:error, {:ok, generation, digest, params}, :error} ->
           conn = delete_resp_cookie(conn, @passkey_flow_cookie, cookie_options(0))
           passkey_callback(conn, settings, origin, access, scope, generation, digest, params)
+
+        {:error, :error, {:ok, generation, digest, params}} ->
+          conn = delete_resp_cookie(conn, @verification_cookie, cookie_options(0))
+          verification_callback(conn, settings, origin, access, scope, generation, digest, params)
 
         _ ->
           login_error(conn, 403, "Sign-in could not be completed.")
@@ -191,6 +211,17 @@ defmodule CoffeeLabWeb.OIDCAccess do
   defp matching_passkey_check(conn, scope, state) do
     with {:ok, {:passkey_status, ^scope, generation, digest, params}} <-
            decrypt_flow(conn, @passkey_flow_cookie, @passkey_flow_salt),
+         true <- valid_flow?(generation, params),
+         true <- Assent.constant_time_compare(params.state, state) do
+      {:ok, generation, digest, params}
+    else
+      _ -> :error
+    end
+  end
+
+  defp matching_verification(conn, scope, state) do
+    with {:ok, {:password_verification, ^scope, generation, digest, params}} <-
+           decrypt_flow(conn, @verification_cookie, @verification_salt),
          true <- valid_flow?(generation, params),
          true <- Assent.constant_time_compare(params.state, state) do
       {:ok, generation, digest, params}
@@ -229,6 +260,29 @@ defmodule CoffeeLabWeb.OIDCAccess do
       |> redirect(target)
     else
       _ -> login_error(conn, 403, "Sign-in could not be completed.")
+    end
+  end
+
+  defp verification_callback(conn, settings, origin, access, scope, generation, digest, params) do
+    with true <- PasswordReset.enabled?(settings),
+         {:ok, ^digest} <- session(conn, access),
+         true <- valid_callback_params?(conn),
+         :ok <- OwnerSessions.claim_verification(digest, scope, generation, params.state),
+         {:ok, %{user: %{"sub" => subject, "reset_authorized_until" => %DateTime{} = expiry}}} <-
+           OIDC.callback(settings, origin, params, conn.query_params, :password_verification),
+         true <- subject == settings.owner_sub,
+         {:ok, token} <-
+           OwnerSessions.complete_verification(digest, scope, generation, params.state, expiry) do
+      conn
+      |> put_resp_cookie(@cookie, token, cookie_options(OwnerSessions.lifetime()))
+      |> redirect("/account")
+    else
+      _ ->
+        recovery_error(
+          conn,
+          403,
+          "Password verification could not be completed. Please try again."
+        )
     end
   end
 
@@ -319,6 +373,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
     |> delete_resp_cookie(@cookie, cookie_options(0))
     |> delete_resp_cookie(@flow_cookie, cookie_options(0))
     |> delete_resp_cookie(@passkey_flow_cookie, cookie_options(0))
+    |> delete_resp_cookie(@verification_cookie, cookie_options(0))
     |> delete_resp_cookie(Endpoint.oidc_session_cookie(), cookie_options(0))
   end
 
@@ -351,6 +406,9 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   defp account_error(conn, status, message),
     do: page(conn, status, "Passkey status", message, {"/account", "Return to account"})
+
+  defp recovery_error(conn, status, message),
+    do: page(conn, status, "Password verification", message, {"/account", "Return to account"})
 
   defp page(conn, status, title, message, {path, label} \\ {"/auth/login", "Sign in"}) do
     # These strings and URLs are application constants, never provider input.

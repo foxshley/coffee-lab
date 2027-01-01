@@ -33,8 +33,7 @@ defmodule CoffeeLab.WebAuth.OIDC do
       {:ok,
        %{
          "sub" => claims["sub"],
-         "reset_authorized_until" =>
-           PasswordReset.authorization_expiry(Keyword.get(config, :password_reset), claims)
+         "reset_authorized_until" => reset_expiry(config, claims)
        }}
     else
       _ -> {:error, :invalid_identity}
@@ -42,6 +41,16 @@ defmodule CoffeeLab.WebAuth.OIDC do
   end
 
   def fetch_user(_, _), do: {:error, :invalid_identity}
+
+  defp reset_expiry(config, claims) do
+    settings = Keyword.get(config, :password_reset)
+
+    case Keyword.fetch!(config, :purpose) do
+      :sign_in -> PasswordReset.authorization_expiry(settings, claims)
+      :password_verification -> PasswordReset.verification_expiry(settings, claims)
+      :passkey_status -> nil
+    end
+  end
 
   defp valid_claims?(claims, config) do
     now = System.system_time(:second)
@@ -72,7 +81,8 @@ defmodule CoffeeLab.WebAuth.OIDC do
       code_verifier: true,
       nonce: true,
       authorization_params: authorization_params(settings, purpose),
-      password_reset: if(purpose == :sign_in, do: Map.get(settings, :password_reset)),
+      purpose: purpose,
+      password_reset: Map.get(settings, :password_reset),
       id_token_signed_response_alg: "RS256",
       id_token_ttl_seconds: 300,
       jwt_adapter: Assent.JWTAdapter.JOSE,
@@ -91,11 +101,13 @@ defmodule CoffeeLab.WebAuth.OIDC do
 
   defp authorization_params(settings, :passkey_status) do
     [
-      prompt: "login",
       audience: settings.issuer <> "me/",
       scope: "read:me:authentication_methods"
     ]
   end
+
+  defp authorization_params(_settings, :password_verification),
+    do: [max_age: PasswordReset.verification_max_age(), scope: "email"]
 
   defp authorization_params(%{password_reset: %{}}, :sign_in),
     do: [prompt: "login", max_age: 0, scope: "email"]

@@ -27,6 +27,7 @@
             <h3>Password recovery</h3>
             <p>Send a recovery link to your account email.</p>
             <p :if={!@reset_ready} class="library-note">
+              A recent sign-in can authorize recovery. You may need to sign in again.
               You can also use Forgot password during sign-in.
             </p>
           </div>
@@ -58,7 +59,7 @@
               </time>
             </p>
             <p :if={@passkey_status_enabled} class="library-note">
-              Checking registered passkeys requires signing in again.
+              Checking passkeys may require signing in or granting permission.
             </p>
             <p class="library-note">
               Use a saved passkey when signing in. If you do not have one, the sign-in provider may
