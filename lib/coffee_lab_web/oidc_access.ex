@@ -9,6 +9,8 @@ defmodule CoffeeLabWeb.OIDCAccess do
   @cookie "__Host-coffee_lab_oidc"
   @flow_cookie "__Host-coffee_lab_oidc_flow"
   @flow_salt "coffee-lab:web-oidc-flow:v2"
+  @passkey_flow_cookie "__Host-coffee_lab_passkey_flow"
+  @passkey_flow_salt "coffee-lab:web-passkey-flow:v1"
   @flow_age 300
   @legal_static Plug.Static.init(
                   at: "/legal",
@@ -131,10 +133,10 @@ defmodule CoffeeLabWeb.OIDCAccess do
            OIDC.authorize_url(settings, origin, :passkey_status),
          :ok <- OwnerSessions.begin_passkey_check(digest, scope, generation, params.state) do
       flow = {:passkey_status, scope, generation, digest, params}
-      cookie = Phoenix.Token.encrypt(Endpoint, @flow_salt, flow)
+      cookie = Phoenix.Token.encrypt(Endpoint, @passkey_flow_salt, flow)
 
       conn
-      |> put_resp_cookie(@flow_cookie, cookie, cookie_options(@flow_age))
+      |> put_resp_cookie(@passkey_flow_cookie, cookie, cookie_options(@flow_age))
       |> redirect(url)
     else
       _ -> account_error(conn, 503, "Passkey status could not be checked. Please try again.")
@@ -153,21 +155,61 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   defp callback(conn, settings, origin, access) do
     conn = fetch_query_params(conn)
-    flow = conn.req_cookies[@flow_cookie]
-    conn = delete_resp_cookie(conn, @flow_cookie, cookie_options(0))
     scope = OwnerAccess.oidc_scope(access)
 
-    case Phoenix.Token.decrypt(Endpoint, @flow_salt, flow, max_age: @flow_age) do
-      {:ok, {^scope, generation, params, target}} ->
-        sign_in_callback(conn, settings, origin, access, scope, generation, params, target)
+    # Both purposes share a callback URL, but use independent encrypted cookies.
+    # A stale or ambiguous callback must not consume another pending flow.
+    with {:ok, state} <- callback_state(conn) do
+      case {matching_sign_in(conn, scope, state), matching_passkey_check(conn, scope, state)} do
+        {{:ok, generation, params, target}, :error} ->
+          conn = delete_resp_cookie(conn, @flow_cookie, cookie_options(0))
+          sign_in_callback(conn, settings, origin, access, scope, generation, params, target)
 
-      {:ok, {:passkey_status, ^scope, generation, digest, params}} ->
-        passkey_callback(conn, settings, origin, access, scope, generation, digest, params)
+        {:error, {:ok, generation, digest, params}} ->
+          conn = delete_resp_cookie(conn, @passkey_flow_cookie, cookie_options(0))
+          passkey_callback(conn, settings, origin, access, scope, generation, digest, params)
 
-      _ ->
-        login_error(conn, 403, "Sign-in could not be completed.")
+        _ ->
+          login_error(conn, 403, "Sign-in could not be completed.")
+      end
+    else
+      :error -> login_error(conn, 403, "Sign-in could not be completed.")
     end
   end
+
+  defp matching_sign_in(conn, scope, state) do
+    with {:ok, {^scope, generation, params, target}} <-
+           decrypt_flow(conn, @flow_cookie, @flow_salt),
+         true <- valid_flow?(generation, params),
+         true <- Assent.constant_time_compare(params.state, state) do
+      {:ok, generation, params, target}
+    else
+      _ -> :error
+    end
+  end
+
+  defp matching_passkey_check(conn, scope, state) do
+    with {:ok, {:passkey_status, ^scope, generation, digest, params}} <-
+           decrypt_flow(conn, @passkey_flow_cookie, @passkey_flow_salt),
+         true <- valid_flow?(generation, params),
+         true <- Assent.constant_time_compare(params.state, state) do
+      {:ok, generation, digest, params}
+    else
+      _ -> :error
+    end
+  end
+
+  defp decrypt_flow(conn, cookie, salt) do
+    Phoenix.Token.decrypt(Endpoint, salt, conn.req_cookies[cookie], max_age: @flow_age)
+  end
+
+  defp callback_state(%Plug.Conn{query_params: %{"state" => state}, query_string: query})
+       when is_binary(state) and byte_size(state) in 1..128 and byte_size(query) <= 8192 do
+    state_count = Enum.count(URI.query_decoder(query), fn {key, _value} -> key == "state" end)
+    if state_count == 1, do: {:ok, state}, else: :error
+  end
+
+  defp callback_state(_), do: :error
 
   defp sign_in_callback(conn, settings, origin, access, scope, generation, params, target) do
     with true <- valid_flow?(generation, params),
@@ -276,6 +318,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
     conn
     |> delete_resp_cookie(@cookie, cookie_options(0))
     |> delete_resp_cookie(@flow_cookie, cookie_options(0))
+    |> delete_resp_cookie(@passkey_flow_cookie, cookie_options(0))
     |> delete_resp_cookie(Endpoint.oidc_session_cookie(), cookie_options(0))
   end
 

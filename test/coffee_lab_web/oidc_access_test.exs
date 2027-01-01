@@ -37,6 +37,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
   @legacy {:cloud, @origin, @host, @legacy_digest}
   @cookie "__Host-coffee_lab_oidc"
   @flow "__Host-coffee_lab_oidc_flow"
+  @passkey_flow "__Host-coffee_lab_passkey_flow"
 
   defmodule Provider do
     @behaviour Assent.HTTPAdapter
@@ -397,6 +398,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     signed_out = gate(put_req_header(sign_out, "origin", @origin))
     assert signed_out.status == 303
     assert signed_out.resp_cookies[@flow].max_age == 0
+    assert signed_out.resp_cookies[@passkey_flow].max_age == 0
     assert get_resp_header(signed_out, "location") == ["/auth/signed-out"]
     refute OwnerAccess.valid_marker?(marker, @mode)
     assert :error = OwnerSessions.authenticate(token, OwnerAccess.oidc_scope(@mode))
@@ -715,7 +717,8 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     result = callback(pending, params["state"])
     assert result.status == 303
     assert get_resp_header(result, "location") == ["/account"]
-    assert result.resp_cookies[@flow].max_age == 0
+    assert result.resp_cookies[@passkey_flow].max_age == 0
+    refute Map.has_key?(result.resp_cookies, @flow)
     refute Map.has_key?(result.resp_cookies, @cookie)
     assert OwnerSessions.valid?(digest, scope)
     assert OwnerSessions.reset_authorized?(digest, scope)
@@ -814,7 +817,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
     anonymous =
       request("/auth/callback?code=test-code&state=#{params["state"]}")
-      |> put_req_header("cookie", "#{@flow}=#{pending.resp_cookies[@flow].value}")
+      |> put_req_header("cookie", "#{@passkey_flow}=#{pending.resp_cookies[@passkey_flow].value}")
       |> gate()
 
     assert anonymous.status == 403
@@ -823,6 +826,16 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
     {newer, newer_params} = begin_passkey_check(account_page(signed_in))
     assert callback(pending, params["state"]).status == 403
+
+    # Real browsers send the latest cookie, even when an older tab returns first.
+    stale = callback(newer, params["state"])
+    assert stale.status == 403
+    refute Map.has_key?(stale.resp_cookies, @passkey_flow)
+    refute Map.has_key?(stale.resp_cookies, @flow)
+    malformed = callback(newer, newer_params["state"], "&state=#{params["state"]}")
+    assert malformed.status == 403
+    refute Map.has_key?(malformed.resp_cookies, @passkey_flow)
+    refute Map.has_key?(malformed.resp_cookies, @flow)
     refute Process.get(:passkey_requests)
     install_token(key, newer_params)
     assert callback(newer, newer_params["state"]).status == 303
@@ -843,6 +856,65 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     assert :error = OwnerSessions.authenticate(token, scope)
     assert Repo.aggregate(OwnerSessions.Session, :count) == 0
     assert :unknown = OwnerSessions.passkey_status(digest, scope)
+  end
+
+  @tag :database
+  test "an optional passkey check preserves a pending password verification", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    signed_in = sign_in(key)
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@passkey_mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+
+    verified = post_action(account_page(signed_in), "/account/verify")
+    [url] = get_resp_header(verified, "location")
+    verification_params = URI.decode_query(URI.parse(url).query)
+    {pending, params} = begin_passkey_check(account_page(signed_in))
+    refute Map.has_key?(pending.resp_cookies, @flow)
+
+    # Both tabs share the same browser cookie jar.
+    cookies =
+      Enum.join(
+        [
+          "#{@cookie}=#{token}",
+          "#{@flow}=#{verified.resp_cookies[@flow].value}",
+          "#{@passkey_flow}=#{pending.resp_cookies[@passkey_flow].value}"
+        ],
+        "; "
+      )
+
+    install_token(key, params)
+
+    checked =
+      request("/auth/callback?code=test-code&state=#{params["state"]}")
+      |> put_req_header("cookie", cookies)
+      |> gate()
+
+    assert checked.status == 303
+    assert checked.resp_cookies[@passkey_flow].max_age == 0
+    refute Map.has_key?(checked.resp_cookies, @flow)
+    refute Map.has_key?(checked.resp_cookies, @cookie)
+    assert {:checked, 0, _} = OwnerSessions.passkey_status(digest, scope)
+
+    install_token(key, verification_params, fresh_claims())
+
+    refreshed =
+      request("/auth/callback?code=test-code&state=#{verification_params["state"]}")
+      |> put_req_header(
+        "cookie",
+        "#{@cookie}=#{token}; #{@flow}=#{verified.resp_cookies[@flow].value}"
+      )
+      |> gate()
+
+    assert refreshed.status == 303
+    assert refreshed.resp_cookies[@flow].max_age == 0
+    refute Map.has_key?(refreshed.resp_cookies, @passkey_flow)
+
+    assert {:ok, new_digest} =
+             OwnerSessions.authenticate(refreshed.resp_cookies[@cookie].value, scope)
+
+    assert OwnerSessions.reset_authorized?(new_digest, scope)
+    refute OwnerSessions.valid?(digest, scope)
   end
 
   @tag :database
@@ -870,7 +942,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
       request("/auth/callback?code=test-code&state=#{params["state"]}")
       |> put_req_header(
         "cookie",
-        "#{@cookie}=#{new_token}; #{@flow}=#{pending.resp_cookies[@flow].value}"
+        "#{@cookie}=#{new_token}; #{@passkey_flow}=#{pending.resp_cookies[@passkey_flow].value}"
       )
       |> gate()
 
