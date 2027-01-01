@@ -82,7 +82,7 @@ defmodule CoffeeLabWeb.Layouts do
   end
 
   @doc "Shared Coffee Lab navigation for the LiveView notebook and timer."
-  attr :current, :atom, required: true, values: [:studio, :recipes, :timer]
+  attr :current, :atom, required: true, values: [:studio, :recipes, :timer, :account]
   attr :studio_path, :string, default: "/brew"
   attr :recipes_path, :string, default: "/recipes"
   attr :timer_path, :string, default: nil
@@ -99,20 +99,37 @@ defmodule CoffeeLabWeb.Layouts do
     <header class="app-navigation">
       <div class="app-nav-brand">
         <div class="brew-brand"><span class="brand-mark" aria-hidden="true"></span> COFFEE LAB</div>
-        <div class="app-nav-utilities">
-          <a
-            class="app-source-link"
-            href="/legal/index.html"
-            target="_blank"
-            rel="noopener"
-            aria-label="Source &amp; license (opens in a new tab)"
-          >
-            Source &amp; license
-          </a>
-          <form :if={CoffeeLabWeb.OwnerAccess.oidc_enabled?()} method="post" action="/auth/logout">
-            <button class="app-source-link" type="submit">Sign out</button>
-          </form>
-        </div>
+      </div>
+      <div class="app-nav-utilities">
+        <details class="app-utility-menu">
+          <summary aria-label="App menu" title="App menu">
+            <span class="app-utility-ellipsis" aria-hidden="true"></span>
+          </summary>
+          <div class="app-utility-panel">
+            <%= if CoffeeLabWeb.OwnerAccess.oidc_enabled?() do %>
+              <.link navigate={~p"/account"} aria-current={if @current == :account, do: "page"}>
+                Account
+              </.link>
+              <hr class="app-utility-divider" />
+            <% end %>
+            <a href="/legal/about.html" target="_blank" rel="noopener">About Coffee Lab</a>
+            <a
+              class="app-source-link"
+              href="/legal/index.html"
+              target="_blank"
+              rel="noopener"
+              aria-label="Source &amp; license (opens in a new tab)"
+            >
+              Source &amp; license
+            </a>
+            <%= if CoffeeLabWeb.OwnerAccess.oidc_enabled?() do %>
+              <hr class="app-utility-divider" />
+              <form method="post" action="/auth/logout" class="app-account-panel">
+                <button type="submit">Sign out</button>
+              </form>
+            <% end %>
+          </div>
+        </details>
       </div>
       <nav class="app-nav-tabs" aria-label="Coffee Lab">
         <%= for {page, label, path} <- @routes do %>

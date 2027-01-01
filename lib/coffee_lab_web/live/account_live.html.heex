@@ -1,0 +1,82 @@
+<Layouts.app flash={@flash} immersive>
+  <main id="coffee-account" class="brew-library account-page">
+    <Layouts.coffee_navigation current={:account} timer_path={~p"/timer"} />
+    <header class="library-heading">
+      <p class="brew-eyebrow">COFFEE LAB</p>
+      <h1>Account</h1>
+      <p>Manage your Coffee Lab sign-in.</p>
+    </header>
+
+    <div class="account-content">
+      <section class="library-card account-card" aria-labelledby="account-session">
+        <div class="account-session-row">
+          <div>
+            <h2 id="account-session">Current session</h2>
+            <p>Signed in</p>
+          </div>
+          <form method="post" action="/auth/logout">
+            <button type="submit" class="library-button library-quiet">Sign out</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="library-card account-card" aria-labelledby="account-security">
+        <h2 id="account-security">Sign-in &amp; security</h2>
+        <div :if={@reset_enabled} class="account-setting">
+          <div>
+            <h3>Password recovery</h3>
+            <p>Send a recovery link to your account email.</p>
+            <p :if={!@reset_ready} class="library-note">
+              You can also use Forgot password during sign-in.
+            </p>
+          </div>
+          <.form :if={!@reset_ready} for={%{}} action={~p"/account/verify"} method="post">
+            <button type="submit" class="library-button">Verify to reset password</button>
+          </.form>
+          <.form :if={@reset_ready} for={%{}} action={~p"/account/password-reset"} method="post">
+            <button
+              type="submit"
+              class="library-button"
+              data-confirm="Send reset email and sign out everywhere? Your saved recipes will remain."
+            >
+              Send reset email
+            </button>
+          </.form>
+        </div>
+        <div class="account-setting">
+          <div>
+            <h3>Passkey setup</h3>
+            <p>Passkey setup may be offered after signing in with your password.</p>
+            <p :if={!@reset_enabled} class="library-note">
+              To recover your password, choose Forgot password during sign-in.
+            </p>
+          </div>
+          <.form for={%{}} action={~p"/account/verify"} method="post">
+            <button type="submit" class="library-button">Sign in to set up a passkey</button>
+          </.form>
+        </div>
+        <div class="account-setting">
+          <div>
+            <h3>Browser sessions</h3>
+            <p>
+              Sign out on every browser and device using Coffee Lab. Your saved recipes remain.
+            </p>
+          </div>
+          <.form for={%{}} action={~p"/account/sign-out-all"} method="post">
+            <button
+              type="submit"
+              class="library-button library-danger"
+              data-confirm="Sign out every Coffee Lab browser, including this one?"
+            >
+              Sign out all browsers
+            </button>
+          </.form>
+        </div>
+      </section>
+
+      <a class="account-source-link" href="/legal/index.html" target="_blank" rel="noopener">
+        Source &amp; license
+      </a>
+    </div>
+  </main>
+</Layouts.app>

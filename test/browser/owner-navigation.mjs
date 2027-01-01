@@ -6,9 +6,21 @@ const viewports = [
   [360, 800, true],
   [390, 844, true],
   [412, 915, true],
+  [640, 400, true],
   [844, 390, true],
   [1280, 850, false]
 ];
+
+async function press(call, { x, y }, mobile) {
+  if (mobile) {
+    await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    }
+  }
+}
 
 /**
  * Exercise the actual server Studio component's owner header in local CI
@@ -52,13 +64,13 @@ export async function assertOwnerNavigation({ call, evaluate, until, size, url }
       const layout = await evaluate(`(() => {
         const query = selector => document.querySelector(selector);
         const bounds = selector => query(selector).getBoundingClientRect();
-        const groups = ['.app-nav-brand', '.app-nav-tabs', '.brew-view-controls'].map(bounds);
+        const groups = ['.app-nav-brand', '.app-nav-tabs', '.app-nav-utilities', '.brew-view-controls'].map(bounds);
         const overlaps = (a, b) =>
           Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
           Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
 
         const offscreen = [...document.querySelectorAll(
-          '.app-navigation :is(a, button, select)'
+          '.app-navigation :is(a, button, select, summary)'
         )].filter(element => element.getClientRects().length).filter(element => {
           const r = element.getBoundingClientRect();
           const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -66,14 +78,15 @@ export async function assertOwnerNavigation({ call, evaluate, until, size, url }
             r.bottom > innerHeight + 1 || !element.contains(hit);
         }).map(element => element.textContent.trim());
 
-        const signOut = query('.app-nav-utilities button[type=submit]');
-        const r = signOut.getBoundingClientRect();
+        const trigger = bounds('.app-utility-menu summary');
         return {
           overlap: groups.some((a, i) => groups.slice(i + 1).some(b => overlaps(a, b))),
           offscreen,
           sceneHeight: bounds('.brew-dock').top - bounds('.app-navigation').bottom,
-          signOut: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
-          utilityStyle: getComputedStyle(signOut).backgroundColor
+          menu: { x: trigger.left + trigger.width / 2, y: trigger.top + trigger.height / 2 },
+          triggerSize: [trigger.width, trigger.height],
+          logoOnly: !query('.app-nav-brand').querySelector('a, details, form, button'),
+          menuClosed: !query('.app-utility-menu').open
         };
       })()`);
 
@@ -81,7 +94,55 @@ export async function assertOwnerNavigation({ call, evaluate, until, size, url }
       assert.equal(layout.overlap, false, label + ' groups do not overlap');
       assert.deepEqual(layout.offscreen, [], label + ' visible controls receive pointer input');
       assert.ok(layout.sceneHeight > 0, label + ' header leaves room for the scene');
-      assert.equal(layout.utilityStyle, 'rgba(0, 0, 0, 0)', label + ' quiet sign-out utility');
+      assert.ok(layout.logoOnly, label + ' wordmark is isolated');
+      assert.ok(layout.menuClosed, label + ' app menu is closed by default');
+      assert.ok(
+        layout.triggerSize.every((dimension) => dimension >= 44),
+        label + ' touch target'
+      );
+      await press(call, layout.menu, mobile);
+      await until(
+        () => evaluate("document.querySelector('.app-utility-menu').open"),
+        label + ' app menu opens'
+      );
+      const items = await evaluate(`(() => {
+        return [...document.querySelector('.app-utility-panel').children].map(element => {
+          if (element.tagName === 'HR') return 'divider';
+          return element.textContent.trim();
+        });
+      })()`);
+      assert.deepEqual(
+        items,
+        ['Account', 'divider', 'About Coffee Lab', 'Source & license', 'divider', 'Sign out'],
+        label + ' app menu order'
+      );
+      assert.ok(
+        await evaluate(`(() => {
+        const panel = document.querySelector('.app-utility-panel');
+        const items = [...panel.querySelectorAll('a,button')];
+        return items.every(element => {
+          const r = element.getBoundingClientRect();
+          return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+            element.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+      })()`),
+        label + ' menu actions receive pointer input'
+      );
+      assert.equal(
+        await evaluate("document.querySelector('.app-utility-panel a').getAttribute('href')"),
+        '/account',
+        label + ' Account destination'
+      );
+
+      const signOut = await evaluate(`(() => {
+        const button = document.querySelector('.app-account-panel button');
+        const r = button.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+
+        return { x, y, hit: button.contains(document.elementFromPoint(x, y)) };
+      })()`);
+      assert.ok(signOut.hit, label + ' menu is above camera and navigation controls');
 
       // Capture a real native form submission, without sending a logout to
       // the local fixture server. The browser hit-test exercises stacking.
@@ -93,29 +154,28 @@ export async function assertOwnerNavigation({ call, evaluate, until, size, url }
         }, { capture: true, once: true });
       })()`);
 
-      const { x, y } = layout.signOut;
-      if (mobile) {
-        await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-        await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      } else {
-        await call('Input.dispatchMouseEvent', {
-          type: 'mousePressed',
-          x,
-          y,
-          button: 'left',
-          clickCount: 1
-        });
-        await call('Input.dispatchMouseEvent', {
-          type: 'mouseReleased',
-          x,
-          y,
-          button: 'left',
-          clickCount: 1
-        });
-      }
+      await press(call, signOut, mobile);
 
       await until(() => evaluate('window.__ownerSignOut !== null'), label + ' sign-out activation');
       assert.deepEqual(await evaluate('window.__ownerSignOut'), ['/auth/logout', 'post'], label);
+      await evaluate("document.querySelector('.app-utility-menu summary').focus()");
+      await call('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27
+      });
+      await call('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27
+      });
+      assert.equal(
+        await evaluate("document.querySelector('.app-utility-menu').open"),
+        false,
+        label + ' Escape closes menu'
+      );
     }
   } finally {
     await call('Page.removeScriptToEvaluateOnNewDocument', { identifier });

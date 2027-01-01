@@ -7,6 +7,7 @@ defmodule CoffeeLab.WebAuth.OIDC do
   """
 
   alias Assent.Strategy.OIDC, as: Strategy
+  alias CoffeeLab.WebAuth.PasswordReset
 
   def authorize_url(settings, origin) do
     settings
@@ -29,7 +30,12 @@ defmodule CoffeeLab.WebAuth.OIDC do
     with true <- is_binary(id_token) and byte_size(id_token) <= 16_384,
          {:ok, %{claims: claims}} <- Strategy.validate_id_token(config, id_token),
          true <- valid_claims?(claims, config) do
-      {:ok, %{"sub" => claims["sub"]}}
+      {:ok,
+       %{
+         "sub" => claims["sub"],
+         "reset_authorized_until" =>
+           PasswordReset.authorization_expiry(Keyword.get(config, :password_reset), claims)
+       }}
     else
       _ -> {:error, :invalid_identity}
     end
@@ -65,7 +71,8 @@ defmodule CoffeeLab.WebAuth.OIDC do
       client_authentication_method: :client_secret_post,
       code_verifier: true,
       nonce: true,
-      authorization_params: [prompt: "login"],
+      authorization_params: authorization_params(settings),
+      password_reset: Map.get(settings, :password_reset),
       id_token_signed_response_alg: "RS256",
       id_token_ttl_seconds: 300,
       jwt_adapter: Assent.JWTAdapter.JOSE,
@@ -81,6 +88,11 @@ defmodule CoffeeLab.WebAuth.OIDC do
       }
     ]
   end
+
+  defp authorization_params(%{password_reset: %{}}),
+    do: [prompt: "login", max_age: 0, scope: "email"]
+
+  defp authorization_params(_settings), do: [prompt: "login"]
 
   defp http_adapter do
     Application.get_env(

@@ -91,6 +91,7 @@ const files = [
   ...staticFiles.map((file) => '/' + file),
   ...fontFiles.map((file) => '/' + file),
   '/legal/index.html',
+  '/legal/about.html',
   ...notices.map((file) => '/legal/' + file)
 ];
 const digest = createHash('sha256');

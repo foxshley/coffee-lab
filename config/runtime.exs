@@ -276,7 +276,7 @@ if config_env() == :prod do
                 raise "OIDC web login must use a separate client from MCP"
               end
 
-              %{
+              auth = %{
                 method: :oidc,
                 issuer: issuer,
                 client_id: client,
@@ -284,6 +284,24 @@ if config_env() == :prod do
                 owner_sub: owner_sub,
                 recovery_digest: digest
               }
+
+              reset_email = System.get_env("COFFEE_LAB_WEB_OIDC_RESET_EMAIL")
+              reset_connection = System.get_env("COFFEE_LAB_WEB_OIDC_RESET_CONNECTION")
+
+              if is_nil(reset_email) and is_nil(reset_connection) do
+                auth
+              else
+                unless is_binary(reset_email) and byte_size(reset_email) in 3..254 and
+                         Regex.match?(~r/\A[!-~]+@[!-~]+\.[!-~]+\z/, reset_email) and
+                         length(String.split(reset_email, "@")) == 2 and
+                         is_binary(reset_connection) and
+                         Regex.match?(~r/\A[A-Za-z0-9_-]{1,128}\z/, reset_connection) and
+                         String.starts_with?(owner_sub, "auth0|") do
+                  raise "Password recovery requires the pinned owner email and Auth0 database connection"
+                end
+
+                Map.put(auth, :password_reset, %{email: reset_email, connection: reset_connection})
+              end
 
             _ ->
               raise "Unknown cloud web authentication mode"
