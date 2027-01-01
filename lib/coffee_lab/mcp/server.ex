@@ -2,7 +2,7 @@ defmodule CoffeeLab.MCP.Server do
   @moduledoc false
   use Anubis.Server,
     name: "Coffee Lab local recipe library",
-    version: "0.1.0",
+    version: "0.2.0",
     capabilities: [:tools]
 
   component(CoffeeLab.MCP.Tools.ListRecipes)
