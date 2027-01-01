@@ -101,6 +101,7 @@
   let running = $state(false);
   let displayCapped = $state(false);
   let clock: PlaybackClock | null = null;
+  let playbackHandedOff = false;
   let scene: { wake(now?: number): void } | undefined;
   let dock: HTMLElement;
   const mountedAt = performance.now();
@@ -418,6 +419,27 @@
     }
   }
 
+  /** Capture the replay before a replacement Studio can consume it. */
+  export function handoffPlayback(): void {
+    if (playbackHandedOff) return;
+    playbackHandedOff = true;
+
+    // Explicit Save/Discard and Edit setup already reset playback. A clean
+    // departure pauses the model rather than running it out of sight.
+    suspendStudioPlayback(
+      simulation && replayRecipe && clock && !dirty && !saveState.pending
+        ? {
+            recipe,
+            replayRecipe,
+            simulation,
+            position: clock.position(performance.now()),
+            editableRevision,
+            experiment
+          }
+        : null
+    );
+  }
+
   onMount(() => {
     if (suspended) {
       applyRecipe(suspended.recipe);
@@ -438,20 +460,7 @@
     if (!localLibrary) window.addEventListener('phx:before-navigate', guardLiveHistory);
 
     return () => {
-      // Explicit Save/Discard and Edit setup already reset playback. A clean
-      // departure pauses the model rather than running it out of sight.
-      suspendStudioPlayback(
-        simulation && replayRecipe && clock && !dirty && !saveState.pending
-          ? {
-              recipe,
-              replayRecipe,
-              simulation,
-              position: clock.position(performance.now()),
-              editableRevision,
-              experiment
-            }
-          : null
-      );
+      handoffPlayback();
       abort.abort();
       saver.dispose();
       document.removeEventListener('click', guardLink, true);
