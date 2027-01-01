@@ -182,7 +182,8 @@ defmodule CoffeeLabWeb.OIDCAccess do
           sign_in_callback(conn, settings, origin, access, scope, generation, params, target)
 
         {:error, {:ok, generation, digest, params}, :error} ->
-          conn = delete_resp_cookie(conn, @passkey_flow_cookie, cookie_options(0))
+          # The cookie may already have been replaced by a newer tab.
+          # The database claim prevents reuse and the cookie expires naturally.
           passkey_callback(conn, settings, origin, access, scope, generation, digest, params)
 
         {:error, :error, {:ok, generation, digest, params}} ->
@@ -359,8 +360,10 @@ defmodule CoffeeLabWeb.OIDCAccess do
   defp valid_callback_params?(_), do: false
 
   defp logout(conn, access) do
-    with {:ok, digest} <- session(conn, access),
-         :ok <- OwnerSessions.revoke(digest, OwnerAccess.oidc_scope(access)) do
+    scope = OwnerAccess.oidc_scope(access)
+
+    with {:ok, browser_id} <- OwnerSessions.logout_identity(conn.req_cookies[@cookie], scope),
+         :ok <- OwnerSessions.revoke_browser(browser_id, scope) do
       conn
       |> clear_browser_session()
       |> redirect("/auth/signed-out")
