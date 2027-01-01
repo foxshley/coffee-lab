@@ -124,6 +124,10 @@
   pointer-events: auto;
 }
 
+.app-account-menu:not([open]) .app-account-panel {
+  display: none;
+}
+
 :is(#brew-studio, .brew-library) .app-account-panel button {
   width: 100%;
   min-height: var(--brew-control-height);
