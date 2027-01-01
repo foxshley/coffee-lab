@@ -9,6 +9,7 @@
  */
 import assert from 'node:assert/strict';
 import { assertLegalDocuments, assertSourceOffer } from './legal-navigation.mjs';
+import { assertOwnerNavigation } from './owner-navigation.mjs';
 import { launchChrome } from './chrome-process.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -195,6 +196,7 @@ try {
 
   await initializePage();
   await size(1280, 850);
+  await assertOwnerNavigation({ call, evaluate, until, size, url: endpoint.href });
   await call('Page.navigate', { url: new URL('/', origin).href });
   await until(ready, 'baseline loaded and hooks mounted');
   await assertSourceOffer(evaluate, 'server Studio');
