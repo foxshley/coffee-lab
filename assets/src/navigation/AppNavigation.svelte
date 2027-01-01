@@ -6,6 +6,7 @@
     timerHref: string;
     live?: boolean;
     immersive?: boolean;
+    ownerSignOut?: boolean;
   }
 
   let {
@@ -14,7 +15,8 @@
     recipesHref,
     timerHref,
     live = false,
-    immersive = false
+    immersive = false,
+    ownerSignOut = false
   }: Props = $props();
 
   const routes = $derived([
@@ -27,15 +29,22 @@
 <header class={['app-navigation', immersive && 'immersive']}>
   <div class="app-nav-brand">
     <div class="brew-brand"><span class="brand-mark" aria-hidden="true"></span> COFFEE LAB</div>
-    <a
-      class="app-source-link"
-      href="/legal/index.html"
-      target="_blank"
-      rel="noopener"
-      aria-label="Source &amp; license (opens in a new tab)"
-    >
-      Source &amp; license
-    </a>
+    <div class="app-nav-utilities">
+      <a
+        class="app-source-link"
+        href="/legal/index.html"
+        target="_blank"
+        rel="noopener"
+        aria-label="Source &amp; license (opens in a new tab)"
+      >
+        Source &amp; license
+      </a>
+      {#if ownerSignOut}
+        <form action="/auth/logout" method="post">
+          <button class="app-source-link" type="submit">Sign out</button>
+        </form>
+      {/if}
+    </div>
   </div>
   <nav class="app-nav-tabs" aria-label="Coffee Lab">
     {#each routes as route}

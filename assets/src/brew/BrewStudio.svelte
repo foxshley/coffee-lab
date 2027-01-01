@@ -45,6 +45,7 @@
     canUpdate?: boolean;
     experimentMode?: ExperimentMode;
     resumePlayback?: boolean;
+    ownerSignOut?: boolean;
     saveRecipe: SaveRecipe;
   }
 
@@ -58,7 +59,8 @@
     localLibrary = false,
     canUpdate = true,
     experimentMode,
-    resumePlayback = false
+    resumePlayback = false,
+    ownerSignOut = false
   }: Props = $props();
   // The selected revision initializes an editable draft once. It is not a live prop.
   const suspended = untrack(() => takeStudioPlayback(resumePlayback));
@@ -467,6 +469,7 @@
     : `${localLibrary ? '#timer' : '/timer'}/${encodeURIComponent(recipe.recipe_slug)}/${recipe.revision}`}
   libraryHref={localLibrary ? '#recipes' : '/recipes'}
   liveNavigation={!localLibrary}
+  ownerSignOut={ownerSignOut && !localLibrary}
   dockTop={() => dock?.getBoundingClientRect().top ?? window.innerHeight}
   {getFrame}
   onFrame={(capped) => (displayCapped = capped)}

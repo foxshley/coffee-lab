@@ -20,6 +20,17 @@
   justify-items: start;
 }
 
+.app-nav-utilities {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--brew-space-sm);
+}
+
+.app-nav-utilities form {
+  margin: 0;
+}
+
 .app-source-link {
   display: inline-flex;
   align-items: center;
@@ -30,6 +41,13 @@
   text-decoration: underline;
   text-underline-offset: 2px;
   pointer-events: auto;
+}
+
+button.app-source-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 
 .app-source-link:hover {

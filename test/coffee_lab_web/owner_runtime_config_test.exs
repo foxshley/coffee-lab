@@ -1,7 +1,7 @@
 defmodule CoffeeLabWeb.OwnerRuntimeConfigTest do
   use ExUnit.Case, async: false
 
-  @keys ~w(DATABASE_URL SECRET_KEY_BASE PHX_HOST PHX_SERVER PORT COFFEE_LAB_LAN_IP COFFEE_LAB_WEB_MODE COFFEE_LAB_WEB_ORIGIN COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_PORT COFFEE_LAB_MCP_TOKEN DNS_CLUSTER_QUERY RENDER_EXTERNAL_HOSTNAME COFFEE_LAB_WEB_PASSWORD_SHA256 COFFEE_LAB_CLOUD_MCP COFFEE_LAB_MCP_AUTH_MODE COFFEE_LAB_MCP_RESOURCE)
+  @keys ~w(DATABASE_URL SECRET_KEY_BASE PHX_HOST PHX_SERVER PORT COFFEE_LAB_LAN_IP COFFEE_LAB_WEB_MODE COFFEE_LAB_WEB_ORIGIN COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_PORT COFFEE_LAB_MCP_TOKEN DNS_CLUSTER_QUERY RENDER_EXTERNAL_HOSTNAME COFFEE_LAB_WEB_PASSWORD_SHA256 COFFEE_LAB_CLOUD_MCP COFFEE_LAB_MCP_AUTH_MODE COFFEE_LAB_MCP_RESOURCE COFFEE_LAB_MCP_CLIENT_ID COFFEE_LAB_WEB_AUTH COFFEE_LAB_WEB_OIDC_ISSUER COFFEE_LAB_WEB_OIDC_CLIENT_ID COFFEE_LAB_WEB_OIDC_CLIENT_SECRET COFFEE_LAB_WEB_OIDC_OWNER_SUB)
 
   setup do
     original = Map.new(@keys, &{&1, System.get_env(&1)})
@@ -88,6 +88,42 @@ defmodule CoffeeLabWeb.OwnerRuntimeConfigTest do
     assert_raise RuntimeError, ~r/Cloud MCP requires/, fn -> config() end
   end
 
+  test "OIDC web login requires a separate complete HTTPS owner identity configuration" do
+    System.put_env("COFFEE_LAB_WEB_MODE", "cloud")
+    System.put_env("DATABASE_URL", "postgresql://user:pass@db.example.invalid/db")
+    System.put_env("RENDER_EXTERNAL_HOSTNAME", "coffee-lab-example.onrender.com")
+    System.put_env("COFFEE_LAB_WEB_PASSWORD_SHA256", String.duplicate("a", 64))
+    System.put_env("COFFEE_LAB_WEB_AUTH", "oidc")
+    assert_raise RuntimeError, ~r/OIDC web login requires/, fn -> config() end
+
+    System.put_env("COFFEE_LAB_WEB_OIDC_ISSUER", "https://auth.example.invalid/")
+    System.put_env("COFFEE_LAB_WEB_OIDC_CLIENT_ID", "fixture-web-client-123456")
+    System.put_env("COFFEE_LAB_WEB_OIDC_CLIENT_SECRET", String.duplicate("s", 64))
+    System.put_env("COFFEE_LAB_WEB_OIDC_OWNER_SUB", "auth0|exact-owner")
+
+    assert {:cloud, "https://coffee-lab-example.onrender.com", "coffee-lab-example.onrender.com",
+            %{method: :oidc, owner_sub: "auth0|exact-owner"}} =
+             config()[:web_access]
+
+    for issuer <- [
+          "http://auth.example.invalid/",
+          "https://auth.example.invalid",
+          "https://auth.example.invalid/path/",
+          "https://user@auth.example.invalid/"
+        ] do
+      System.put_env("COFFEE_LAB_WEB_OIDC_ISSUER", issuer)
+      assert_raise RuntimeError, ~r/OIDC web login requires/, fn -> config() end
+    end
+
+    System.put_env("COFFEE_LAB_WEB_OIDC_ISSUER", "https://auth.example.invalid/")
+    System.put_env("COFFEE_LAB_MCP_CLIENT_ID", "fixture-web-client-123456")
+    assert_raise RuntimeError, ~r/separate client from MCP/, fn -> config() end
+
+    System.put_env("COFFEE_LAB_WEB_AUTH", "basic")
+    assert {:cloud, _, _, digest} = config()[:web_access]
+    assert digest == String.duplicate("a", 64)
+  end
+
   test "hosted MCP must explicitly use OAuth for the canonical resource" do
     System.put_env("COFFEE_LAB_WEB_MODE", "cloud")
     System.put_env("DATABASE_URL", "postgresql://user:pass@db.example.invalid/db")
@@ -145,7 +181,7 @@ defmodule CoffeeLabWeb.OwnerRuntimeConfigTest do
     System.put_env("COFFEE_LAB_WEB_ORIGIN", "https://device.example.ts.net:8443")
 
     for key <-
-          ~w(DATABASE_URL COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_TOKEN COFFEE_LAB_MCP_PORT DNS_CLUSTER_QUERY PHX_HOST) do
+          ~w(DATABASE_URL COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_TOKEN COFFEE_LAB_MCP_PORT COFFEE_LAB_WEB_OIDC_CLIENT_SECRET COFFEE_LAB_WEB_AUTH COFFEE_LAB_WEB_PASSWORD_SHA256 DNS_CLUSTER_QUERY PHX_HOST) do
       System.put_env(key, "fixture-only")
       assert_raise RuntimeError, ~r/must not receive/, fn -> config() end
       System.delete_env(key)

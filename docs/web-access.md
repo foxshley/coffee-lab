@@ -76,6 +76,53 @@ password hash in its runtime configuration. The owner session uses a signed,
 secure, HttpOnly cookie valid for eight hours. The database connection
 requires verified TLS and SCRAM channel binding.
 
+### OpenID Connect sign-in (optional)
+
+To sign in with a passkey on mobile, configure a confidential regular web
+application in Auth0. Keep it separate from the MCP application and API.
+The web client needs only the authorization code grant and RS256 ID tokens.
+
+1. Add a database connection for this web client and disable public signups.
+   Create the owner account and copy its exact User ID (the `sub` claim).
+2. Enable passkeys for that connection in Auth0 Universal Login. Identifier
+   First is a tenant-wide setting. Use a separate tenant if changing it
+   would disrupt other applications.
+3. Register the server's canonical HTTPS origin plus `/auth/callback` as the
+   allowed callback URL. Do not use wildcard URLs. Keep staging and production
+   clients separate.
+4. Add the following variables to the server's private runtime configuration.
+
+| Variable | Value |
+| --- | --- |
+| `COFFEE_LAB_WEB_AUTH` | `oidc` |
+| `COFFEE_LAB_WEB_OIDC_ISSUER` | Auth0 HTTPS issuer with trailing slash |
+| `COFFEE_LAB_WEB_OIDC_CLIENT_ID` | Web application client ID |
+| `COFFEE_LAB_WEB_OIDC_CLIENT_SECRET` | Web application client secret |
+| `COFFEE_LAB_WEB_OIDC_OWNER_SUB` | Exact owner User ID |
+
+The original owner password hash remains configured to preserve the local
+pending-brew recovery namespace. Basic credentials do not authenticate
+requests in OIDC mode. OIDC does not request or store provider refresh
+tokens. Login verifies a signed ID token and creates a revocable browser
+session in PostgreSQL, valid for seven days. Sign out revokes only the
+current browser session and leaves unrelated provider sessions alone.
+Use the provider's password recovery flow if access to a passkey is lost.
+
+After applying the session-table migration and starting the service, open
+the private web app. Complete the first sign-in and enroll a passkey on
+the target device. Verify sign-out, subsequent passkey sign-in, an existing
+recipe and its brew history. Verify the independent MCP integration if
+enabled. An unrelated account, browser bearer token, or old Basic cookie
+must not grant access to the web app.
+
+To roll back, set `COFFEE_LAB_WEB_AUTH=basic` and restart. The old password
+will authenticate again. Keep the original password and hash unchanged
+during migration. Remove unused OIDC credentials from the runtime
+configuration when no longer needed. After restoring a database backup
+that contains owner sessions, rotate `SECRET_KEY_BASE` so restored sessions
+cannot become active again. This also resets the local recovery namespace,
+so recover pending brew records before restoring when possible.
+
 Keep automatic deploys disabled if every release should be reviewed first.
 On a free plan the service can sleep, and usage beyond the included bandwidth
 may incur charges. Back up PostgreSQL independently of the container.
@@ -109,7 +156,8 @@ The demo uses:
   independent `SECRET_KEY_BASE`.
 - `RELEASE_DISTRIBUTION=none` and a separate writable `RELEASE_TMP` location.
 - Leave `DATABASE_URL`, `COFFEE_LAB_WEB_OWNER_LOGIN`, `COFFEE_LAB_LOCAL_MCP`,
-  all `COFFEE_LAB_MCP_*` variables, `DNS_CLUSTER_QUERY` and `PHX_HOST` unset.
+  all `COFFEE_LAB_MCP_*` variables, all cloud web authentication variables,
+  `DNS_CLUSTER_QUERY` and `PHX_HOST` unset.
   The runtime rejects them in demo mode, even if the MCP flag is set to "0".
 
 The demo refuses to start with database, MCP or Erlang distribution enabled.

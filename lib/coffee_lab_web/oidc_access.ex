@@ -1,0 +1,234 @@
+defmodule CoffeeLabWeb.OIDCAccess do
+  @moduledoc "Handles anonymous login and authenticated logout at the cloud front door."
+
+  import Plug.Conn
+
+  alias CoffeeLab.WebAuth.{OIDC, OwnerSessions}
+  alias CoffeeLabWeb.{Endpoint, OwnerAccess}
+
+  @cookie "__Host-coffee_lab_oidc"
+  @flow_cookie "__Host-coffee_lab_oidc_flow"
+  @flow_salt "coffee-lab:web-oidc-flow:v1"
+  @flow_age 300
+  @legal_static Plug.Static.init(
+                  at: "/legal",
+                  from: {:coffee_lab, "priv/static/legal"},
+                  cache_control_for_etags: "no-store",
+                  cache_control_for_vsn_requests: "no-store"
+                )
+
+  def authorize(conn, {:cloud, origin, _host, %{method: :oidc} = settings} = access) do
+    conn = fetch_cookies(conn)
+
+    case {conn.method, conn.request_path} do
+      {"GET", "/auth/callback"} ->
+        callback(conn, settings, origin, access)
+
+      {"GET", "/auth/login"} ->
+        login(conn, settings, origin, access)
+
+      {"GET", "/auth/signed-out"} ->
+        signed_out(conn)
+
+      {"POST", "/auth/logout"} ->
+        logout(conn, access)
+
+      _ ->
+        if legal_page?(conn), do: legal(conn), else: authenticate(conn, settings, origin, access)
+    end
+  end
+
+  defp login(conn, settings, origin, access) do
+    case session(conn, access) do
+      {:ok, _digest} -> redirect(conn, "/brew")
+      :error -> begin_login(conn, settings, origin, access)
+    end
+  end
+
+  # The source offer is deliberately public. Only the generated legal directory
+  # is reachable through this static plug, never the app bundle or recipe API.
+  defp legal_page?(%Plug.Conn{method: method, path_info: ["legal" | _]}),
+    do: method in ["GET", "HEAD"]
+
+  defp legal_page?(_), do: false
+
+  defp legal(conn) do
+    conn =
+      conn
+      |> put_resp_header("referrer-policy", "no-referrer")
+      |> put_resp_header("x-content-type-options", "nosniff")
+      |> Plug.Static.call(@legal_static)
+
+    if conn.halted, do: conn, else: conn |> send_resp(404, "Not found") |> halt()
+  end
+
+  defp authenticate(conn, settings, origin, access) do
+    case session(conn, access) do
+      {:ok, digest} ->
+        conn
+        |> delete_req_header("authorization")
+        |> put_private(:coffee_lab_oidc_session, digest)
+
+      :error ->
+        if browser_page?(conn) do
+          begin_login(conn, settings, origin, access)
+        else
+          conn |> send_resp(401, "Sign-in required") |> halt()
+        end
+    end
+  end
+
+  defp browser_page?(%Plug.Conn{method: "GET", path_info: path} = conn) do
+    get_req_header(conn, "upgrade") == [] and
+      (path == [] or List.first(path) in ["brew", "recipes", "timer", "catalog"])
+  end
+
+  defp browser_page?(_), do: false
+
+  defp begin_login(conn, settings, origin, access) do
+    case OIDC.authorize_url(settings, origin) do
+      {:ok, %{url: url, session_params: params}} ->
+        flow = {OwnerAccess.oidc_scope(access), params, return_path(conn)}
+        cookie = Phoenix.Token.encrypt(Endpoint, @flow_salt, flow)
+
+        # The authorization server returns via a cross-site top-level GET.
+        conn
+        |> put_resp_cookie(@flow_cookie, cookie, cookie_options(@flow_age))
+        |> redirect(url)
+
+      {:error, _reason} ->
+        login_error(conn, 503, "Sign-in is temporarily unavailable.")
+    end
+  end
+
+  defp return_path(conn) do
+    if browser_page?(conn) and
+         Regex.match?(~r/\A\/[a-zA-Z0-9\/_-]{0,512}\z/, conn.request_path) and
+         not String.starts_with?(conn.request_path, "//") do
+      conn.request_path
+    else
+      "/brew"
+    end
+  end
+
+  defp callback(conn, settings, origin, access) do
+    conn = fetch_query_params(conn)
+    flow = conn.req_cookies[@flow_cookie]
+    conn = delete_resp_cookie(conn, @flow_cookie, cookie_options(0))
+    scope = OwnerAccess.oidc_scope(access)
+
+    with {:ok, {^scope, %{state: state, nonce: nonce, code_verifier: verifier} = params, target}} <-
+           Phoenix.Token.decrypt(Endpoint, @flow_salt, flow, max_age: @flow_age),
+         true <- Enum.all?([state, nonce, verifier], &is_binary/1),
+         true <- valid_callback_params?(conn),
+         {:ok, %{user: %{"sub" => subject}}} <-
+           OIDC.callback(settings, origin, params, conn.query_params),
+         true <- subject == settings.owner_sub,
+         {:ok, token} <- OwnerSessions.issue(scope, previous_digest(conn, access)) do
+      conn
+      |> put_resp_cookie(@cookie, token, cookie_options(OwnerSessions.lifetime()))
+      |> redirect(target)
+    else
+      _ -> login_error(conn, 403, "Sign-in could not be completed.")
+    end
+  end
+
+  defp valid_callback_params?(%Plug.Conn{
+         query_params: %{"state" => state, "code" => code} = params,
+         query_string: query
+       })
+       when byte_size(query) <= 8192 do
+    keys = URI.query_decoder(query) |> Enum.map(&elem(&1, 0)) |> Enum.frequencies()
+
+    is_binary(state) and byte_size(state) in 1..128 and
+      is_binary(code) and byte_size(code) in 1..4096 and
+      keys["state"] == 1 and keys["code"] == 1 and not Map.has_key?(params, "error")
+  end
+
+  defp valid_callback_params?(_), do: false
+
+  defp logout(conn, access) do
+    with {:ok, digest} <- session(conn, access),
+         :ok <- OwnerSessions.revoke(digest, OwnerAccess.oidc_scope(access)) do
+      conn
+      |> delete_resp_cookie(@cookie, cookie_options(0))
+      |> delete_resp_cookie(Endpoint.oidc_session_cookie(), cookie_options(0))
+      |> redirect("/auth/signed-out")
+    else
+      _ -> login_error(conn, 401, "Sign-out could not be completed.")
+    end
+  end
+
+  defp session(conn, access),
+    do: OwnerSessions.authenticate(conn.req_cookies[@cookie], OwnerAccess.oidc_scope(access))
+
+  defp previous_digest(conn, access) do
+    case session(conn, access) do
+      {:ok, digest} -> digest
+      :error -> nil
+    end
+  end
+
+  # Lax allows the callback's redirect to establish the authenticated browser
+  # session. Every unsafe request still requires the exact canonical Origin.
+  defp cookie_options(max_age) do
+    [secure: true, http_only: true, same_site: "Lax", path: "/", max_age: max_age]
+  end
+
+  defp redirect(conn, path) do
+    conn
+    |> put_resp_header("referrer-policy", "no-referrer")
+    |> put_resp_header("location", path)
+    |> send_resp(303, "")
+    |> halt()
+  end
+
+  defp signed_out(conn), do: page(conn, 200, "Signed out", "Sign in again to open your recipes.")
+  defp login_error(conn, status, message), do: page(conn, status, "Sign in", message)
+
+  defp page(conn, status, title, message) do
+    # These strings and URLs are application constants, never provider input.
+    html = """
+    <!doctype html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>#{title} · Coffee Lab</title>
+      <style>
+        body { color-scheme: dark; color: #f3f3f3; font: 16px system-ui, sans-serif;
+          background: radial-gradient(ellipse at 50% 38%, #303030, #151515 52%, #0a0a0a 86%);
+          min-height: 100vh; min-height: 100dvh; margin: 0; display: grid; place-items: center; }
+        main { width: min(85vw, 28rem); }
+        .brand { font-size: .82rem; font-weight: 600; letter-spacing: .15em; }
+        h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 550; margin: 12px 0; }
+        p { color: #bdbdbd; line-height: 1.5; }
+        .action { display: inline-flex; padding: 12px 20px; border-radius: 10px;
+          background: #efefed; color: #191919; font-weight: 600; text-decoration: none; }
+        .source { display: block; margin-top: 24px; color: #bdbdbd; font-size: .84rem; }
+      </style>
+    </head>
+    <body>
+      <main>
+        <div class="brand">COFFEE LAB</div>
+        <h1>#{title}</h1>
+        <p>#{message}</p>
+        <a class="action" href="/auth/login">Sign in</a>
+        <a class="source" href="/legal/index.html">Source &amp; license</a>
+      </main>
+    </body>
+    </html>
+    """
+
+    conn
+    |> put_resp_content_type("text/html")
+    |> put_resp_header(
+      "content-security-policy",
+      "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+    )
+    |> put_resp_header("referrer-policy", "no-referrer")
+    |> put_resp_header("x-content-type-options", "nosniff")
+    |> send_resp(status, html)
+    |> halt()
+  end
+end

@@ -13,8 +13,16 @@ interface StudioHook extends HookInterface {
 /** LiveView owns persistence and navigation, while Svelte owns the ignored studio subtree. */
 export const BrewStudioHook = {
   mounted(this: StudioHook) {
-    const { selected, reference, catalog, canSave, baselineUrl, experimentMode, resumePlayback } =
-      this.el.dataset;
+    const {
+      selected,
+      reference,
+      catalog,
+      canSave,
+      baselineUrl,
+      experimentMode,
+      resumePlayback,
+      ownerSignOut
+    } = this.el.dataset;
 
     if (!selected || !reference || !catalog) {
       this.el.textContent = 'Brew studio data is unavailable.';
@@ -34,6 +42,7 @@ export const BrewStudioHook = {
         baselineUrl,
         experimentMode: experiment,
         resumePlayback: resumePlayback === 'true',
+        ownerSignOut: ownerSignOut === 'true',
         saveRecipe: (request: SaveRequest, reply: (value: SaveReply) => void) =>
           this.pushEvent('save_recipe', request).then((value: SaveReply) => {
             if (value.ok && value.recipe) value = { ...value, recipe: parseRecipe(value.recipe) };

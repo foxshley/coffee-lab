@@ -125,7 +125,8 @@ if config_env() == :prod do
           "COFFEE_LAB_CLOUD_MCP",
           "DNS_CLUSTER_QUERY",
           "PHX_HOST"
-        ] or String.starts_with?(key, "COFFEE_LAB_MCP_")
+        ] or String.starts_with?(key, ["COFFEE_LAB_MCP_", "COFFEE_LAB_WEB_OIDC_"]) or
+          key in ["COFFEE_LAB_WEB_AUTH", "COFFEE_LAB_WEB_PASSWORD_SHA256"]
       end)
 
     if forbidden,
@@ -248,7 +249,47 @@ if config_env() == :prod do
           raise "Cloud MCP requires OAuth and the canonical hosted resource URL"
         end
 
-        {{:cloud, origin, host, digest}, [host: host, port: 443, scheme: "https"], [origin]}
+        auth =
+          case System.get_env("COFFEE_LAB_WEB_AUTH", "basic") do
+            "basic" ->
+              digest
+
+            "oidc" ->
+              issuer = System.get_env("COFFEE_LAB_WEB_OIDC_ISSUER") || ""
+              client = System.get_env("COFFEE_LAB_WEB_OIDC_CLIENT_ID") || ""
+              secret = System.get_env("COFFEE_LAB_WEB_OIDC_CLIENT_SECRET") || ""
+              owner_sub = System.get_env("COFFEE_LAB_WEB_OIDC_OWNER_SUB") || ""
+
+              unless Regex.match?(
+                       ~r/\Ahttps:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\.[a-z]{2,}\/\z/,
+                       issuer
+                     ) and
+                       Regex.match?(~r/\A[A-Za-z0-9_-]{16,256}\z/, client) and
+                       byte_size(secret) in 32..512 and
+                       not Regex.match?(~r/[\s\x00-\x1f]/u, secret) and
+                       byte_size(owner_sub) in 1..256 and
+                       not Regex.match?(~r/[\s\x00-\x1f]/u, owner_sub) do
+                raise "OIDC web login requires a canonical HTTPS issuer, separate client credentials and an exact owner subject"
+              end
+
+              if client == System.get_env("COFFEE_LAB_MCP_CLIENT_ID") do
+                raise "OIDC web login must use a separate client from MCP"
+              end
+
+              %{
+                method: :oidc,
+                issuer: issuer,
+                client_id: client,
+                client_secret: secret,
+                owner_sub: owner_sub,
+                recovery_digest: digest
+              }
+
+            _ ->
+              raise "Unknown cloud web authentication mode"
+          end
+
+        {{:cloud, origin, host, auth}, [host: host, port: 443, scheme: "https"], [origin]}
 
       "demo" ->
         origin = System.get_env("COFFEE_LAB_WEB_ORIGIN") || ""
