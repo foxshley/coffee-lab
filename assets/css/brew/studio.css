@@ -41,11 +41,7 @@
 }
 
 .brew-view-controls {
-  position: absolute;
-  z-index: 3;
-  top: calc(max(16px, env(safe-area-inset-top)) + 60px);
-  right: var(--brew-edge);
-  left: var(--brew-edge);
+  grid-area: controls;
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -55,26 +51,36 @@
 
 .brew-cameras {
   display: flex;
+  align-items: center;
   gap: 2px;
+  padding: 2px 0;
   pointer-events: auto;
-  padding: 3px;
-  border: 1px solid var(--brew-line);
-  border-radius: 12px;
-  background: #151515db;
-  backdrop-filter: blur(8px);
+}
+
+.brew-cameras + .brew-cameras {
+  border-inline-start: 1px solid var(--brew-line);
+  padding-inline-start: var(--brew-space-sm);
 }
 
 #brew-studio .brew-cameras button {
-  min-height: 40px;
+  min-height: var(--brew-control-height);
   padding: 5px 12px;
-  border-radius: 8px;
+  border: 0;
+  border-radius: var(--brew-radius-field);
+  background: transparent;
+  color: var(--brew-soft);
   font-size: 0.82rem;
+  font-weight: var(--brew-type-nav-weight);
 }
 
-#brew-studio .brew-cameras button[aria-pressed='false']:not(:hover) {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
+#brew-studio .brew-cameras button[aria-pressed='true'] {
+  background: var(--brew-nav-active);
+  color: var(--brew-ink);
+  font-weight: var(--brew-type-control-active-weight);
+}
+
+#brew-studio .brew-cameras button:hover {
+  color: var(--brew-ink);
 }
 
 .brew-dock {
@@ -151,7 +157,6 @@
     margin-bottom: 7px;
   }
   .brew-view-controls {
-    top: calc(max(16px, env(safe-area-inset-top)) + 60px);
     justify-content: center;
     gap: 6px;
   }
@@ -164,8 +169,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .brew-dock,
-  .brew-cameras {
+  .brew-dock {
     background: #121212;
     backdrop-filter: none;
   }
@@ -191,11 +195,9 @@
   }
 }
 
-@media (min-width: 600px) and (max-height: 500px) {
+@media (min-width: 760px) and (max-height: 500px) {
   .brew-view-controls {
-    top: max(16px, env(safe-area-inset-top));
-    left: calc(var(--brew-edge) + 128px);
-    right: auto;
+    justify-content: center;
     flex-wrap: nowrap;
   }
 }
@@ -209,11 +211,5 @@
   .brew-dock {
     bottom: max(8px, env(safe-area-inset-bottom));
     padding: 10px 12px 8px;
-  }
-}
-
-@media (min-width: 600px) and (max-width: 759px) and (max-height: 500px) {
-  .brew-view-controls {
-    left: calc(var(--brew-edge) + 112px);
   }
 }

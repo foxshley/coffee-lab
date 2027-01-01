@@ -1,0 +1,422 @@
+defmodule CoffeeLab.WebAuth.OwnerSessions do
+  @moduledoc "Revocable, expiring browser sessions for the configured owner."
+
+  import Ecto.Query
+  alias CoffeeLab.Repo
+
+  @lifetime 7 * 24 * 60 * 60
+  @reset_cooldown 15 * 60
+
+  defmodule Session do
+    use Ecto.Schema
+
+    @primary_key {:token_hash, :binary, autogenerate: false}
+    schema "web_owner_sessions" do
+      field :scope, :binary
+      field :browser_id, :binary
+      field :expires_at, :utc_datetime
+      field :reset_authorized_until, :utc_datetime
+      field :passkey_count, :integer
+      field :passkey_checked_at, :utc_datetime
+      field :passkey_check_hash, :binary
+      field :passkey_check_claimed, :boolean, default: false
+      field :verification_hash, :binary
+      field :verification_claimed, :boolean, default: false
+    end
+  end
+
+  defmodule ResetLimit do
+    use Ecto.Schema
+
+    @primary_key {:owner_hash, :binary, autogenerate: false}
+    schema "web_owner_reset_limits" do
+      field :next_allowed_at, :utc_datetime
+    end
+  end
+
+  defmodule Generation do
+    use Ecto.Schema
+
+    @primary_key {:scope, :binary, autogenerate: false}
+    schema "web_owner_session_generations" do
+      field :value, :integer
+    end
+  end
+
+  def lifetime, do: @lifetime
+
+  # Capture the generation before redirecting to the identity provider.
+  # A later callback cannot establish a session across a scope revocation.
+  def generation(scope) do
+    Repo.transaction(fn -> lock_generation(scope).value end)
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
+
+  def issue(scope, generation, previous_digest \\ nil, reset_authorized_until \\ nil) do
+    token = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
+    now = now()
+
+    Repo.transaction(fn ->
+      if lock_generation(scope).value != generation, do: Repo.rollback(:stale_login)
+
+      Repo.delete_all(from s in Session, where: s.expires_at <= ^now)
+
+      if is_binary(previous_digest) do
+        Repo.delete_all(
+          from s in Session,
+            where: s.token_hash == ^previous_digest and s.scope == ^scope
+        )
+      end
+
+      Repo.insert!(%Session{
+        token_hash: hash(token),
+        scope: scope,
+        browser_id: :crypto.strong_rand_bytes(32),
+        expires_at: DateTime.add(now, @lifetime, :second),
+        reset_authorized_until: reset_authorized_until
+      })
+    end)
+    |> case do
+      {:ok, _session} -> {:ok, token}
+      {:error, :stale_login} -> {:error, :stale_login}
+      {:error, _reason} -> {:error, :session_unavailable}
+    end
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
+
+  def authenticate(token, scope) when is_binary(token) and byte_size(token) == 43 do
+    digest = hash(token)
+    if valid?(digest, scope), do: {:ok, digest}, else: :error
+  end
+
+  def authenticate(_, _), do: :error
+
+  def valid?(digest, scope) when is_binary(digest) and byte_size(digest) == 32 do
+    current_time = now()
+
+    Repo.exists?(
+      from s in Session,
+        where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current_time
+    )
+  rescue
+    _ -> false
+  end
+
+  def valid?(_, _), do: false
+
+  @doc "Check that an account lookup still belongs to the initiating session."
+  def valid_for_generation?(digest, scope, generation) do
+    case Repo.transaction(fn ->
+           lock_generation(scope).value == generation and valid?(digest, scope)
+         end) do
+      {:ok, valid?} -> valid?
+      _ -> false
+    end
+  rescue
+    _ -> false
+  end
+
+  @doc "Return the last successful passkey count or the most recent failed check."
+  def passkey_status(digest, scope) do
+    case Repo.one(
+           from s in Session,
+             where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^now(),
+             select: {s.passkey_count, s.passkey_checked_at}
+         ) do
+      {count, %DateTime{} = checked_at} when is_integer(count) ->
+        {:checked, count, checked_at}
+
+      {nil, %DateTime{} = checked_at} ->
+        {:unavailable, checked_at}
+
+      _ ->
+        :unknown
+    end
+  rescue
+    _ -> :unknown
+  end
+
+  @doc "Reserve one pending status check for this session, replacing any earlier request."
+  def begin_passkey_check(digest, scope, generation, state) do
+    update_current_session(digest, scope, generation, fn query ->
+      Repo.update_all(query,
+        set: [passkey_check_hash: hash(state), passkey_check_claimed: false]
+      )
+    end)
+  end
+
+  @doc "Consume a matching status authorization once before contacting the provider."
+  def claim_passkey_check(digest, scope, generation, state) do
+    state_hash = hash(state)
+
+    update_current_session(digest, scope, generation, fn query ->
+      Repo.update_all(
+        from(s in query,
+          where: s.passkey_check_hash == ^state_hash and not s.passkey_check_claimed
+        ),
+        set: [passkey_check_claimed: true]
+      )
+    end)
+  end
+
+  # A newer check can supersede a claimed request while the provider is
+  # responding. Recheck the exact claim before storing its result. A status
+  # refresh never creates a browser session or authorizes password recovery.
+  def save_passkey_status(digest, scope, generation, state, result) do
+    count =
+      case result do
+        {:ok, count} when count in 0..20 -> count
+        :unavailable -> nil
+      end
+
+    state_hash = hash(state)
+
+    update_current_session(digest, scope, generation, fn query ->
+      Repo.update_all(
+        from(s in query,
+          where: s.passkey_check_hash == ^state_hash and s.passkey_check_claimed
+        ),
+        set: [
+          passkey_count: count,
+          passkey_checked_at: now(),
+          passkey_check_hash: nil,
+          passkey_check_claimed: false
+        ]
+      )
+    end)
+  end
+
+  @doc "Reserve a password verification for the initiating browser session."
+  def begin_verification(digest, scope, generation, state) do
+    update_current_session(digest, scope, generation, fn query ->
+      Repo.update_all(query, set: [verification_hash: hash(state), verification_claimed: false])
+    end)
+  end
+
+  @doc "Claim a matching verification once before exchanging the provider code."
+  def claim_verification(digest, scope, generation, state) do
+    state_hash = hash(state)
+
+    update_current_session(digest, scope, generation, fn query ->
+      Repo.update_all(
+        from(s in query,
+          where: s.verification_hash == ^state_hash and not s.verification_claimed
+        ),
+        set: [verification_claimed: true]
+      )
+    end)
+  end
+
+  @doc "Rotate the initiating session only if its claimed verification is still valid."
+  def complete_verification(digest, scope, generation, state, %DateTime{} = expiry) do
+    token = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
+    state_hash = hash(state)
+
+    Repo.transaction(fn ->
+      if lock_generation(scope).value != generation, do: Repo.rollback(:stale_login)
+      current = now()
+      if DateTime.compare(expiry, current) != :gt, do: Repo.rollback(:expired_verification)
+
+      # Deleting exactly the initiating session under the generation lock
+      # prevents a callback from resurrecting a logged-out or rotated session.
+      query =
+        from s in Session,
+          where:
+            s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current and
+              s.verification_hash == ^state_hash and s.verification_claimed,
+          select: {s.browser_id, s.passkey_count, s.passkey_checked_at}
+
+      case Repo.delete_all(query) do
+        {1, [{browser_id, passkey_count, passkey_checked_at}]} ->
+          Repo.insert!(%Session{
+            token_hash: hash(token),
+            scope: scope,
+            browser_id: browser_id,
+            expires_at: DateTime.add(current, @lifetime, :second),
+            reset_authorized_until: expiry,
+            passkey_count: passkey_count,
+            passkey_checked_at: passkey_checked_at
+          })
+
+        _ ->
+          Repo.rollback(:invalid_session)
+      end
+    end)
+    |> case do
+      {:ok, _session} -> {:ok, token}
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
+
+  # Account flow mutations use the same generation lock as scope revocation.
+  defp update_current_session(digest, scope, generation, update) do
+    Repo.transaction(fn ->
+      if lock_generation(scope).value != generation, do: Repo.rollback(:stale_login)
+
+      current = now()
+
+      query =
+        from s in Session,
+          where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current
+
+      case update.(query) do
+        {1, _} -> :ok
+        _ -> Repo.rollback(:invalid_session)
+      end
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
+
+  @doc "Authenticate a logout request and capture the browser identity before rotation."
+  def logout_identity(token, scope) when is_binary(token) and byte_size(token) == 43 do
+    digest = hash(token)
+    current = now()
+
+    case Repo.one(
+           from s in Session,
+             where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current,
+             select: s.browser_id
+         ) do
+      id when is_binary(id) -> {:ok, id}
+      _ -> :error
+    end
+  rescue
+    _ -> :error
+  end
+
+  def logout_identity(_, _), do: :error
+
+  @doc "Revoke a browser and any replacement token issued during verification."
+  def revoke_browser(browser_id, scope) do
+    # A logout request authenticates the original token, then deletes by the
+    # stable browser identity under the same lock as session rotation.
+    Repo.transaction(fn ->
+      lock_generation(scope)
+
+      Repo.delete_all(from s in Session, where: s.scope == ^scope and s.browser_id == ^browser_id)
+
+      :ok
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      _ -> {:error, :session_unavailable}
+    end
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
+
+  def reset_authorized?(digest, scope) do
+    Repo.exists?(eligible_reset(digest, scope, now()))
+  rescue
+    _ -> false
+  end
+
+  # Consume the fresh authentication exactly once and reserve a durable
+  # cooldown atomically, before contacting the provider.
+  def claim_password_reset(digest, scope, owner_hash) do
+    current = now()
+    next_allowed = DateTime.add(current, @reset_cooldown, :second)
+
+    Repo.transaction(fn ->
+      case Repo.update_all(eligible_reset(digest, scope, current),
+             set: [reset_authorized_until: nil]
+           ) do
+        {1, _} -> :ok
+        _ -> Repo.rollback(:reauthentication_required)
+      end
+
+      expired_limit =
+        from r in ResetLimit,
+          where: r.next_allowed_at <= ^current,
+          update: [set: [next_allowed_at: ^next_allowed]]
+
+      case Repo.insert_all(ResetLimit, [%{owner_hash: owner_hash, next_allowed_at: next_allowed}],
+             conflict_target: [:owner_hash],
+             on_conflict: expired_limit
+           ) do
+        {1, _} -> :ok
+        _ -> Repo.rollback(:rate_limited)
+      end
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
+
+  def revoke_all(digest, scope) do
+    current = now()
+
+    Repo.transaction(fn ->
+      generation = lock_generation(scope)
+
+      current_session =
+        Repo.one(
+          from s in Session,
+            where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current,
+            lock: "FOR UPDATE"
+        )
+
+      if is_nil(current_session), do: Repo.rollback(:invalid_session)
+      revoke_scope(generation)
+      :ok
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    _ -> {:error, :session_unavailable}
+  end
+
+  # Called only after a claimed reset request is accepted by the provider.
+  def revoke_after_password_reset(scope) do
+    Repo.transaction(fn ->
+      scope |> lock_generation() |> revoke_scope()
+      :ok
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, _reason} -> {:error, :revocation_failed}
+    end
+  rescue
+    _ -> {:error, :revocation_failed}
+  end
+
+  # Every session issue and scope-wide revocation takes the same row lock.
+  # The generation persists even when there are no browser sessions.
+  defp lock_generation(scope) do
+    Repo.insert_all(Generation, [%{scope: scope, value: 0}],
+      conflict_target: [:scope],
+      on_conflict: :nothing
+    )
+
+    Repo.one!(from g in Generation, where: g.scope == ^scope, lock: "FOR UPDATE")
+  end
+
+  defp revoke_scope(%Generation{scope: scope, value: value}) do
+    Repo.update_all(from(g in Generation, where: g.scope == ^scope), set: [value: value + 1])
+    Repo.delete_all(from s in Session, where: s.scope == ^scope)
+  end
+
+  defp eligible_reset(digest, scope, current) do
+    from s in Session,
+      where:
+        s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current and
+          s.reset_authorized_until > ^current
+  end
+
+  defp hash(token), do: :crypto.hash(:sha256, token)
+  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+end

@@ -67,6 +67,18 @@ defmodule CoffeeLabWeb.PublicDemoTest do
     assert gate(request("/recipes/ud71_v1.json")).status in [302, 303, 404]
   end
 
+  test "public demo has no owner account route or menu actions" do
+    account = gate(request("/account"))
+    assert account.status in [302, 303]
+    assert get_resp_header(account, "location") == ["/brew"]
+    page = gate(request("/recipes"))
+    assert page.status == 200
+    refute page.resp_body =~ ~s(href="/account")
+    refute page.resp_body =~ ~s(action="/auth/logout")
+    assert page.resp_body =~ ~s(href="/legal/about.html")
+    refute page.resp_body =~ ~s(href="/legal/index.html")
+  end
+
   test "demo never accesses persistence even with an incorrect repository availability flag" do
     Application.put_env(:coffee_lab, :start_repo, true)
     refute Recipes.persistence_available?()

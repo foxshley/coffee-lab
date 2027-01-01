@@ -1,0 +1,1233 @@
+defmodule CoffeeLabWeb.OIDCAccessTest do
+  use CoffeeLabWeb.ConnCase, async: false
+
+  import Ecto.Query
+  import Phoenix.LiveViewTest
+
+  alias Assent.HTTPAdapter.HTTPResponse
+  alias CoffeeLab.Repo
+  alias CoffeeLab.WebAuth.OwnerSessions
+  alias CoffeeLabWeb.OwnerAccess
+
+  @host "coffee-lab-example.onrender.com"
+  @origin "https://#{@host}"
+  @issuer "https://auth.example.invalid/"
+  @owner_sub "auth0|test-owner"
+  @client_id "fixture-web-client-123456"
+  @legacy_digest String.duplicate("a", 64)
+  @auth %{
+    method: :oidc,
+    issuer: @issuer,
+    client_id: @client_id,
+    client_secret: String.duplicate("s", 64),
+    owner_sub: @owner_sub,
+    recovery_digest: @legacy_digest
+  }
+  @mode {:cloud, @origin, @host, @auth}
+  @owner_email "owner@example.invalid"
+  @reset_connection "Fixture-Owner"
+  @reset_auth Map.put(@auth, :password_reset, %{
+                email: @owner_email,
+                connection: @reset_connection
+              })
+  @reset_mode {:cloud, @origin, @host, @reset_auth}
+  @passkey_auth Map.put(@reset_auth, :passkey_status, true)
+  @passkey_mode {:cloud, @origin, @host, @passkey_auth}
+  @passkey_scope "read:me:authentication_methods"
+  @legacy {:cloud, @origin, @host, @legacy_digest}
+  @cookie "__Host-coffee_lab_oidc"
+  @flow "__Host-coffee_lab_oidc_flow"
+  @passkey_flow "__Host-coffee_lab_passkey_flow"
+  @verification_flow "__Host-coffee_lab_verify_flow"
+
+  defmodule Provider do
+    @behaviour Assent.HTTPAdapter
+
+    def request(:post, "https://auth.example.invalid/oauth/token", body, _headers, _opts) do
+      params = URI.decode_query(body)
+      Process.put(:exchanged, params)
+      if hook = Process.get(:before_exchange), do: hook.()
+
+      if Process.get(:code_used, false) do
+        {:ok,
+         %HTTPResponse{
+           status: 400,
+           headers: [{"content-type", "application/json"}],
+           body: ~s({"error":"invalid_grant"})
+         }}
+      else
+        Process.put(:code_used, true)
+
+        json(%{
+          "access_token" => Process.get(:access_token, "unused-test-token"),
+          "token_type" => "Bearer",
+          "id_token" => Process.get(:id_token)
+        })
+      end
+    end
+
+    def request(:get, "https://auth.example.invalid/.well-known/jwks.json", nil, _, _) do
+      json(%{"keys" => [Process.get(:public_key)]})
+    end
+
+    def request(
+          :get,
+          "https://auth.example.invalid/me/v1/authentication-methods?type=passkey",
+          nil,
+          headers,
+          _
+        ) do
+      Process.put(:passkey_requests, Process.get(:passkey_requests, []) ++ [headers])
+      if hook = Process.get(:before_passkey_list), do: hook.()
+
+      {:ok,
+       %HTTPResponse{
+         status: Process.get(:passkey_list_status, 200),
+         headers: [{"content-type", "application/json"}],
+         body: Jason.encode!(Process.get(:passkey_list, %{"authentication_methods" => []}))
+       }}
+    end
+
+    def request(
+          :post,
+          "https://auth.example.invalid/dbconnections/change_password",
+          body,
+          headers,
+          _
+        ) do
+      previous = Process.get(:reset_requests, [])
+      Process.put(:reset_requests, [Jason.decode!(body) | previous])
+      Process.put(:reset_headers, headers)
+
+      {:ok,
+       %HTTPResponse{
+         status: Process.get(:reset_status, 200),
+         headers: [{"content-type", "text/plain"}],
+         body: "Mock provider response. Never display this."
+       }}
+    end
+
+    def request(_, _, _, _, _), do: {:error, :unexpected_endpoint}
+
+    defp json(body) do
+      {:ok,
+       %HTTPResponse{
+         status: 200,
+         headers: [{"content-type", "application/json"}],
+         body: Jason.encode!(body)
+       }}
+    end
+  end
+
+  setup_all do
+    key = JOSE.JWK.generate_key({:rsa, 2048})
+    {_, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+
+    %{key: key, public: Map.put(public, "kid", "fixture")}
+  end
+
+  setup %{public: public} do
+    keys = [:web_access, :web_oidc_http_adapter, :cloud_mcp_enabled]
+    previous = Map.new(keys, &{&1, Application.get_env(:coffee_lab, &1)})
+    Application.put_env(:coffee_lab, :web_access, @mode)
+    Application.put_env(:coffee_lab, :web_oidc_http_adapter, Provider)
+    Application.put_env(:coffee_lab, :cloud_mcp_enabled, false)
+    Process.put(:public_key, public)
+
+    on_exit(fn ->
+      for {key, value} <- previous do
+        if is_nil(value),
+          do: Application.delete_env(:coffee_lab, key),
+          else: Application.put_env(:coffee_lab, key, value)
+      end
+    end)
+
+    :ok
+  end
+
+  defp request(path, method \\ :get) do
+    Plug.Test.conn(method, "http://#{@host}#{path}")
+    |> put_req_header("x-forwarded-proto", "https")
+  end
+
+  defp gate(conn), do: OwnerAccess.call(conn, :front_door)
+
+  defp start(path \\ "/recipes") do
+    conn = gate(request(path))
+    assert conn.status == 303
+    [redirect] = get_resp_header(conn, "location")
+    uri = URI.parse(redirect)
+    assert uri.host == "auth.example.invalid"
+    assert uri.path == "/authorize"
+
+    {conn, URI.decode_query(uri.query)}
+  end
+
+  defp install_token(key, params, changes \\ %{}) do
+    now = System.system_time(:second)
+
+    claims =
+      Map.merge(
+        %{
+          "iss" => @issuer,
+          "aud" => @client_id,
+          "sub" => @owner_sub,
+          "iat" => now,
+          "exp" => now + 300,
+          "nonce" => params["nonce"]
+        },
+        changes
+      )
+
+    {_, token} =
+      key
+      |> JOSE.JWT.sign(%{"alg" => "RS256", "kid" => "fixture"}, claims)
+      |> JOSE.JWS.compact()
+
+    Process.put(:id_token, token)
+    Process.put(:code_used, false)
+  end
+
+  defp callback(start, state, extra \\ "") do
+    request("/auth/callback?code=test-code&state=#{URI.encode_www_form(state)}#{extra}")
+    |> Plug.Test.recycle_cookies(start)
+    |> gate()
+  end
+
+  @tag :database
+  test "login starts with state, nonce, S256 PKCE and an encrypted, short-lived Lax cookie" do
+    {conn, params} = start()
+    assert params["response_type"] == "code"
+    assert params["client_id"] == @client_id
+    assert params["redirect_uri"] == @origin <> "/auth/callback"
+    assert params["scope"] == "openid"
+    assert params["prompt"] == "login"
+    assert params["code_challenge_method"] == "S256"
+    assert byte_size(params["state"]) >= 32
+    assert byte_size(params["nonce"]) >= 20
+    assert byte_size(params["code_challenge"]) == 43
+
+    assert Enum.any?(get_resp_header(conn, "set-cookie"), fn cookie ->
+             cookie =~ @flow and cookie =~ "HttpOnly" and cookie =~ "secure" and
+               cookie =~ "SameSite=Lax"
+           end)
+  end
+
+  test "unauthenticated API/assets/sockets and legacy Basic or bearer credentials never bypass OIDC" do
+    for path <- ["/api/recipes/baseline", "/assets/js/app.js", "/mcp", "/live/websocket"] do
+      assert gate(request(path)).status == 401
+    end
+
+    legacy =
+      request("/api/recipes/baseline")
+      |> put_req_header(
+        "authorization",
+        Plug.BasicAuth.encode_basic_auth("owner", String.duplicate("x", 64))
+      )
+      |> put_req_header("cookie", "__Host-coffee_lab_cloud=#{OwnerAccess.issue_marker(@legacy)}")
+
+    assert gate(legacy).status == 401
+    assert gate(put_req_header(legacy, "authorization", "Bearer unused")).status == 401
+    assert gate(delete_req_header(request("/recipes"), "x-forwarded-proto")).status == 403
+
+    assert gate(put_req_header(request("/recipes"), "origin", "https://evil.invalid")).status ==
+             403
+
+    assert gate(request("/_health")).status == 200
+    assert gate(request("/legal/missing-file")).status == 404
+    signed_out = gate(request("/auth/signed-out"))
+    assert signed_out.resp_body =~ ~s(href="/legal/about.html")
+    refute signed_out.resp_body =~ ~s(href="/legal/index.html")
+  end
+
+  @tag :database
+  test "direct Account navigation starts OIDC without exposing a page" do
+    {conn, params} = start("/account")
+    assert conn.status == 303
+    assert params["client_id"] == @client_id
+    assert params["scope"] == "openid"
+  end
+
+  @tag :database
+  test "direct Account login returns to Account after the validated provider callback", %{
+    key: key
+  } do
+    {start, params} = start("/account")
+    install_token(key, params)
+    signed_in = callback(start, params["state"])
+    assert signed_in.status == 303
+    assert get_resp_header(signed_in, "location") == ["/account"]
+  end
+
+  test "hosted MCP routing retains its independent transport boundary in OIDC mode" do
+    Application.put_env(:coffee_lab, :cloud_mcp_enabled, true)
+    assert CoffeeLab.MCP.Router.trusted_transport?(request("/mcp"))
+    refute CoffeeLab.MCP.Router.trusted_transport?(%{request("/mcp") | host: "attacker.invalid"})
+
+    assert CoffeeLab.MCP.Auth.transport_metadata_url() ==
+             @origin <> "/.well-known/oauth-protected-resource/mcp"
+  end
+
+  @tag :database
+  test "state mismatch, duplicate state, missing cookie and tampered cookie cannot exchange a code" do
+    {start, params} = start()
+
+    assert callback(start, "wrong").status == 403
+    assert callback(start, params["state"], "&state=#{params["state"]}").status == 403
+    assert gate(request("/auth/callback?code=test-code&state=state")).status == 403
+
+    bad_cookie =
+      request("/auth/callback?code=test-code&state=#{params["state"]}")
+      |> put_req_header("cookie", "#{@flow}=invalid")
+      |> gate()
+
+    assert bad_cookie.status == 403
+
+    assert gate(
+             request("/auth/callback?error=access_denied&state=#{params["state"]}")
+             |> Plug.Test.recycle_cookies(start)
+           ).status == 403
+
+    assert gate(
+             request("/auth/callback?code[]=bad&state=#{params["state"]}")
+             |> Plug.Test.recycle_cookies(start)
+           ).status == 403
+
+    refute Process.get(:exchanged)
+  end
+
+  @tag :database
+  test "wrong owner, issuer, audience, nonce, signature and timing never establish a session", %{
+    key: key
+  } do
+    {start, params} = start()
+    now = System.system_time(:second)
+
+    for changes <- [
+          %{"sub" => "auth0|someone-else"},
+          %{"aud" => "mcp-client"},
+          %{"aud" => [@client_id, "untrusted"]},
+          %{"iss" => "https://evil.invalid/"},
+          %{"nonce" => "wrong"},
+          %{"exp" => now - 1},
+          %{"exp" => "tomorrow"},
+          %{"iat" => now + 100},
+          %{"nbf" => now + 100}
+        ] do
+      install_token(key, params, changes)
+      conn = callback(start, params["state"])
+      assert conn.status == 403
+      refute Map.has_key?(conn.resp_cookies, @cookie)
+    end
+
+    install_token(JOSE.JWK.generate_key({:rsa, 2048}), params)
+    assert callback(start, params["state"]).status == 403
+  end
+
+  test "migration preserves pending brew recovery key but not legacy session marker" do
+    Application.put_env(:coffee_lab, :web_access, @legacy)
+    legacy_recovery = OwnerAccess.brew_recovery_scope("coffee", 1, "recipe-id")
+    marker = OwnerAccess.issue_marker(@legacy)
+
+    Application.put_env(:coffee_lab, :web_access, @mode)
+    assert OwnerAccess.brew_recovery_scope("coffee", 1, "recipe-id") == legacy_recovery
+    refute OwnerAccess.valid_marker?(marker, @mode)
+  end
+
+  @tag :database
+  test "successful callback establishes authenticated web session, validates PKCE, and logout revokes live view",
+       %{key: key} do
+    {start, params} = start()
+    install_token(key, params)
+    signed_in = callback(start, params["state"])
+    assert signed_in.status == 303
+    assert get_resp_header(signed_in, "location") == ["/recipes"]
+    exchanged = Process.get(:exchanged)
+    assert exchanged["grant_type"] == "authorization_code"
+    assert exchanged["client_id"] == @client_id
+    assert exchanged["code"] == "test-code"
+
+    assert Base.url_encode64(:crypto.hash(:sha256, exchanged["code_verifier"]), padding: false) ==
+             params["code_challenge"]
+
+    # The provider consumes the code; retaining the encrypted flow cookie
+    # cannot establish a second session with that authorization response.
+    assert callback(start, params["state"]).status == 403
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+
+    token = signed_in.resp_cookies[@cookie].value
+    assert {:ok, _digest} = OwnerSessions.authenticate(token, OwnerAccess.oidc_scope(@mode))
+    existing_login = request("/auth/login") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert get_resp_header(existing_login, "location") == ["/brew"]
+    refute Map.has_key?(existing_login.resp_cookies, @flow)
+
+    page = request("/brew") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert page.status == 200
+    assert page.resp_body =~ ~s(data-owner-sign-out="true")
+
+    for path <- ["/recipes", "/timer", "/account"] do
+      view_page = request(path) |> Plug.Test.recycle_cookies(signed_in) |> gate()
+      assert view_page.status == 200
+      assert view_page.resp_body =~ ~s(action="/auth/logout")
+      assert view_page.resp_body =~ ~s(href="/legal/about.html")
+      refute view_page.resp_body =~ ~s(href="/legal/index.html")
+      assert view_page.resp_body =~ ~s(href="/account")
+    end
+
+    account = request("/account") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert account.resp_body =~ "Sign-in &amp; security"
+    refute account.resp_body =~ "Send reset email"
+    assert account.resp_body =~ "Passkeys"
+    assert account.resp_body =~ "Enrollment status is not available here."
+    refute account.resp_body =~ "Sign in to set up a passkey"
+    assert account.resp_body =~ "Sign out all browsers"
+    assert {:ok, account_view, _html} = live(account)
+
+    refute has_element?(account_view, ~s(form[action="/account/verify"]))
+    refute has_element?(account_view, ~s(form[action="/account/passkey-status"]))
+
+    assert has_element?(
+             account_view,
+             ~s(form[action="/account/sign-out-all"] input[name="_csrf_token"])
+           )
+
+    assert {:ok, view, _html} = live(page)
+    marker = get_session(page, "coffee_lab_owner")
+    assert OwnerAccess.valid_marker?(marker, @mode)
+
+    sign_out = request("/auth/logout", :post) |> Plug.Test.recycle_cookies(signed_in)
+    assert gate(sign_out).status == 403
+    assert gate(put_req_header(sign_out, "origin", "https://evil.invalid")).status == 403
+
+    signed_out = gate(put_req_header(sign_out, "origin", @origin))
+    assert signed_out.status == 303
+    assert signed_out.resp_cookies[@flow].max_age == 0
+    assert signed_out.resp_cookies[@passkey_flow].max_age == 0
+    assert signed_out.resp_cookies[@verification_flow].max_age == 0
+    assert get_resp_header(signed_out, "location") == ["/auth/signed-out"]
+    refute OwnerAccess.valid_marker?(marker, @mode)
+    assert :error = OwnerSessions.authenticate(token, OwnerAccess.oidc_scope(@mode))
+
+    assert {:error, {:redirect, %{to: "/"}}} = render_click(view, "save_recipe", %{})
+
+    assert gate(request("/api/recipes/baseline") |> Plug.Test.recycle_cookies(signed_in)).status ==
+             401
+  end
+
+  defp sign_in(key, changes \\ %{}) do
+    {start, params} = start("/account")
+    install_token(key, params, changes)
+    signed_in = callback(start, params["state"])
+    assert signed_in.status == 303
+    signed_in
+  end
+
+  defp issue_session(scope, digest \\ nil) do
+    {:ok, generation} = OwnerSessions.generation(scope)
+    OwnerSessions.issue(scope, generation, digest)
+  end
+
+  defp fresh_claims do
+    %{
+      "email" => @owner_email,
+      "auth_time" => System.system_time(:second),
+      "email_verified" => false
+    }
+  end
+
+  defp account_page(signed_in),
+    do: request("/account") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+
+  defp post_action(page, path, params \\ %{}, origin \\ @origin) do
+    # Reuse the browser's CSRF token and session cookie, not a test bypass.
+    [_, token] = Regex.run(~r/<meta name="csrf-token" content="([^"]+)">/, page.resp_body)
+
+    Plug.Test.conn(:post, "http://#{@host}#{path}", Map.put(params, "_csrf_token", token))
+    |> put_req_header("x-forwarded-proto", "https")
+    |> put_req_header("origin", origin)
+    |> Plug.Test.recycle_cookies(page)
+    |> gate()
+  end
+
+  @tag :database
+  test "configured recovery uses the pinned email, requires CSRF and fresh owner proof, and revokes every app session",
+       %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+    {start, params} = start("/account")
+    assert params["scope"] == "openid email"
+    assert params["max_age"] == "0"
+    install_token(key, params, fresh_claims())
+    signed_in = callback(start, params["state"])
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@reset_mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+    assert OwnerSessions.reset_authorized?(digest, scope)
+    assert {:ok, other_token} = issue_session(scope)
+    other_scope = :crypto.hash(:sha256, "other web app")
+    assert {:ok, unrelated} = issue_session(other_scope)
+
+    account = account_page(signed_in)
+    assert account.resp_body =~ "Send reset email"
+    refute account.resp_body =~ @owner_email
+
+    assert account.resp_body =~
+             ~s(data-confirm="Send reset email and sign out everywhere? Your saved recipes will remain.")
+
+    unauthorized = request("/account/password-reset", :post) |> put_req_header("origin", @origin)
+    assert gate(unauthorized).status == 401
+
+    assert post_action(account, "/account/password-reset", %{}, "https://evil.invalid").status ==
+             403
+
+    assert_raise Plug.CSRFProtection.InvalidCSRFTokenError, fn ->
+      request("/account/password-reset", :post)
+      |> put_req_header("origin", @origin)
+      |> Plug.Test.recycle_cookies(account)
+      |> gate()
+    end
+
+    refute Process.get(:reset_requests)
+
+    marker = get_session(account, "coffee_lab_owner")
+    recovery = OwnerAccess.brew_recovery_scope("recipe", 1, "fixture")
+
+    response =
+      post_action(account, "/account/password-reset", %{"email" => "attacker@example.invalid"})
+
+    assert response.status == 303
+    assert response.resp_cookies[@flow].max_age == 0
+    assert get_resp_header(response, "location") == ["/auth/reset-requested"]
+
+    assert Process.get(:reset_requests) == [
+             %{
+               "client_id" => @client_id,
+               "email" => @owner_email,
+               "connection" => @reset_connection
+             }
+           ]
+
+    refute Enum.any?(Process.get(:reset_headers), fn {name, _} -> name == "authorization" end)
+    assert :error = OwnerSessions.authenticate(token, scope)
+    assert :error = OwnerSessions.authenticate(other_token, scope)
+    assert {:ok, _digest} = OwnerSessions.authenticate(unrelated, other_scope)
+    refute OwnerAccess.valid_marker?(marker, @reset_mode)
+    assert OwnerAccess.brew_recovery_scope("recipe", 1, "fixture") == recovery
+    assert post_action(account, "/account/password-reset").status == 401
+    assert length(Process.get(:reset_requests)) == 1
+  end
+
+  @tag :database
+  test "expired or mismatched identity cannot reset; verified sign-in enables only one rate-limited attempt",
+       %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+
+    account =
+      sign_in(key, Map.put(fresh_claims(), "auth_time", System.system_time(:second) - 301))
+      |> account_page()
+
+    assert account.resp_body =~ "Verify to reset password"
+    refute account.resp_body =~ "Send reset email"
+    assert post_action(account, "/account/password-reset").status == 303
+    refute Process.get(:reset_requests)
+
+    account =
+      sign_in(key, Map.put(fresh_claims(), "email", "other@example.invalid")) |> account_page()
+
+    assert account.resp_body =~ "Verify to reset password"
+    refute account.resp_body =~ "Send reset email"
+    assert post_action(account, "/account/password-reset").status == 303
+    refute Process.get(:reset_requests)
+
+    verify = post_action(account, "/account/verify")
+    assert verify.status == 303
+    [url] = get_resp_header(verify, "location")
+    params = URI.decode_query(URI.parse(url).query)
+    assert params["max_age"] == "240"
+    refute Map.has_key?(params, "prompt")
+    install_token(key, params, fresh_claims())
+    refreshed = callback(verify, params["state"])
+    assert get_resp_header(refreshed, "location") == ["/account"]
+    account = account_page(refreshed)
+    assert account.resp_body =~ "Send reset email"
+
+    Process.put(:reset_status, 503)
+    failed = post_action(account, "/account/password-reset")
+    assert get_resp_header(failed, "location") == ["/account"]
+    assert length(Process.get(:reset_requests)) == 1
+    assert account_page(refreshed).status == 200
+    assert Repo.aggregate(OwnerSessions.ResetLimit, :count) == 1
+
+    assert post_action(account, "/account/password-reset").status == 303
+    new_account = sign_in(key, fresh_claims()) |> account_page()
+    assert post_action(new_account, "/account/password-reset").status == 303
+    assert length(Process.get(:reset_requests)) == 1
+
+    Repo.update_all(OwnerSessions.ResetLimit,
+      set: [
+        next_allowed_at:
+          DateTime.utc_now() |> DateTime.add(-1, :second) |> DateTime.truncate(:second)
+      ]
+    )
+
+    Process.put(:reset_status, 200)
+
+    assert get_resp_header(post_action(new_account, "/account/password-reset"), "location") == [
+             "/auth/reset-requested"
+           ]
+
+    assert length(Process.get(:reset_requests)) == 2
+  end
+
+  @tag :database
+  test "disabled recovery never calls the provider; sign out all is scoped and revokes live authorization",
+       %{key: key} do
+    signed_in = sign_in(key)
+    account = account_page(signed_in)
+    refute account.resp_body =~ "Send reset email"
+    assert post_action(account, "/account/password-reset").status == 303
+    refute Process.get(:reset_requests)
+
+    scope = OwnerAccess.oidc_scope(@mode)
+    assert {:ok, second} = issue_session(scope)
+    other_scope = :crypto.hash(:sha256, "another instance")
+    assert {:ok, unrelated} = issue_session(other_scope)
+    marker = get_session(account, "coffee_lab_owner")
+
+    assert post_action(account, "/account/sign-out-all", %{}, "https://evil.invalid").status ==
+             403
+
+    assert OwnerAccess.valid_marker?(marker, @mode)
+    topic = get_session(account, "live_socket_id")
+    assert is_binary(topic)
+    CoffeeLabWeb.Endpoint.subscribe(topic)
+
+    response = post_action(account, "/account/sign-out-all")
+    assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
+    assert response.status == 303
+    assert response.resp_cookies[@flow].max_age == 0
+    assert get_resp_header(response, "location") == ["/auth/signed-out"]
+    refute OwnerAccess.valid_marker?(marker, @mode)
+    assert :error = OwnerSessions.authenticate(second, scope)
+    assert {:ok, _digest} = OwnerSessions.authenticate(unrelated, other_scope)
+  end
+
+  @tag :database
+  test "callbacks in flight across all-browser logout or accepted reset cannot establish a session",
+       %{key: key} do
+    for action <- [:logout, :reset] do
+      scope = OwnerAccess.oidc_scope(@mode)
+      signed_in = sign_in(key)
+      token = signed_in.resp_cookies[@cookie].value
+      assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+      {pending, params} = start("/account")
+      install_token(key, params)
+
+      # Pause the callback at the provider exchange. Revocation runs from a
+      # separate process after the callback started but before session issue.
+      Process.put(:before_exchange, fn ->
+        task =
+          Task.async(fn ->
+            case action do
+              :logout -> OwnerSessions.revoke_all(digest, scope)
+              :reset -> OwnerSessions.revoke_after_password_reset(scope)
+            end
+          end)
+
+        assert :ok = Task.await(task)
+      end)
+
+      stale = callback(pending, params["state"])
+      Process.delete(:before_exchange)
+      assert stale.status == 403
+      refute Map.has_key?(stale.resp_cookies, @cookie)
+      assert :error = OwnerSessions.authenticate(token, scope)
+
+      fresh = sign_in(key)
+      fresh_token = fresh.resp_cookies[@cookie].value
+      assert {:ok, _digest} = OwnerSessions.authenticate(fresh_token, scope)
+    end
+  end
+
+  defp begin_passkey_check(account) do
+    flow = post_action(account, "/account/passkey-status")
+    assert flow.status == 303
+    [url] = get_resp_header(flow, "location")
+    uri = URI.parse(url)
+    assert uri.host == "auth.example.invalid" and uri.path == "/authorize"
+    {flow, URI.decode_query(uri.query)}
+  end
+
+  defp passkey_entry(id \\ "example") do
+    %{
+      "id" => "passkey|" <> id,
+      "type" => "passkey",
+      "usage" => ["primary"],
+      "public_key" => "fixture-key-never-persist",
+      "user_handle" => "fixture-handle-never-display"
+    }
+  end
+
+  @tag :database
+  test "optional passkey check uses a separate CSRF-protected, delegated flow and keeps only the count",
+       %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    assert OwnerAccess.oidc_scope(@passkey_mode) == OwnerAccess.oidc_scope(@reset_mode)
+
+    {login, normal_params} = start("/account")
+    assert normal_params["scope"] == "openid email"
+    assert normal_params["max_age"] == "0"
+    refute Map.has_key?(normal_params, "audience")
+    install_token(key, normal_params, fresh_claims())
+    signed_in = callback(login, normal_params["state"])
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@passkey_mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+
+    account = account_page(signed_in)
+    assert account.resp_body =~ "Passkey status not checked."
+    refute account.resp_body =~ "Sign in to set up a passkey"
+    assert {:ok, live_account, _html} = live(account)
+
+    assert has_element?(
+             live_account,
+             ~s(form[action="/account/passkey-status"] input[name="_csrf_token"])
+           )
+
+    assert OwnerSessions.reset_authorized?(digest, scope)
+
+    assert post_action(account, "/account/passkey-status", %{}, "https://evil.invalid").status ==
+             403
+
+    assert_raise Plug.CSRFProtection.InvalidCSRFTokenError, fn ->
+      request("/account/passkey-status", :post)
+      |> put_req_header("origin", @origin)
+      |> Plug.Test.recycle_cookies(account)
+      |> gate()
+    end
+
+    {pending, params} = begin_passkey_check(account)
+    assert params["scope"] == "openid " <> @passkey_scope
+    assert params["audience"] == @issuer <> "me/"
+    assert params["code_challenge_method"] == "S256"
+    refute Map.has_key?(params, "max_age")
+    refute Map.has_key?(params, "prompt")
+    install_token(key, params)
+
+    Process.put(:passkey_list, %{
+      "authentication_methods" => [
+        passkey_entry(),
+        Map.put(passkey_entry("second"), "confirmed", true),
+        Map.put(passkey_entry("unconfirmed"), "confirmed", false)
+      ]
+    })
+
+    result = callback(pending, params["state"])
+    assert result.status == 303
+    assert get_resp_header(result, "location") == ["/account"]
+    refute Map.has_key?(result.resp_cookies, @passkey_flow)
+    refute Map.has_key?(result.resp_cookies, @flow)
+    refute Map.has_key?(result.resp_cookies, @cookie)
+    assert OwnerSessions.valid?(digest, scope)
+    assert OwnerSessions.reset_authorized?(digest, scope)
+    assert {:checked, 2, %DateTime{}} = OwnerSessions.passkey_status(digest, scope)
+    record = Repo.get!(OwnerSessions.Session, digest)
+    assert record.passkey_count == 2
+    assert is_nil(record.passkey_check_hash)
+    refute record.passkey_check_claimed
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+    assert length(Process.get(:passkey_requests)) == 1
+
+    [headers] = Process.get(:passkey_requests)
+    assert {"authorization", "Bearer unused-test-token"} in headers
+    assert {"accept", "application/json"} in headers
+
+    view = account_page(signed_in)
+    assert view.resp_body =~ "2 passkeys registered."
+    assert view.resp_body =~ "Last checked"
+    assert view.resp_body =~ "Check again"
+
+    for forbidden <- [
+          "unused-test-token",
+          "fixture-key-never-persist",
+          "fixture-handle-never-display"
+        ] do
+      refute view.resp_body =~ forbidden
+      refute inspect(result.resp_cookies) =~ forbidden
+      refute inspect(record) =~ forbidden
+    end
+
+    # Reusing the original encrypted flow cannot change the stored status.
+    assert callback(pending, params["state"]).status == 403
+    assert {:checked, 2, _} = OwnerSessions.passkey_status(digest, scope)
+    assert length(Process.get(:passkey_requests)) == 1
+  end
+
+  @tag :database
+  test "a failed or denied passkey lookup never becomes a false zero or logs out the owner",
+       %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    signed_in = sign_in(key, fresh_claims())
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@passkey_mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+
+    {pending, params} = begin_passkey_check(account_page(signed_in))
+    install_token(key, params)
+    Process.put(:passkey_list, %{"authentication_methods" => [passkey_entry()]})
+    assert callback(pending, params["state"]).status == 303
+    assert {:checked, 1, _} = OwnerSessions.passkey_status(digest, scope)
+
+    {pending, params} = begin_passkey_check(account_page(signed_in))
+    install_token(key, params)
+    Process.put(:passkey_list_status, 403)
+    failed = callback(pending, params["state"])
+    assert failed.status == 303
+    assert {:unavailable, _} = OwnerSessions.passkey_status(digest, scope)
+    assert OwnerSessions.valid?(digest, scope)
+    refute Map.has_key?(failed.resp_cookies, @cookie)
+
+    account = account_page(signed_in)
+    assert account.resp_body =~ "Passkey status unavailable."
+    refute account.resp_body =~ "No passkeys registered."
+    refute account.resp_body =~ "1 passkey registered."
+
+    {pending, params} = begin_passkey_check(account)
+    denied = request("/auth/callback?error=access_denied&state=#{params["state"]}")
+    denied = denied |> Plug.Test.recycle_cookies(pending) |> gate()
+    assert denied.status == 303
+    assert OwnerSessions.valid?(digest, scope)
+    assert length(Process.get(:passkey_requests)) == 2
+
+    {pending, params} = begin_passkey_check(account_page(signed_in))
+    install_token(key, params, %{"sub" => "auth0|other"})
+    assert callback(pending, params["state"]).status == 303
+    assert length(Process.get(:passkey_requests)) == 2
+    assert {:unavailable, _} = OwnerSessions.passkey_status(digest, scope)
+    assert OwnerSessions.valid?(digest, scope)
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+  end
+
+  @tag :database
+  test "status callbacks require the initiating session and cannot cross revocation or supersede a newer flow",
+       %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    signed_in = sign_in(key)
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@passkey_mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+
+    {pending, params} = begin_passkey_check(account_page(signed_in))
+    install_token(key, params)
+
+    assert callback(pending, "wrong-state").status == 403
+    assert callback(pending, params["state"], "&state=#{params["state"]}").status == 403
+
+    anonymous =
+      request("/auth/callback?code=test-code&state=#{params["state"]}")
+      |> put_req_header("cookie", "#{@passkey_flow}=#{pending.resp_cookies[@passkey_flow].value}")
+      |> gate()
+
+    assert anonymous.status == 403
+    refute Map.has_key?(anonymous.resp_cookies, @cookie)
+    refute Process.get(:passkey_requests)
+
+    {newer, newer_params} = begin_passkey_check(account_page(signed_in))
+    assert callback(pending, params["state"]).status == 403
+
+    # Real browsers send the latest cookie, even when an older tab returns first.
+    stale = callback(newer, params["state"])
+    assert stale.status == 403
+    refute Map.has_key?(stale.resp_cookies, @passkey_flow)
+    refute Map.has_key?(stale.resp_cookies, @flow)
+    malformed = callback(newer, newer_params["state"], "&state=#{params["state"]}")
+    assert malformed.status == 403
+    refute Map.has_key?(malformed.resp_cookies, @passkey_flow)
+    refute Map.has_key?(malformed.resp_cookies, @flow)
+    refute Process.get(:passkey_requests)
+    install_token(key, newer_params)
+    assert callback(newer, newer_params["state"]).status == 303
+    assert {:checked, 0, _} = OwnerSessions.passkey_status(digest, scope)
+    assert account_page(signed_in).resp_body =~ "No passkeys registered."
+
+    {pending, params} = begin_passkey_check(account_page(signed_in))
+    install_token(key, params)
+
+    Process.put(:before_passkey_list, fn ->
+      task = Task.async(fn -> OwnerSessions.revoke_all(digest, scope) end)
+      assert :ok = Task.await(task)
+    end)
+
+    result = callback(pending, params["state"])
+    assert result.status == 403
+    refute Map.has_key?(result.resp_cookies, @cookie)
+    assert :error = OwnerSessions.authenticate(token, scope)
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 0
+    assert :unknown = OwnerSessions.passkey_status(digest, scope)
+  end
+
+  @tag :database
+  test "late passkey callback preserves a newer flow cookie", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    signed_in = sign_in(key)
+    account = account_page(signed_in)
+    {first, first_params} = begin_passkey_check(account)
+    install_token(key, first_params)
+
+    Process.put(:before_passkey_list, fn ->
+      Process.put(:newer_passkey, begin_passkey_check(account))
+    end)
+
+    late = callback(first, first_params["state"])
+    Process.delete(:before_passkey_list)
+    {newer, newer_params} = Process.get(:newer_passkey)
+
+    assert late.status == 403
+    refute Map.has_key?(late.resp_cookies, @passkey_flow)
+    install_token(key, newer_params)
+    assert callback(newer, newer_params["state"]).status == 303
+    assert callback(newer, newer_params["state"]).status == 403
+  end
+
+  @tag :database
+  test "an optional passkey check preserves a pending password verification", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    signed_in = sign_in(key)
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@passkey_mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+
+    verified = post_action(account_page(signed_in), "/account/verify")
+    [url] = get_resp_header(verified, "location")
+    verification_params = URI.decode_query(URI.parse(url).query)
+    {pending, params} = begin_passkey_check(account_page(signed_in))
+    refute Map.has_key?(pending.resp_cookies, @flow)
+    refute Map.has_key?(pending.resp_cookies, @verification_flow)
+
+    # Both tabs share the same browser cookie jar.
+    cookies =
+      Enum.join(
+        [
+          "#{@cookie}=#{token}",
+          "#{@verification_flow}=#{verified.resp_cookies[@verification_flow].value}",
+          "#{@passkey_flow}=#{pending.resp_cookies[@passkey_flow].value}"
+        ],
+        "; "
+      )
+
+    install_token(key, params)
+
+    checked =
+      request("/auth/callback?code=test-code&state=#{params["state"]}")
+      |> put_req_header("cookie", cookies)
+      |> gate()
+
+    assert checked.status == 303
+    refute Map.has_key?(checked.resp_cookies, @passkey_flow)
+    refute Map.has_key?(checked.resp_cookies, @flow)
+    refute Map.has_key?(checked.resp_cookies, @verification_flow)
+    refute Map.has_key?(checked.resp_cookies, @cookie)
+    assert {:checked, 0, _} = OwnerSessions.passkey_status(digest, scope)
+
+    install_token(key, verification_params, fresh_claims())
+
+    refreshed =
+      request("/auth/callback?code=test-code&state=#{verification_params["state"]}")
+      |> put_req_header(
+        "cookie",
+        "#{@cookie}=#{token}; #{@verification_flow}=#{verified.resp_cookies[@verification_flow].value}"
+      )
+      |> gate()
+
+    assert refreshed.status == 303
+    assert refreshed.resp_cookies[@verification_flow].max_age == 0
+    refute Map.has_key?(refreshed.resp_cookies, @flow)
+    refute Map.has_key?(refreshed.resp_cookies, @passkey_flow)
+
+    assert {:ok, new_digest} =
+             OwnerSessions.authenticate(refreshed.resp_cookies[@cookie].value, scope)
+
+    assert OwnerSessions.reset_authorized?(new_digest, scope)
+    assert {:checked, 0, _} = OwnerSessions.passkey_status(new_digest, scope)
+    refute OwnerSessions.valid?(digest, scope)
+  end
+
+  defp begin_verification(account) do
+    flow = post_action(account, "/account/verify")
+    assert flow.status == 303
+    [url] = get_resp_header(flow, "location")
+    {flow, URI.decode_query(URI.parse(url).query)}
+  end
+
+  @tag :database
+  test "verification accepts only recent signed authentication and anchors the reset deadline", %{
+    key: key
+  } do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+    signed_in = sign_in(key)
+    account = account_page(signed_in)
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@reset_mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+    refute OwnerSessions.reset_authorized?(digest, scope)
+
+    for changes <- [
+          %{},
+          Map.put(fresh_claims(), "auth_time", System.system_time(:second) - 241),
+          Map.put(fresh_claims(), "auth_time", System.system_time(:second) + 60),
+          Map.put(fresh_claims(), "auth_time", "recent"),
+          Map.put(fresh_claims(), "email", "wrong@example.invalid"),
+          Map.put(fresh_claims(), "sub", "auth0|wrong")
+        ] do
+      {flow, params} = begin_verification(account)
+      install_token(key, params, changes)
+      rejected = callback(flow, params["state"])
+      assert rejected.status == 403
+      assert rejected.resp_body =~ "Return to account"
+      refute Map.has_key?(rejected.resp_cookies, @cookie)
+      assert OwnerSessions.valid?(digest, scope)
+      refute OwnerSessions.reset_authorized?(digest, scope)
+      assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+    end
+
+    {flow, params} = begin_verification(account)
+    assert params["scope"] == "openid email"
+    assert params["max_age"] == "240"
+    assert params["code_challenge_method"] == "S256"
+    refute Map.has_key?(params, "prompt")
+    refute Map.has_key?(params, "audience")
+    auth_time = System.system_time(:second) - 235
+    install_token(key, params, Map.put(fresh_claims(), "auth_time", auth_time))
+    refreshed = callback(flow, params["state"])
+    assert refreshed.status == 303
+
+    assert {:ok, new_digest} =
+             OwnerSessions.authenticate(refreshed.resp_cookies[@cookie].value, scope)
+
+    assert Repo.get!(OwnerSessions.Session, new_digest).reset_authorized_until ==
+             DateTime.from_unix!(auth_time + 300)
+
+    refute OwnerSessions.valid?(digest, scope)
+    Process.delete(:exchanged)
+    assert callback(flow, params["state"]).status == 403
+    refute Process.get(:exchanged)
+  end
+
+  @tag :database
+  test "stale password verification cannot erase a newer flow or resurrect a logged-out session",
+       %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+    signed_in = sign_in(key)
+    account = account_page(signed_in)
+    scope = OwnerAccess.oidc_scope(@reset_mode)
+
+    assert {:ok, _digest} =
+             OwnerSessions.authenticate(signed_in.resp_cookies[@cookie].value, scope)
+
+    {old_flow, old_params} = begin_verification(account)
+    {new_flow, new_params} = begin_verification(account)
+    Process.delete(:exchanged)
+    assert callback(old_flow, old_params["state"]).status == 403
+    rejected = callback(new_flow, old_params["state"])
+    assert rejected.status == 403
+    refute Map.has_key?(rejected.resp_cookies, @verification_flow)
+    refute Process.get(:exchanged)
+    install_token(key, new_params, fresh_claims())
+
+    Process.put(:before_exchange, fn ->
+      task =
+        Task.async(fn ->
+          {:ok, browser_id} =
+            OwnerSessions.logout_identity(signed_in.resp_cookies[@cookie].value, scope)
+
+          OwnerSessions.revoke_browser(browser_id, scope)
+        end)
+
+      assert :ok = Task.await(task)
+    end)
+
+    result = callback(new_flow, new_params["state"])
+    assert result.status == 403
+    refute Map.has_key?(result.resp_cookies, @cookie)
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 0
+  end
+
+  @tag :database
+  test "logout revokes a concurrently rotated browser without affecting another", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+    signed_in = sign_in(key)
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@reset_mode)
+    assert {:ok, browser_id} = OwnerSessions.logout_identity(token, scope)
+    assert {:ok, other_token} = issue_session(scope)
+
+    # The logout request has authenticated, but verification completes before
+    # it acquires the generation lock. Revoke the replacement, not the stale digest.
+    {flow, params} = begin_verification(account_page(signed_in))
+    install_token(key, params, fresh_claims())
+    completed = callback(flow, params["state"])
+    assert completed.status == 303
+    replacement = completed.resp_cookies[@cookie].value
+    assert {:ok, ^browser_id} = OwnerSessions.logout_identity(replacement, scope)
+    assert :ok = OwnerSessions.revoke_browser(browser_id, scope)
+    assert :error = OwnerSessions.authenticate(token, scope)
+    assert :error = OwnerSessions.authenticate(replacement, scope)
+    assert {:ok, _digest} = OwnerSessions.authenticate(other_token, scope)
+  end
+
+  @tag :database
+  test "an in-flight verification failure preserves the newer browser cookie", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+    signed_in = sign_in(key)
+    account = account_page(signed_in)
+    scope = OwnerAccess.oidc_scope(@reset_mode)
+    token = signed_in.resp_cookies[@cookie].value
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+    {first_flow, first_params} = begin_verification(account)
+    install_token(key, first_params, fresh_claims())
+
+    # Tab B begins verification while tab A is exchanging its code.
+    Process.put(:before_exchange, fn ->
+      Process.put(:second_verification, begin_verification(account))
+    end)
+
+    failed = callback(first_flow, first_params["state"])
+    Process.delete(:before_exchange)
+    {second_flow, second_params} = Process.get(:second_verification)
+    assert failed.status == 403
+    assert OwnerSessions.valid?(digest, scope)
+    refute OwnerSessions.reset_authorized?(digest, scope)
+
+    # Apply the actual Set-Cookie effects in browser response order: B's
+    # authorization redirect first, followed by A's late error response.
+    cookie_jar =
+      signed_in.resp_cookies
+      |> Map.merge(first_flow.resp_cookies)
+      |> Map.merge(second_flow.resp_cookies)
+      |> Map.merge(failed.resp_cookies)
+      |> Map.reject(fn {_name, cookie} -> cookie[:max_age] == 0 end)
+
+    assert cookie_jar[@verification_flow] == second_flow.resp_cookies[@verification_flow]
+    refute Map.has_key?(failed.resp_cookies, @cookie)
+    install_token(key, second_params, fresh_claims())
+
+    completed =
+      request("/auth/callback?code=test-code&state=#{second_params["state"]}")
+      |> put_req_header(
+        "cookie",
+        Enum.map_join(cookie_jar, "; ", fn {name, cookie} -> "#{name}=#{cookie.value}" end)
+      )
+      |> gate()
+
+    assert completed.status == 303
+    assert completed.resp_cookies[@verification_flow].max_age == 0
+
+    assert {:ok, new_digest} =
+             OwnerSessions.authenticate(completed.resp_cookies[@cookie].value, scope)
+
+    assert OwnerSessions.reset_authorized?(new_digest, scope)
+    refute OwnerSessions.valid?(digest, scope)
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+  end
+
+  @tag :database
+  test "passkey callbacks cannot replace a session rotated by reauthentication or logout", %{
+    key: key
+  } do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    signed_in = sign_in(key)
+    scope = OwnerAccess.oidc_scope(@passkey_mode)
+    old_token = signed_in.resp_cookies[@cookie].value
+    assert {:ok, old_digest} = OwnerSessions.authenticate(old_token, scope)
+    {pending, params} = begin_passkey_check(account_page(signed_in))
+
+    verified = post_action(account_page(signed_in), "/account/verify")
+    [url] = get_resp_header(verified, "location")
+    verification_params = URI.decode_query(URI.parse(url).query)
+    install_token(key, verification_params, fresh_claims())
+    refreshed = callback(verified, verification_params["state"])
+    assert refreshed.status == 303
+    new_token = refreshed.resp_cookies[@cookie].value
+    assert {:ok, new_digest} = OwnerSessions.authenticate(new_token, scope)
+    refute OwnerSessions.valid?(old_digest, scope)
+
+    wrong_browser =
+      request("/auth/callback?code=test-code&state=#{params["state"]}")
+      |> put_req_header(
+        "cookie",
+        "#{@cookie}=#{new_token}; #{@passkey_flow}=#{pending.resp_cookies[@passkey_flow].value}"
+      )
+      |> gate()
+
+    assert wrong_browser.status == 403
+    assert wrong_browser.resp_body =~ "Return to account"
+    refute Map.has_key?(wrong_browser.resp_cookies, @cookie)
+    assert OwnerSessions.valid?(new_digest, scope)
+    assert callback(pending, params["state"]).status == 403
+    refute Process.get(:passkey_requests)
+    assert account_page(refreshed).status == 200
+
+    {pending, params} = begin_passkey_check(account_page(refreshed))
+
+    signed_out =
+      request("/auth/logout", :post)
+      |> Plug.Test.recycle_cookies(refreshed)
+      |> put_req_header("origin", @origin)
+      |> gate()
+
+    assert signed_out.status == 303
+    result = callback(pending, params["state"])
+    assert result.status == 403
+    refute Map.has_key?(result.resp_cookies, @cookie)
+    refute Process.get(:passkey_requests)
+    refute OwnerSessions.valid?(new_digest, scope)
+  end
+
+  @tag :database
+  test "disabled passkey status cannot request provider permissions and normal password recovery verification remains separate",
+       %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+    signed_in = sign_in(key)
+    account = account_page(signed_in)
+    refute account.resp_body =~ "Check passkeys"
+    assert post_action(account, "/account/passkey-status").status == 403
+
+    verified = post_action(account, "/account/verify")
+    [url] = get_resp_header(verified, "location")
+    params = URI.decode_query(URI.parse(url).query)
+    assert params["scope"] == "openid email"
+    refute Map.has_key?(params, "audience")
+
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    account = account_page(signed_in)
+    assert account.resp_body =~ "Passkey status not checked."
+    {pending, params} = begin_passkey_check(account)
+    install_token(key, params)
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+    assert callback(pending, params["state"]).status == 403
+    refute Process.get(:passkey_requests)
+    assert account_page(signed_in).status == 200
+  end
+
+  @tag :database
+  test "expiry invalidates all existing markers and a changed authorization scope cannot reuse a session" do
+    scope = OwnerAccess.oidc_scope(@mode)
+    assert {:ok, token} = issue_session(scope)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+    assert :error = OwnerSessions.authenticate(token, :crypto.hash(:sha256, "changed"))
+    assert OwnerSessions.valid?(digest, scope)
+
+    assert {:ok, replacement} = issue_session(scope, digest)
+    refute OwnerSessions.valid?(digest, scope)
+    assert {:ok, digest} = OwnerSessions.authenticate(replacement, scope)
+    token = replacement
+
+    Repo.update_all(from(s in OwnerSessions.Session, where: s.token_hash == ^digest),
+      set: [
+        expires_at: DateTime.utc_now() |> DateTime.add(-1, :second) |> DateTime.truncate(:second)
+      ]
+    )
+
+    refute OwnerSessions.valid?(digest, scope)
+    assert :error = OwnerSessions.authenticate(token, scope)
+  end
+end

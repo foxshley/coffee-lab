@@ -82,7 +82,7 @@ Supports Raspberry Pi, local Docker and remote Linux over SSH. See the
 
 ## Development
 
-Requires Elixir/OTP, Hex and Node.js.
+Requires Elixir 1.18 or later, Erlang/OTP, Hex and Node.js.
 
 ```sh
 mix deps.get

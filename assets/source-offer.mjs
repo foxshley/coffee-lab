@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const upstream = 'foxshley/coffee-lab';
@@ -94,6 +94,7 @@ function escapeHtml(text) {
 }
 
 export async function writeSourceOffer({ root, output, notices, env = process.env }) {
+  const { version } = JSON.parse(await readFile(resolve(root, 'assets/package.json'), 'utf8'));
   const url = sourceUrl(root, env);
   const offer = url
     ? `<p><a href="${escapeHtml(url)}">Get the corresponding source code</a></p>`
@@ -106,12 +107,12 @@ export async function writeSourceOffer({ root, output, notices, env = process.en
     )
     .join('\n');
 
-  const html = `<!doctype html>
+  const document = (title, contents) => `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Source code &amp; license · Coffee Lab</title>
+  <title>${title} · Coffee Lab</title>
   <style>
     body { color-scheme: dark; background: #151515; color: #eee; font: 16px/1.6 system-ui, sans-serif; }
     main { max-width: 42rem; margin: 3rem auto; padding: 0 1rem; }
@@ -121,7 +122,16 @@ export async function writeSourceOffer({ root, output, notices, env = process.en
 </head>
 <body>
   <main>
+    ${contents}
+  </main>
+</body>
+</html>
+`;
+  const legal = document(
+    'Source code &amp; license',
+    `
     <h1>Source code &amp; license</h1>
+    <p>Coffee Lab · Version ${escapeHtml(version)}</p>
     <p>Copyright © 2026 Coffee Lab contributors.</p>
     <p>Coffee Lab is free software under the GNU Affero General Public License, version 3. You can use, modify and redistribute it under the license terms. It is provided without warranty.</p>
     ${offer}
@@ -129,9 +139,18 @@ export async function writeSourceOffer({ root, output, notices, env = process.en
     <h2>Third-party software and assets</h2>
     <p><a href="THIRD_PARTY_NOTICES.txt">Third-party notices</a></p>
     <ul>${files}</ul>
-  </main>
-</body>
-</html>
-`;
-  await writeFile(resolve(output, 'index.html'), html, 'utf8');
+    `
+  );
+  const about = document(
+    'About Coffee Lab',
+    `<h1>About Coffee Lab</h1>
+    <p>Version ${escapeHtml(version)}</p>
+    <p>A coffee recipe notebook and brewing simulation studio.</p>
+    <h2>Source code &amp; license</h2>
+    <p>Coffee Lab is licensed under AGPLv3.</p>
+    ${offer}
+    <p><a href="index.html">License and third-party notices</a></p>`
+  );
+  await writeFile(resolve(output, 'index.html'), legal, 'utf8');
+  await writeFile(resolve(output, 'about.html'), about, 'utf8');
 }

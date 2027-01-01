@@ -1,6 +1,6 @@
 {
   "name": "coffee-lab-assets",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "AGPL-3.0-only",
   "private": true,
   "scripts": {
@@ -13,12 +13,12 @@
   },
   "dependencies": {
     "svelte": "5.63.1",
-    "three": "0.180.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/phoenix": "1.6.8",
-    "@types/three": "0.180.0",
+    "@types/three": "0.188.0",
     "esbuild": "0.28.2",
     "esbuild-svelte": "0.9.5",
     "prettier": "3.10.3",

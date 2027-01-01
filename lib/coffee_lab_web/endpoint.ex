@@ -12,10 +12,25 @@ defmodule CoffeeLabWeb.Endpoint do
   ]
 
   def session_options do
-    if CoffeeLab.Recipes.public_demo?(),
-      do: Keyword.put(@session_options, :key, "_coffee_lab_demo_key"),
-      else: @session_options
+    cond do
+      CoffeeLab.Recipes.public_demo?() ->
+        Keyword.put(@session_options, :key, "_coffee_lab_demo_key")
+
+      CoffeeLabWeb.OwnerAccess.oidc_enabled?() ->
+        Keyword.merge(@session_options,
+          key: oidc_session_cookie(),
+          encryption_salt: "coffee-lab:web-oidc-encryption:v1",
+          secure: true,
+          http_only: true,
+          path: "/"
+        )
+
+      true ->
+        @session_options
+    end
   end
+
+  def oidc_session_cookie, do: "__Host-coffee_lab_web_session"
 
   socket "/live", Phoenix.LiveView.Socket,
     websocket: [connect_info: [session: {__MODULE__, :session_options, []}]],

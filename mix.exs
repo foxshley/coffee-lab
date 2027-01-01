@@ -4,8 +4,8 @@ defmodule CoffeeLab.MixProject do
   def project do
     [
       app: :coffee_lab,
-      version: "0.1.0",
-      elixir: "~> 1.17",
+      version: "0.2.0",
+      elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
@@ -48,7 +48,7 @@ defmodule CoffeeLab.MixProject do
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_live_view, "~> 1.2.0"},
       {:lazy_html, "~> 0.1.17", only: :test},
-      {:phoenix_live_dashboard, "~> 0.8.3"},
+      {:phoenix_live_dashboard, "~> 0.9.1"},
       {:tailwind, "~> 0.5", runtime: Mix.env() == :dev},
       {:heroicons,
        github: "tailwindlabs/heroicons",
@@ -59,7 +59,7 @@ defmodule CoffeeLab.MixProject do
        depth: 1},
       {:daisyui,
        github: "saadeghi/daisyui",
-       tag: "v5.5.20",
+       tag: "v5.8.3",
        sparse: "packages/bundle",
        app: false,
        compile: false,
@@ -68,10 +68,11 @@ defmodule CoffeeLab.MixProject do
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
-      {:dns_cluster, "~> 0.2.0"},
+      {:dns_cluster, "~> 0.3.1"},
       {:bandit, "~> 1.5"},
       {:anubis_mcp, "== 2.2.0"},
-      {:jose, "~> 1.11"}
+      {:jose, "~> 1.11"},
+      {:assent, "~> 0.4.0"}
     ]
   end
 

@@ -21,6 +21,7 @@
   import DraftLeaveDialog from './components/DraftLeaveDialog.svelte';
   import { modelFields, modelOverrides, type ModelFields } from './state/model-settings';
   import { PlaybackClock } from './state/playback';
+  import { suspendStudioPlayback, takeStudioPlayback } from './state/studio-playback';
   import { createRecipeSaver, type SaveRecipe, type SaveState } from './transport/recipe-save';
   import RecipeForm from './components/RecipeForm.svelte';
   import SaveToast from './components/SaveToast.svelte';
@@ -43,6 +44,8 @@
     localLibrary?: boolean;
     canUpdate?: boolean;
     experimentMode?: ExperimentMode;
+    resumePlayback?: boolean;
+    ownerSignOut?: boolean;
     saveRecipe: SaveRecipe;
   }
 
@@ -55,13 +58,18 @@
     saveRecipe,
     localLibrary = false,
     canUpdate = true,
-    experimentMode
+    experimentMode,
+    resumePlayback = false,
+    ownerSignOut = false
   }: Props = $props();
   // The selected revision initializes an editable draft once. It is not a live prop.
-  const initial = untrack(() => selected);
+  const suspended = untrack(() => takeStudioPlayback(resumePlayback));
+  const initial = untrack(() => suspended?.recipe ?? selected);
   const originalDraft = editableRecipe(initial);
   const originalModel = modelFields(initial.simulation_snapshot);
-  let experiment = $state<ExperimentMode | undefined>(untrack(() => experimentMode));
+  let experiment = $state<ExperimentMode | undefined>(
+    untrack(() => (suspended ? suspended.experiment : experimentMode))
+  );
   let recipe = $state.raw<Recipe>(initial);
   let draft = $state<EditorDraft>(editableRecipe(initial));
   let fields = $state<ModelFields>({});
@@ -71,7 +79,7 @@
   let error = $state<ValidationIssue | null>(null);
   let saveState = $state.raw<SaveState>({ pending: false, message: '' });
   let baselineFingerprint = $state('');
-  let hasSavedRevision = $state(false);
+  let hasSavedRevision = $state(suspended?.editableRevision ?? false);
   let editableRevision = $derived(canUpdate || hasSavedRevision);
   let saveInPlace = $derived(editableRevision && experiment !== 'copy');
   let changes = $derived(
@@ -93,6 +101,7 @@
   let running = $state(false);
   let displayCapped = $state(false);
   let clock: PlaybackClock | null = null;
+  let playbackHandedOff = false;
   let scene: { wake(now?: number): void } | undefined;
   let dock: HTMLElement;
   const mountedAt = performance.now();
@@ -410,12 +419,48 @@
     }
   }
 
+  /** Capture the replay before a replacement Studio can consume it. */
+  export function handoffPlayback(): void {
+    if (playbackHandedOff) return;
+    playbackHandedOff = true;
+
+    // Explicit Save/Discard and Edit setup already reset playback. A clean
+    // departure pauses the model rather than running it out of sight.
+    suspendStudioPlayback(
+      simulation && replayRecipe && clock && !dirty && !saveState.pending
+        ? {
+            recipe,
+            replayRecipe,
+            simulation,
+            position: clock.position(performance.now()),
+            editableRevision,
+            experiment
+          }
+        : null
+    );
+  }
+
   onMount(() => {
-    void loadRecipe();
+    if (suspended) {
+      applyRecipe(suspended.recipe);
+      simulation = suspended.simulation;
+      replayRecipe = suspended.replayRecipe;
+      clock = new PlaybackClock(simulation.duration_s);
+      clock.seek(suspended.position);
+      const restored = replayState(simulation, suspended.position);
+      if (!restored.idle) frame = restored;
+      loaded = true;
+      loadStatus = '';
+      void tick().then(() => scene?.wake());
+    } else {
+      void loadRecipe();
+    }
+
     document.addEventListener('click', guardLink, true);
     if (!localLibrary) window.addEventListener('phx:before-navigate', guardLiveHistory);
 
     return () => {
+      handoffPlayback();
       abort.abort();
       saver.dispose();
       document.removeEventListener('click', guardLink, true);
@@ -433,6 +478,7 @@
     : `${localLibrary ? '#timer' : '/timer'}/${encodeURIComponent(recipe.recipe_slug)}/${recipe.revision}`}
   libraryHref={localLibrary ? '#recipes' : '/recipes'}
   liveNavigation={!localLibrary}
+  ownerSignOut={ownerSignOut && !localLibrary}
   dockTop={() => dock?.getBoundingClientRect().top ?? window.innerHeight}
   {getFrame}
   onFrame={(capped) => (displayCapped = capped)}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   interface Props {
     current: 'studio' | 'recipes' | 'timer';
     studioHref: string;
@@ -6,6 +8,8 @@
     timerHref: string;
     live?: boolean;
     immersive?: boolean;
+    ownerSignOut?: boolean;
+    controls?: Snippet;
   }
 
   let {
@@ -14,7 +18,9 @@
     recipesHref,
     timerHref,
     live = false,
-    immersive = false
+    immersive = false,
+    ownerSignOut = false,
+    controls
   }: Props = $props();
 
   const routes = $derived([
@@ -27,15 +33,41 @@
 <header class={['app-navigation', immersive && 'immersive']}>
   <div class="app-nav-brand">
     <div class="brew-brand"><span class="brand-mark" aria-hidden="true"></span> COFFEE LAB</div>
-    <a
-      class="app-source-link"
-      href="/legal/index.html"
-      target="_blank"
-      rel="noopener"
-      aria-label="Source &amp; license (opens in a new tab)"
-    >
-      Source &amp; license
-    </a>
+  </div>
+  <div class="app-nav-utilities">
+    <details class="app-utility-menu">
+      <summary aria-label="App menu" title="App menu">
+        <span class="app-utility-ellipsis" aria-hidden="true"></span>
+      </summary>
+      <div class="app-utility-panel">
+        {#if ownerSignOut}
+          <a
+            href="/account"
+            data-phx-link={live ? 'redirect' : undefined}
+            data-phx-link-state={live ? 'push' : undefined}
+          >
+            Account
+          </a>
+          <hr class="app-utility-divider" />
+        {/if}
+        <a
+          class="app-about-link"
+          href="/legal/about.html"
+          target="_blank"
+          rel="noopener"
+          title="Source code and license"
+          aria-label="About (source code and license, opens in a new tab)"
+        >
+          About
+        </a>
+        {#if ownerSignOut}
+          <hr class="app-utility-divider" />
+          <form action="/auth/logout" method="post" class="app-account-panel">
+            <button type="submit">Sign out</button>
+          </form>
+        {/if}
+      </div>
+    </details>
   </div>
   <nav class="app-nav-tabs" aria-label="Coffee Lab">
     {#each routes as route}
@@ -58,4 +90,5 @@
       {/if}
     {/each}
   </nav>
+  {@render controls?.()}
 </header>

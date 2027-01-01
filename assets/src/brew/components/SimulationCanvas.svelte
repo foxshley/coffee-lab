@@ -14,6 +14,7 @@
     timerHref: string;
     libraryHref?: string;
     liveNavigation?: boolean;
+    ownerSignOut?: boolean;
     dockTop: () => number;
     getFrame: (
       now: number,
@@ -31,6 +32,7 @@
     timerHref,
     libraryHref = '/recipes',
     liveNavigation = false,
+    ownerSignOut = false,
     dockTop,
     getFrame,
     onFrame,
@@ -39,7 +41,6 @@
 
   let canvas: HTMLCanvasElement;
   let overhead: HTMLCanvasElement;
-  let viewControls: HTMLDivElement;
   let cameraMode = $state<CameraMode>('auto');
   let view = $state.raw<ViewState>({
     mode: null,
@@ -70,18 +71,18 @@
   onMount(() => {
     const stage = canvas.closest<HTMLElement>('#brew-studio');
     const dock = stage?.querySelector<HTMLElement>('.brew-dock');
+    const navigation = stage?.querySelector<HTMLElement>('.app-navigation');
 
     function measureScene() {
       if (!stage) return;
 
       const area = stage.getBoundingClientRect();
-      const controls = viewControls.hidden ? area.top : viewControls.getBoundingClientRect().bottom;
-      const navigation = stage.querySelector('.app-navigation')?.getBoundingClientRect();
+      const headerBottom = navigation?.getBoundingClientRect().bottom ?? area.top;
       const panel = stage.querySelector<HTMLElement>(
         '.brew-tool-rail > details[open] > .brew-inspector'
       );
       const sheet = panel?.getBoundingClientRect();
-      const top = Math.max(0, Math.max(controls, navigation?.bottom ?? area.top) - area.top + 9);
+      const top = Math.max(0, headerBottom - area.top + 9);
       const bottom = Math.max(top + 1, Math.min(area.height, dockTop() - area.top - 12));
       let right = area.width;
 
@@ -99,8 +100,6 @@
     const observer = new ResizeObserver(measureScene);
     if (stage) observer.observe(stage);
     if (dock) observer.observe(dock);
-    observer.observe(viewControls);
-    const navigation = stage?.querySelector('.app-navigation');
     if (navigation) observer.observe(navigation);
     for (const panel of stage?.querySelectorAll(sideInspector) ?? []) observer.observe(panel);
     stage?.addEventListener('toggle', measureScene, true);
@@ -152,64 +151,62 @@
   recipesHref={libraryHref}
   {timerHref}
   live={liveNavigation}
+  {ownerSignOut}
   immersive
-/>
+>
+  {#snippet controls()}
+    <div class="brew-view-controls" id="brew-view-controls" hidden={view.reducedMotion}>
+      <div class="brew-cameras" id="brew-views" role="group" aria-label="Simulation view">
+        {#each views as mode}
+          <button
+            type="button"
+            data-brew-view={mode}
+            aria-pressed={view.mode === mode}
+            disabled={view.unavailable[mode]}
+            onclick={() => renderLoop?.select(mode)}
+          >
+            {mode.toUpperCase()}
+          </button>
+        {/each}
+      </div>
+
+      <div
+        class="brew-cameras"
+        id="brew-cameras"
+        role="group"
+        aria-label="Camera view"
+        hidden={view.mode !== '3d'}
+      >
+        {#each cameras as mode}
+          <button
+            type="button"
+            data-brew-camera={mode}
+            aria-pressed={cameraMode === mode}
+            onclick={() => selectCamera(mode)}
+          >
+            {mode[0].toUpperCase() + mode.slice(1)}
+          </button>
+        {/each}
+      </div>
+
+      <div class="brew-cameras compact-camera" hidden={view.mode !== '3d'}>
+        <label class="sr-only" for="brew-camera-select">Camera view</label>
+        <select
+          id="brew-camera-select"
+          value={cameraMode}
+          onchange={(event) => selectCamera(event.currentTarget.value as CameraMode)}
+        >
+          {#each cameras as mode}
+            <option value={mode}>{mode[0].toUpperCase() + mode.slice(1)}</option>
+          {/each}
+        </select>
+      </div>
+    </div>
+  {/snippet}
+</AppNavigation>
 <span class="sr-only" id="brew-renderer-tag" role="status">
   {view.mode === '3d' ? '3D view' : view.mode === '2d' ? '2D overhead view' : 'Step guide'}
 </span>
-
-<div
-  class="brew-view-controls"
-  id="brew-view-controls"
-  bind:this={viewControls}
-  hidden={view.reducedMotion}
->
-  <div class="brew-cameras" id="brew-views" role="group" aria-label="Simulation view">
-    {#each views as mode}
-      <button
-        type="button"
-        data-brew-view={mode}
-        aria-pressed={view.mode === mode}
-        disabled={view.unavailable[mode]}
-        onclick={() => renderLoop?.select(mode)}
-      >
-        {mode.toUpperCase()}
-      </button>
-    {/each}
-  </div>
-
-  <div
-    class="brew-cameras"
-    id="brew-cameras"
-    role="group"
-    aria-label="Camera view"
-    hidden={view.mode !== '3d'}
-  >
-    {#each cameras as mode}
-      <button
-        type="button"
-        data-brew-camera={mode}
-        aria-pressed={cameraMode === mode}
-        onclick={() => selectCamera(mode)}
-      >
-        {mode[0].toUpperCase() + mode.slice(1)}
-      </button>
-    {/each}
-  </div>
-
-  <div class="brew-cameras compact-camera" hidden={view.mode !== '3d'}>
-    <label class="sr-only" for="brew-camera-select">Camera view</label>
-    <select
-      id="brew-camera-select"
-      value={cameraMode}
-      onchange={(event) => selectCamera(event.currentTarget.value as CameraMode)}
-    >
-      {#each cameras as mode}
-        <option value={mode}>{mode[0].toUpperCase() + mode.slice(1)}</option>
-      {/each}
-    </select>
-  </div>
-</div>
 
 <style>
   #brew-camera-select {

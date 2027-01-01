@@ -9,6 +9,7 @@
  */
 import assert from 'node:assert/strict';
 import { assertLegalDocuments, assertSourceOffer } from './legal-navigation.mjs';
+import { assertOwnerNavigation } from './owner-navigation.mjs';
 import { launchChrome } from './chrome-process.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -195,6 +196,7 @@ try {
 
   await initializePage();
   await size(1280, 850);
+  await assertOwnerNavigation({ call, evaluate, until, size, url: endpoint.href });
   await call('Page.navigate', { url: new URL('/', origin).href });
   await until(ready, 'baseline loaded and hooks mounted');
   await assertSourceOffer(evaluate, 'server Studio');
@@ -295,6 +297,57 @@ try {
     await evaluate(`document.querySelector('.brew-dock').getBoundingClientRect().height <= 200`),
     'unexpanded desktop instrument dock remains low profile'
   );
+
+  // Viewing the library must preserve the exact paused replay. New recipe
+  // remains an explicit reset, not an alias for returning to Studio.
+  await click('#brew-start');
+  await until(() => evaluate("!!document.querySelector('#brew-play')"), 'navigation replay');
+  await click('#brew-play');
+  await evaluate(`(() => {
+    const timeline = document.querySelector('#brew-timeline');
+    timeline.value = '30';
+    timeline.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await until(
+    () => evaluate("document.querySelector('#brew-time')?.textContent.startsWith('0:30 /')"),
+    'seek before navigation'
+  );
+  const replayBeforeNavigation = await evaluate(
+    "['#brew-time', '#brew-poured', '#brew-drained'].map(id => document.querySelector(id).textContent)"
+  );
+  await click('a[href="/recipes"]');
+  await until(
+    () => evaluate('!!document.querySelector("#brew-library")'),
+    'library while replay paused'
+  );
+  await click('.app-nav-tab[href="/brew"]');
+  await until(() => evaluate("!!document.querySelector('#brew-play')"), 'restored replay');
+  assert.deepEqual(
+    await evaluate(
+      "['#brew-time', '#brew-poured', '#brew-drained'].map(id => document.querySelector(id).textContent)"
+    ),
+    replayBeforeNavigation
+  );
+  assert.equal(
+    await evaluate("document.querySelector('#brew-play').getAttribute('aria-label')"),
+    'Resume replay'
+  );
+  await click('a[href="/recipes"]');
+  await until(
+    () => evaluate('!!document.querySelector("#brew-library")'),
+    'library before starting new recipe'
+  );
+  await click('a[href="/brew?new=1"]');
+  await until(ready, 'new recipe starts with empty replay');
+  assert.equal(await evaluate("!!document.querySelector('#brew-playback')"), false);
+  // Continue the existing smoke tests from the usual Studio route.
+  await click('a[href="/recipes"]');
+  await until(
+    () => evaluate('!!document.querySelector("#brew-library")'),
+    'library after new recipe'
+  );
+  await click('.app-nav-tab[href="/brew"]');
+  await until(ready, 'normal studio after navigation checks');
 
   // Studio links must remain inside LiveView instead of reloading the document.
   await until(() => evaluate('window.liveSocket?.isConnected()'), 'LiveView connected');
@@ -1290,7 +1343,12 @@ try {
   await click('#brew-play');
   await click('#brew-steps button:nth-child(2)');
   await until(
-    () => evaluate(`document.querySelector('#brew-poured').textContent === '18.0 g'`),
+    () =>
+      evaluate(
+        `document.querySelector('#brew-time').value.startsWith('0:30 /') &&
+          document.querySelector('#brew-poured').textContent === '18.0 g' &&
+          document.querySelector('#brew-play').getAttribute('aria-label') === 'Resume replay'`
+      ),
     'seek to second pour'
   );
 

@@ -76,6 +76,124 @@ password hash in its runtime configuration. The owner session uses a signed,
 secure, HttpOnly cookie valid for eight hours. The database connection
 requires verified TLS and SCRAM channel binding.
 
+### OpenID Connect sign-in (optional)
+
+To sign in with a passkey on mobile, configure a confidential regular web
+application in Auth0. Keep it separate from the MCP application and API.
+The web client needs only the authorization code grant and RS256 ID tokens.
+
+1. Add a database connection for this web client and disable public signups.
+   Create the owner account and copy its exact User ID (the `sub` claim).
+2. Enable passkeys for that connection in Auth0 Universal Login. Identifier
+   First is a tenant-wide setting. Use a separate tenant if changing it
+   would disrupt other applications.
+3. Register the server's canonical HTTPS origin plus `/auth/callback` as the
+   allowed callback URL. Do not use wildcard URLs. Keep staging and production
+   clients separate.
+4. Add the following variables to the server's private runtime configuration.
+
+| Variable | Value |
+| --- | --- |
+| `COFFEE_LAB_WEB_AUTH` | `oidc` |
+| `COFFEE_LAB_WEB_OIDC_ISSUER` | Auth0 HTTPS issuer with trailing slash |
+| `COFFEE_LAB_WEB_OIDC_CLIENT_ID` | Web application client ID |
+| `COFFEE_LAB_WEB_OIDC_CLIENT_SECRET` | Web application client secret |
+| `COFFEE_LAB_WEB_OIDC_OWNER_SUB` | Exact owner User ID |
+
+The original owner password hash remains configured to preserve the local
+pending-brew recovery namespace. Basic credentials do not authenticate
+requests in OIDC mode. OIDC does not request or store provider refresh
+tokens. Login verifies a signed ID token and creates a revocable browser
+session in PostgreSQL, valid for seven days. Sign out revokes only the
+current browser session and leaves unrelated provider sessions alone.
+Use the provider's password recovery flow if access to a passkey is lost.
+
+#### Optional Account actions
+
+The owner Account page supports fresh provider sign-in and signing out every
+Coffee Lab browser. These actions use the existing owner session and
+same-origin, CSRF-protected POST requests. Signing out all browsers revokes
+only the sessions for this Coffee Lab web configuration, not Auth0 sessions
+or the separately authenticated MCP integration. Sign-in flows already in
+progress before all-browser sign-out or accepted password recovery are
+invalidated. A new sign-in can begin immediately afterward.
+
+To enable the password recovery button, configure both of these private
+runtime settings. Leave both unset to keep this optional feature disabled.
+
+| Variable | Value |
+| --- | --- |
+| `COFFEE_LAB_WEB_OIDC_RESET_EMAIL` | Exact email address of the configured Auth0 database owner |
+| `COFFEE_LAB_WEB_OIDC_RESET_CONNECTION` | Name of that owner's Auth0 database connection |
+
+Use the exact database owner identified by the configured `sub`. When
+recovery is enabled, sign-in requests the email claim and fresh authentication
+timestamp. Coffee Lab authorizes one reset request only when a signed ID
+token matches the pinned email and exact owner subject, with an authentication
+timestamp less than five minutes old. It never accepts an email address from
+a browser form. Account password verification requests a provider authentication
+no more than four minutes old. It reuses an eligible provider session or asks
+for sign-in. The reset authorization expires five minutes after the original
+authentication, regardless of token issue time.
+
+Apply the owner security-actions, session-generation and verification-state migrations before
+enabling the feature. Changing either optional recovery setting changes the
+web authentication scope and requires a fresh sign-in. The
+database allows at most one attempted reset every fifteen minutes per owner,
+including unsuccessful provider requests, and preserves this cooldown across
+restarts. Auth0 sends the recovery email using its Authentication API, without
+a Management API grant or token. Once accepted, Coffee Lab revokes existing
+web sessions. An email link is not evidence that the password was changed:
+the owner must complete the provider's recovery workflow. Coffee Lab never
+receives the new password.
+
+Validate the Auth0 database connection, email delivery configuration and the
+fresh ID-token claims in staging before enabling recovery on a production
+deployment. If the provider does not return the required claims, use Forgot
+password in the provider sign-in flow.
+
+### Passkey status (optional)
+
+Passkeys remain managed by Auth0 Universal Login. The provider may offer
+enrollment after password authentication. A registered passkey can be used
+at regular sign-in. The Account page does not promise enrollment during
+reauthentication.
+
+To check enrollment from Account, activate the [My Account API](https://auth0.com/docs/api/myaccount)
+and grant the web application's **user-delegated** access to
+`read:me:authentication_methods` only. Do not grant client or anonymous
+access, write permissions, or Management API access. Confirm that your
+provider plan supports this capability.
+
+Set `COFFEE_LAB_WEB_OIDC_PASSKEY_STATUS=1` after applying the owner passkey-status
+migration. Omitting the setting or setting it to `0` disables the check.
+The separate **Check passkeys** action requests the read scope for the
+provider's My Account API. It can reuse the current provider session and
+may prompt for sign-in or consent. Regular
+sign-in and password recovery do not request that scope.
+
+Coffee Lab reads the authenticated owner's passkeys and keeps only the
+count and check time in the existing browser session. It does not retain
+access tokens, credential identifiers or keys. A failed check is unavailable,
+not an empty passkey list. Repeat the check to refresh the snapshot. Turning
+the feature off does not invalidate otherwise valid web sessions.
+Passkey enrollment and removal from Coffee Lab are not implemented.
+
+After applying the session-table migration and starting the service, open
+the private web app. Complete the first sign-in and enroll a passkey on
+the target device. Verify sign-out, subsequent passkey sign-in, an existing
+recipe and its brew history. Verify the independent MCP integration if
+enabled. An unrelated account, browser bearer token, or old Basic cookie
+must not grant access to the web app.
+
+To roll back, set `COFFEE_LAB_WEB_AUTH=basic` and restart. The old password
+will authenticate again. Keep the original password and hash unchanged
+during migration. Remove unused OIDC credentials from the runtime
+configuration when no longer needed. After restoring a database backup
+that contains owner sessions, rotate `SECRET_KEY_BASE` so restored sessions
+cannot become active again. This also resets the local recovery namespace,
+so recover pending brew records before restoring when possible.
+
 Keep automatic deploys disabled if every release should be reviewed first.
 On a free plan the service can sleep, and usage beyond the included bandwidth
 may incur charges. Back up PostgreSQL independently of the container.
@@ -109,7 +227,8 @@ The demo uses:
   independent `SECRET_KEY_BASE`.
 - `RELEASE_DISTRIBUTION=none` and a separate writable `RELEASE_TMP` location.
 - Leave `DATABASE_URL`, `COFFEE_LAB_WEB_OWNER_LOGIN`, `COFFEE_LAB_LOCAL_MCP`,
-  all `COFFEE_LAB_MCP_*` variables, `DNS_CLUSTER_QUERY` and `PHX_HOST` unset.
+  all `COFFEE_LAB_MCP_*` variables, all cloud web authentication variables,
+  `DNS_CLUSTER_QUERY` and `PHX_HOST` unset.
   The runtime rejects them in demo mode, even if the MCP flag is set to "0".
 
 The demo refuses to start with database, MCP or Erlang distribution enabled.

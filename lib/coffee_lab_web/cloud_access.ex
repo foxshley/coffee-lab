@@ -5,7 +5,7 @@ defmodule CoffeeLabWeb.CloudAccess do
   """
 
   import Plug.Conn
-  alias CoffeeLabWeb.OwnerAccess
+  alias CoffeeLabWeb.{OIDCAccess, OwnerAccess}
 
   @cookie "__Host-coffee_lab_cloud"
   @max_age 8 * 60 * 60
@@ -17,7 +17,7 @@ defmodule CoffeeLabWeb.CloudAccess do
     |> halt()
   end
 
-  def authorize(conn, {:cloud, origin, host, digest} = access) do
+  def authorize(conn, {:cloud, origin, host, _auth} = access) do
     # Render terminates TLS and forwards HTTP to the container. The canonical
     # host and Origin check protect browser requests, not the owner's identity.
     if not CoffeeLab.Recipes.public_demo?() and conn.host == host and
@@ -27,7 +27,7 @@ defmodule CoffeeLabWeb.CloudAccess do
       |> Map.merge(%{scheme: :https, port: 443})
       |> put_resp_header("strict-transport-security", "max-age=31536000")
       |> put_resp_header("cache-control", "private, no-store")
-      |> authenticate(access, digest)
+      |> authenticate(access)
     else
       conn
       |> put_resp_header("cache-control", "no-store")
@@ -36,7 +36,10 @@ defmodule CoffeeLabWeb.CloudAccess do
     end
   end
 
-  defp authenticate(conn, access, digest) do
+  defp authenticate(conn, {:cloud, _, _, %{method: :oidc}} = access),
+    do: OIDCAccess.authorize(conn, access)
+
+  defp authenticate(conn, {:cloud, _, _, digest} = access) do
     conn = fetch_cookies(conn)
 
     cond do

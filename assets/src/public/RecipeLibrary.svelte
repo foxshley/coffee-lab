@@ -137,7 +137,7 @@
         <a class="library-button" href="#recipes">Back to recipes</a>
       {:else}
         <a class="library-button" href="#trash">Trash ({trash.length})</a>
-        <a class="library-button library-primary" href="#brew">+ New recipe</a>
+        <a class="library-button library-primary" href="#brew?new=1">+ New recipe</a>
       {/if}
     </div>
   </header>
@@ -288,7 +288,7 @@
               ? 'Deleted recipes appear here until you restore them.'
               : 'Start with a template and save your first brew.'}
         </p>
-        {#if !query && !showTrash}<a class="library-button library-primary" href="#brew">
+        {#if !query && !showTrash}<a class="library-button library-primary" href="#brew?new=1">
             Create a recipe
           </a>{/if}
       </section>

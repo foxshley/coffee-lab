@@ -26,6 +26,7 @@
   let selected = $state.raw<Recipe>(starterRecipe);
   let page = $state('brew');
   let canUpdate = $state(false);
+  let resumePlayback = $state(false);
   let experimentMode = $state<ExperimentMode | undefined>();
   let storageError = $state('');
   let migrationWarning = $state<string | null>(null);
@@ -34,7 +35,9 @@
   let routeKey = $state(0);
   let activeTransition: ViewTransition | null = null;
   let navigationSequence = 0;
-  let studio = $state.raw<{ guardNavigation(resume: () => void): boolean } | undefined>();
+  let studio = $state.raw<
+    { guardNavigation(resume: () => void): boolean; handoffPlayback(): void } | undefined
+  >();
   // Native fragment changes can arrive from Back/Forward as well as clicks.
   // Tag entries so a cancelled traversal can restore the exact prior position.
   const positionKey = 'coffeeLabRoutePosition';
@@ -95,6 +98,7 @@
       target === 'recipes' || target === 'trash' ? target : target === 'timer' ? 'timer' : 'brew';
     selected = starterRecipe;
     canUpdate = false;
+    resumePlayback = (target === 'brew' || target === '') && !slug;
     experimentMode = undefined;
 
     if (slug) {
@@ -129,6 +133,9 @@
       // Rapid back/forward navigation may supersede a queued snapshot.
       if (sequence !== navigationSequence) return;
 
+      // A keyed replacement may initialize before the old editor is destroyed.
+      // Hand off its playback before the replacement consumes the suspended state.
+      if (page === 'brew') studio?.handoffPlayback();
       flushSync(() => navigate(snapshot));
       window.scrollTo({ top: 0, behavior: 'instant' });
       focusRouteHeading();
@@ -263,6 +270,7 @@
           canSave={!storageError}
           {canUpdate}
           {experimentMode}
+          {resumePlayback}
           localLibrary
           {saveRecipe}
         />
