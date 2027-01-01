@@ -75,7 +75,8 @@ defmodule CoffeeLabWeb.PublicDemoTest do
     assert page.status == 200
     refute page.resp_body =~ ~s(href="/account")
     refute page.resp_body =~ ~s(action="/auth/logout")
-    assert page.resp_body =~ ~s(href="/legal/index.html")
+    assert page.resp_body =~ ~s(href="/legal/about.html")
+    refute page.resp_body =~ ~s(href="/legal/index.html")
   end
 
   test "demo never accesses persistence even with an incorrect repository availability flag" do

@@ -235,7 +235,9 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
     assert gate(request("/_health")).status == 200
     assert gate(request("/legal/missing-file")).status == 404
-    assert gate(request("/auth/signed-out")).resp_body =~ "/legal/index.html"
+    signed_out = gate(request("/auth/signed-out"))
+    assert signed_out.resp_body =~ ~s(href="/legal/about.html")
+    refute signed_out.resp_body =~ ~s(href="/legal/index.html")
   end
 
   @tag :database
@@ -367,7 +369,8 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
       view_page = request(path) |> Plug.Test.recycle_cookies(signed_in) |> gate()
       assert view_page.status == 200
       assert view_page.resp_body =~ ~s(action="/auth/logout")
-      assert view_page.resp_body =~ ~s(href="/legal/index.html")
+      assert view_page.resp_body =~ ~s(href="/legal/about.html")
+      refute view_page.resp_body =~ ~s(href="/legal/index.html")
       assert view_page.resp_body =~ ~s(href="/account")
     end
 
