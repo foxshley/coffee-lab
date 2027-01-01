@@ -22,20 +22,46 @@
 
       <section class="library-card account-card" aria-labelledby="account-security">
         <h2 id="account-security">Sign-in &amp; security</h2>
-        <div class="account-setting">
+        <div :if={@reset_enabled} class="account-setting">
           <h3>Password recovery</h3>
-          <p>
-            Sign out, then select Forgot password on the provider's sign-in page.
-            Follow the recovery instructions sent by the provider.
-          </p>
+          <p>Request a recovery email for your configured owner address.</p>
+          <.form :if={!@reset_ready} for={%{}} action={~p"/account/verify"} method="post">
+            <button type="submit" class="library-button">Verify identity</button>
+            <p class="library-note">
+              If verification doesn't enable recovery, use Forgot password during sign-in.
+            </p>
+          </.form>
+          <.form :if={@reset_ready} for={%{}} action={~p"/account/password-reset"} method="post">
+            <button
+              type="submit"
+              class="library-button"
+              data-confirm="Send a password reset email and sign out all Coffee Lab browsers?"
+            >
+              Send reset email
+            </button>
+          </.form>
         </div>
         <div class="account-setting">
-          <h3>Passkeys</h3>
+          <h3>Passkey setup</h3>
           <p>
-            Sign in with your password and follow the provider's passkey enrollment
-            prompt when offered. Registered passkeys can be used the next time you sign in.
+            Continue to sign-in. The provider may offer passkey enrollment after password sign-in.
           </p>
-          <p>Managing or removing existing passkeys isn't available in Coffee Lab yet.</p>
+          <.form for={%{}} action={~p"/account/verify"} method="post">
+            <button type="submit" class="library-button">Continue to sign-in</button>
+          </.form>
+        </div>
+        <div class="account-setting">
+          <h3>Browser sessions</h3>
+          <p>Revoke all your Coffee Lab browser sessions, including this one.</p>
+          <.form for={%{}} action={~p"/account/sign-out-all"} method="post">
+            <button
+              type="submit"
+              class="library-button library-danger"
+              data-confirm="Sign out every Coffee Lab browser, including this one?"
+            >
+              Sign out all browsers
+            </button>
+          </.form>
         </div>
       </section>
 

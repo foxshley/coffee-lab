@@ -40,3 +40,7 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.account-setting form {
+  margin-block-start: var(--brew-space-md);
+}

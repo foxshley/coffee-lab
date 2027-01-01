@@ -30,6 +30,14 @@ defmodule CoffeeLabWeb.OIDCAccess do
       {"GET", "/auth/signed-out"} ->
         signed_out(conn)
 
+      {"GET", "/auth/reset-requested"} ->
+        page(
+          conn,
+          200,
+          "Check your email",
+          "Password recovery was requested. Existing Coffee Lab browser sessions have been signed out."
+        )
+
       {"POST", "/auth/logout"} ->
         logout(conn, access)
 
@@ -85,10 +93,18 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   defp browser_page?(_), do: false
 
-  defp begin_login(conn, settings, origin, access) do
+  @doc "Start a fresh provider sign-in for an already authenticated account."
+  def reauthenticate(conn, {:cloud, origin, _host, %{method: :oidc} = settings} = access) do
+    case session(conn |> fetch_cookies(), access) do
+      {:ok, _digest} -> begin_login(conn, settings, origin, access, "/account")
+      :error -> login_error(conn, 401, "Sign in again to manage your account.")
+    end
+  end
+
+  defp begin_login(conn, settings, origin, access, target \\ nil) do
     case OIDC.authorize_url(settings, origin) do
       {:ok, %{url: url, session_params: params}} ->
-        flow = {OwnerAccess.oidc_scope(access), params, return_path(conn)}
+        flow = {OwnerAccess.oidc_scope(access), params, target || return_path(conn)}
         cookie = Phoenix.Token.encrypt(Endpoint, @flow_salt, flow)
 
         # The authorization server returns via a cross-site top-level GET.
@@ -121,10 +137,15 @@ defmodule CoffeeLabWeb.OIDCAccess do
            Phoenix.Token.decrypt(Endpoint, @flow_salt, flow, max_age: @flow_age),
          true <- Enum.all?([state, nonce, verifier], &is_binary/1),
          true <- valid_callback_params?(conn),
-         {:ok, %{user: %{"sub" => subject}}} <-
+         {:ok, %{user: %{"sub" => subject} = user}} <-
            OIDC.callback(settings, origin, params, conn.query_params),
          true <- subject == settings.owner_sub,
-         {:ok, token} <- OwnerSessions.issue(scope, previous_digest(conn, access)) do
+         {:ok, token} <-
+           OwnerSessions.issue(
+             scope,
+             previous_digest(conn, access),
+             user["reset_authorized_until"]
+           ) do
       conn
       |> put_resp_cookie(@cookie, token, cookie_options(OwnerSessions.lifetime()))
       |> redirect(target)
@@ -151,12 +172,18 @@ defmodule CoffeeLabWeb.OIDCAccess do
     with {:ok, digest} <- session(conn, access),
          :ok <- OwnerSessions.revoke(digest, OwnerAccess.oidc_scope(access)) do
       conn
-      |> delete_resp_cookie(@cookie, cookie_options(0))
-      |> delete_resp_cookie(Endpoint.oidc_session_cookie(), cookie_options(0))
+      |> clear_browser_session()
       |> redirect("/auth/signed-out")
     else
       _ -> login_error(conn, 401, "Sign-out could not be completed.")
     end
+  end
+
+  @doc "Remove app authentication cookies without changing provider sessions."
+  def clear_browser_session(conn) do
+    conn
+    |> delete_resp_cookie(@cookie, cookie_options(0))
+    |> delete_resp_cookie(Endpoint.oidc_session_cookie(), cookie_options(0))
   end
 
   defp session(conn, access),

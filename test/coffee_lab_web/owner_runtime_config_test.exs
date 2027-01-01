@@ -1,7 +1,7 @@
 defmodule CoffeeLabWeb.OwnerRuntimeConfigTest do
   use ExUnit.Case, async: false
 
-  @keys ~w(DATABASE_URL SECRET_KEY_BASE PHX_HOST PHX_SERVER PORT COFFEE_LAB_LAN_IP COFFEE_LAB_WEB_MODE COFFEE_LAB_WEB_ORIGIN COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_PORT COFFEE_LAB_MCP_TOKEN DNS_CLUSTER_QUERY RENDER_EXTERNAL_HOSTNAME COFFEE_LAB_WEB_PASSWORD_SHA256 COFFEE_LAB_CLOUD_MCP COFFEE_LAB_MCP_AUTH_MODE COFFEE_LAB_MCP_RESOURCE COFFEE_LAB_MCP_CLIENT_ID COFFEE_LAB_WEB_AUTH COFFEE_LAB_WEB_OIDC_ISSUER COFFEE_LAB_WEB_OIDC_CLIENT_ID COFFEE_LAB_WEB_OIDC_CLIENT_SECRET COFFEE_LAB_WEB_OIDC_OWNER_SUB)
+  @keys ~w(DATABASE_URL SECRET_KEY_BASE PHX_HOST PHX_SERVER PORT COFFEE_LAB_LAN_IP COFFEE_LAB_WEB_MODE COFFEE_LAB_WEB_ORIGIN COFFEE_LAB_WEB_OWNER_LOGIN COFFEE_LAB_LOCAL_MCP COFFEE_LAB_MCP_PORT COFFEE_LAB_MCP_TOKEN DNS_CLUSTER_QUERY RENDER_EXTERNAL_HOSTNAME COFFEE_LAB_WEB_PASSWORD_SHA256 COFFEE_LAB_CLOUD_MCP COFFEE_LAB_MCP_AUTH_MODE COFFEE_LAB_MCP_RESOURCE COFFEE_LAB_MCP_CLIENT_ID COFFEE_LAB_WEB_AUTH COFFEE_LAB_WEB_OIDC_ISSUER COFFEE_LAB_WEB_OIDC_CLIENT_ID COFFEE_LAB_WEB_OIDC_CLIENT_SECRET COFFEE_LAB_WEB_OIDC_OWNER_SUB COFFEE_LAB_WEB_OIDC_RESET_EMAIL COFFEE_LAB_WEB_OIDC_RESET_CONNECTION)
 
   setup do
     original = Map.new(@keys, &{&1, System.get_env(&1)})
@@ -122,6 +122,33 @@ defmodule CoffeeLabWeb.OwnerRuntimeConfigTest do
     System.put_env("COFFEE_LAB_WEB_AUTH", "basic")
     assert {:cloud, _, _, digest} = config()[:web_access]
     assert digest == String.duplicate("a", 64)
+  end
+
+  test "password reset configuration is opt-in and requires a pinned Auth0 database identity" do
+    System.put_env(%{
+      "COFFEE_LAB_WEB_MODE" => "cloud",
+      "DATABASE_URL" => "postgresql://user:pass@db.example.invalid/db",
+      "RENDER_EXTERNAL_HOSTNAME" => "coffee-lab-example.onrender.com",
+      "COFFEE_LAB_WEB_PASSWORD_SHA256" => String.duplicate("a", 64),
+      "COFFEE_LAB_WEB_AUTH" => "oidc",
+      "COFFEE_LAB_WEB_OIDC_ISSUER" => "https://auth.example.invalid/",
+      "COFFEE_LAB_WEB_OIDC_CLIENT_ID" => "fixture-web-client-123456",
+      "COFFEE_LAB_WEB_OIDC_CLIENT_SECRET" => String.duplicate("s", 64),
+      "COFFEE_LAB_WEB_OIDC_OWNER_SUB" => "auth0|exact-owner"
+    })
+
+    assert {:cloud, _, _, auth} = config()[:web_access]
+    refute Map.has_key?(auth, :password_reset)
+    System.put_env("COFFEE_LAB_WEB_OIDC_RESET_EMAIL", "owner@example.invalid")
+    assert_raise RuntimeError, ~r/Password recovery requires/, fn -> config() end
+    System.put_env("COFFEE_LAB_WEB_OIDC_RESET_CONNECTION", "Fixture-Owner")
+
+    assert {:cloud, _, _,
+            %{password_reset: %{email: "owner@example.invalid", connection: "Fixture-Owner"}}} =
+             config()[:web_access]
+
+    System.put_env("COFFEE_LAB_WEB_OIDC_OWNER_SUB", "google-oauth2|other")
+    assert_raise RuntimeError, ~r/Password recovery requires/, fn -> config() end
   end
 
   test "hosted MCP must explicitly use OAuth for the canonical resource" do

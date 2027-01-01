@@ -21,6 +21,9 @@ defmodule CoffeeLabWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+    post "/account/verify", AccountController, :verify
+    post "/account/password-reset", AccountController, :password_reset
+    post "/account/sign-out-all", AccountController, :sign_out_all
 
     live_session :owner, on_mount: [{CoffeeLabWeb.OwnerAccess, :ensure_owner}] do
       live "/brew", BrewLive, :show

@@ -108,6 +108,45 @@ session in PostgreSQL, valid for seven days. Sign out revokes only the
 current browser session and leaves unrelated provider sessions alone.
 Use the provider's password recovery flow if access to a passkey is lost.
 
+#### Optional Account actions
+
+The owner Account page supports fresh provider sign-in and signing out every
+Coffee Lab browser. These actions use the existing owner session and
+same-origin, CSRF-protected POST requests. Signing out all browsers revokes
+only the sessions for this Coffee Lab web configuration, not Auth0 sessions
+or the separately authenticated MCP integration.
+
+To enable the password recovery button, configure both of these private
+runtime settings. Leave both unset to keep this optional feature disabled.
+
+| Variable | Value |
+| --- | --- |
+| `COFFEE_LAB_WEB_OIDC_RESET_EMAIL` | Exact email address of the configured Auth0 database owner |
+| `COFFEE_LAB_WEB_OIDC_RESET_CONNECTION` | Name of that owner's Auth0 database connection |
+
+Use the exact database owner identified by the configured `sub`. When
+recovery is enabled, sign-in requests the email claim and fresh authentication
+timestamp. Coffee Lab authorizes one reset request only when a signed ID
+token matches the pinned email and exact owner subject, with an authentication
+timestamp less than five minutes old. It never accepts an email address from
+a browser form.
+
+Apply the owner security-actions migration before enabling the feature. The
+database allows at most one attempted reset every fifteen minutes per owner,
+including unsuccessful provider requests, and preserves this cooldown across
+restarts. Auth0 sends the recovery email using its Authentication API, without
+a Management API grant or token. Once accepted, Coffee Lab revokes existing
+web sessions. An email link is not evidence that the password was changed:
+the owner must complete the provider's recovery workflow. Coffee Lab never
+receives the new password.
+
+Validate the Auth0 database connection, email delivery configuration and the
+fresh ID-token claims in staging before enabling recovery on a production
+deployment. If the provider does not return the required claims, use Forgot
+password in the provider sign-in flow. Passkey setup navigates to fresh
+Universal Login, which may offer enrollment after password authentication.
+Listing and removing passkeys is not implemented.
+
 After applying the session-table migration and starting the service, open
 the private web app. Complete the first sign-in and enroll a passkey on
 the target device. Verify sign-out, subsequent passkey sign-in, an existing

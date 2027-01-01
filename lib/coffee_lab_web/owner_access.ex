@@ -76,7 +76,10 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
           if OwnerSessions.valid?(digest, oidc_scope(access)) do
             token = Phoenix.Token.sign(Endpoint, @oidc_salt, {oidc_scope(access), digest})
-            put_session(conn, @marker, token)
+
+            conn
+            |> put_session(@marker, token)
+            |> put_session(:live_socket_id, oidc_socket_id(oidc_scope(access)))
           else
             forbidden(conn)
           end
@@ -232,6 +235,22 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   def oidc_enabled?, do: match?({:cloud, _, _, %{method: :oidc}}, mode())
 
+  @doc "Return the verified owner browser session digest for a connected LiveView."
+  def oidc_session(session) do
+    with {:cloud, _, _, %{method: :oidc} = settings} = access <- mode(),
+         token when is_binary(token) <- session[@marker],
+         {:ok, digest} <- verified_oidc_digest(token, access) do
+      {:ok, settings, oidc_scope(access), digest}
+    else
+      _ -> :error
+    end
+  end
+
+  def disconnect_oidc_sessions(scope),
+    do: Endpoint.broadcast(oidc_socket_id(scope), "disconnect", %{})
+
+  defp oidc_socket_id(scope), do: "coffee_lab_owner:" <> Base.url_encode64(scope, padding: false)
+
   defp marker_key({:demo, _, _, _}), do: @demo_marker
   defp marker_key({:owner_proxy, _, _, _}), do: @marker
   defp marker_key({:cloud, _, _, _}), do: @marker
@@ -265,12 +284,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   @doc false
   def valid_marker?(token, {:cloud, _, _, %{method: :oidc}} = access) when is_binary(token) do
-    expected = oidc_scope(access)
-
-    case Phoenix.Token.verify(Endpoint, @oidc_salt, token, max_age: OwnerSessions.lifetime()) do
-      {:ok, {^expected, digest}} -> OwnerSessions.valid?(digest, expected)
-      _ -> false
-    end
+    match?({:ok, _digest}, verified_oidc_digest(token, access))
   end
 
   def valid_marker?(token, access) when is_binary(token) do
@@ -283,6 +297,18 @@ defmodule CoffeeLabWeb.OwnerAccess do
   end
 
   def valid_marker?(_, _), do: false
+
+  defp verified_oidc_digest(token, access) do
+    expected = oidc_scope(access)
+
+    with {:ok, {^expected, digest}} <-
+           Phoenix.Token.verify(Endpoint, @oidc_salt, token, max_age: OwnerSessions.lifetime()),
+         true <- OwnerSessions.valid?(digest, expected) do
+      {:ok, digest}
+    else
+      _ -> :error
+    end
+  end
 
   def on_mount(:ensure_owner, _params, session, socket) do
     case mode() do
