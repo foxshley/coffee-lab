@@ -54,6 +54,7 @@ try {
 
   const errors = [];
   const pending = new Map();
+  let ownerLogoutRequests;
   let callId = 0;
 
   async function connectPage(tab) {
@@ -72,6 +73,30 @@ try {
             message.params.message.includes('Move this recipe to Trash?')))
       ) {
         void call('Page.handleJavaScriptDialog', { accept: true });
+      }
+
+      if (message.method === 'Fetch.requestPaused') {
+        const { requestId, request } = message.params;
+        if (ownerLogoutRequests) {
+          ownerLogoutRequests.push({
+            method: request.method,
+            origin: Object.entries(request.headers).find(
+              ([key]) => key.toLowerCase() === 'origin'
+            )?.[1]
+          });
+          // The packaged local-mode fixture does not expose OIDC logout.
+          // Fulfill only its intercepted network request, not its submit event.
+          void call('Fetch.fulfillRequest', {
+            requestId,
+            responseCode: 200,
+            responseHeaders: [{ name: 'content-type', value: 'text/html' }],
+            body: Buffer.from(
+              '<!doctype html><main id="owner-logout-fixture">Signed out</main>'
+            ).toString('base64')
+          });
+        } else {
+          void call('Fetch.continueRequest', { requestId });
+        }
       }
 
       if (message.id && pending.has(message.id)) {
@@ -194,9 +219,47 @@ try {
   const shot = (selector) =>
     evaluate(`document.querySelector(${JSON.stringify(selector)}).hidden === false`);
 
+  async function nativeLogout(trigger) {
+    ownerLogoutRequests = [];
+    await call('Fetch.enable', {
+      patterns: [{ urlPattern: new URL('/auth/logout', origin).href, requestStage: 'Request' }]
+    });
+
+    try {
+      const tracksPageSwap = await evaluate(`(() => {
+        if (!("PageSwapEvent" in window)) return false;
+        sessionStorage.removeItem("owner-logout-snapshot");
+        window.addEventListener("pageswap", event => {
+          sessionStorage.setItem("owner-logout-snapshot", String(!!event.viewTransition));
+        }, { once: true });
+        return true;
+      })()`);
+      await trigger();
+      await until(
+        () =>
+          evaluate(
+            "location.pathname === '/auth/logout' && !!document.querySelector('#owner-logout-fixture')"
+          ),
+        'native sign-out request reached the server'
+      );
+      if (tracksPageSwap) {
+        assert.equal(
+          await evaluate(`sessionStorage.getItem("owner-logout-snapshot")`),
+          'false',
+          'native sign-out must not carry a private page snapshot across documents'
+        );
+        await evaluate(`sessionStorage.removeItem("owner-logout-snapshot")`);
+      }
+      return ownerLogoutRequests;
+    } finally {
+      ownerLogoutRequests = undefined;
+      await call('Fetch.disable');
+    }
+  }
+
   await initializePage();
   await size(1280, 850);
-  await assertOwnerNavigation({ call, evaluate, until, size, url: endpoint.href });
+  await assertOwnerNavigation({ call, evaluate, until, size, url: endpoint.href, nativeLogout });
   await call('Page.navigate', { url: new URL('/', origin).href });
   await until(ready, 'baseline loaded and hooks mounted');
   await assertSourceOffer(evaluate, 'server Studio');

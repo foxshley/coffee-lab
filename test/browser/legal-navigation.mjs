@@ -79,7 +79,8 @@ export async function assertSourceOffer(evaluate, label) {
     assert.equal(
       await evaluate(
         'document.querySelector(\'.app-utility-panel [href="/account"]\') === null && ' +
-          'document.querySelector(\'.app-utility-panel [action="/auth/logout"]\') === null'
+          'document.querySelector(\'.app-utility-panel [form="owner-sign-out-form"]\') === null && ' +
+          "document.querySelector('#owner-sign-out-form') === null"
       ),
       true,
       label + ' no owner controls'
