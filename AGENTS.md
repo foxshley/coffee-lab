@@ -1,8 +1,8 @@
 # Working on Coffee Lab
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for coding conventions and the
-[development guide](docs/development.md) for setup and tests. Keep changes
-focused and preserve unrelated work.
+Use [CONTRIBUTING.md](CONTRIBUTING.md) for coding conventions and consult the
+[development guide](docs/development.md) when setting up or running tests.
+Keep changes focused and preserve unrelated work.
 
 ## Architecture
 
@@ -57,7 +57,8 @@ focused and preserve unrelated work.
   Server persistence, authentication and concurrency changes require
   `scripts/check.sh --full` with explicit disposable database port and password,
   never a real library.
-- For offline concurrency, build the offline app and run
+- For offline concurrency, install the locked frontend dependencies, run
+  `npm --prefix assets run build:public`, then run
   `node test/browser/public_storage_lock_smoke.mjs`. Test affected entry points
   in both builds when changing shared behavior and relevant auth/MCP boundaries.
   Verify deployment changes on target hosts. Report results and exclusions.
