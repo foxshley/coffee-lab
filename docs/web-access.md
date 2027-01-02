@@ -187,12 +187,18 @@ it to `0` disables the lookup. Visiting Account automatically requests the
 read scope with `prompt=none`, without requesting interactive login or consent.
 Regular sign-in and password recovery do not request that scope.
 
-Coffee Lab retains the count, check time and optional creation dates and
-credential types in the existing browser session. It does not retain access
-tokens, raw credential identifiers, keys or browser user agents. A failed
-check is unavailable, not an empty passkey list. Each browser session makes
-at most one lookup attempt every fifteen minutes, even if the response never
-arrives. Turning the feature off does not invalidate otherwise valid web
+Coffee Lab retains the last verified count, verification time and optional
+creation dates and credential types in the existing browser session. It does
+not retain access tokens, raw credential identifiers, keys or browser user
+agents. A failed or abandoned check shows the last verified result, if any,
+as historical rather than current. A successful empty result is distinct
+from an unavailable result. Each browser session makes at most one lookup
+attempt every fifteen minutes, even if the response never arrives.
+
+The verified snapshot is stored independently of the latest attempt. During
+rolling deployments, the legacy count, summaries and check time still express
+the latest attempt so an older worker honors the same cooldown. These redundant
+legacy result fields can be removed after older workers no longer run. Turning the feature off does not invalidate otherwise valid web
 sessions. Passkey enrollment and removal from Coffee Lab are not implemented.
 
 After applying the session-table migration and starting the service, open

@@ -8,6 +8,103 @@
     </header>
 
     <div class="account-content">
+      <section class="library-card account-card" aria-labelledby="account-security">
+        <h2 id="account-security">Sign-in &amp; security</h2>
+        <div :if={@reset_enabled} class="account-setting">
+          <div>
+            <h3>Password recovery</h3>
+            <p id="recovery-email">{@recovery_email}</p>
+            <p class="library-note">{email_verification(@recovery_email_verified)}</p>
+            <p :if={!@reset_ready} class="library-note">You may need to verify your identity.</p>
+          </div>
+          <.form :if={!@reset_ready} for={%{}} action={~p"/account/verify"} method="post">
+            <button type="submit" class="library-button">Reset password</button>
+          </.form>
+          <.form :if={@reset_ready} for={%{}} action={~p"/account/password-reset"} method="post">
+            <button
+              type="submit"
+              class="library-button"
+              data-confirm="Send reset email and sign out everywhere? Your saved recipes will remain."
+            >
+              Send reset email
+            </button>
+          </.form>
+        </div>
+        <div class="account-setting">
+          <div>
+            <h3>Passkeys</h3>
+            <p :if={@passkey_status_enabled}>{passkey_summary(@passkey_status)}</p>
+            <p :if={!@passkey_status_enabled}>Enrollment status is not available here.</p>
+            <p :if={stale_passkey_count(@passkey_status)} class="library-note">
+              Previous result: {stale_passkey_count(@passkey_status)}
+            </p>
+            <p
+              :if={@passkey_status_enabled && passkey_verified_at(@passkey_status)}
+              class="library-note"
+            >
+              Last verified
+              <time datetime={DateTime.to_iso8601(passkey_verified_at(@passkey_status))}>
+                {session_time(passkey_verified_at(@passkey_status))}
+              </time>
+            </p>
+            <ul
+              :if={passkey_details(@passkey_status) != []}
+              class="library-note"
+              aria-label={
+                if stale_passkey_count(@passkey_status),
+                  do: "Previously verified passkeys",
+                  else: "Verified passkeys"
+              }
+            >
+              <li :for={{details, number} <- passkey_details(@passkey_status)}>
+                <span>Passkey {number}</span>
+                <span :if={details["device_type"]}> · {device_type(details["device_type"])}</span>
+                <span :if={details["created_on"]}> · Registered {details["created_on"]}</span>
+              </li>
+            </ul>
+            <p
+              :if={@passkey_status_enabled && passkey_attempted_at(@passkey_status)}
+              class="library-note"
+            >
+              Last attempted
+              <time datetime={DateTime.to_iso8601(passkey_attempted_at(@passkey_status))}>
+                {session_time(passkey_attempted_at(@passkey_status))}
+              </time>
+            </p>
+            <p class="library-note">
+              Use a saved passkey when signing in. If you do not have one, the sign-in provider may
+              offer enrollment after password authentication.
+            </p>
+            <p :if={!@reset_enabled} class="library-note">
+              To recover your password, choose Forgot password during sign-in.
+            </p>
+          </div>
+          <form
+            :if={@refresh_passkeys}
+            id="account-passkey-refresh"
+            action={~p"/account/passkey-status"}
+            method="post"
+            phx-hook=".SilentPasskeyRefresh"
+            hidden
+          >
+            <input
+              type="hidden"
+              name="_csrf_token"
+              value={Plug.CSRFProtection.get_csrf_token_for(~p"/account/passkey-status")}
+            />
+          </form>
+          <script :type={Phoenix.LiveView.ColocatedHook} name=".SilentPasskeyRefresh">
+            export default {
+              mounted() {
+                // A native same-origin POST uses Phoenix's CSRF protection.
+                // The server reserves the lookup before navigating to Auth0.
+                this.el.requestSubmit()
+              }
+            }
+          </script>
+        </div>
+      </section>
+
       <section class="library-card account-card" aria-labelledby="account-session">
         <h2 id="account-session">Browser sessions</h2>
         <p>
@@ -85,83 +182,6 @@
               Sign out all browsers
             </button>
           </.form>
-        </div>
-      </section>
-
-      <section class="library-card account-card" aria-labelledby="account-security">
-        <h2 id="account-security">Sign-in &amp; security</h2>
-        <div :if={@reset_enabled} class="account-setting">
-          <div>
-            <h3>Password recovery</h3>
-            <p id="recovery-email">{@recovery_email}</p>
-            <p class="library-note">{email_verification(@recovery_email_verified)}</p>
-            <p :if={!@reset_ready} class="library-note">You may need to verify your identity.</p>
-          </div>
-          <.form :if={!@reset_ready} for={%{}} action={~p"/account/verify"} method="post">
-            <button type="submit" class="library-button">Reset password</button>
-          </.form>
-          <.form :if={@reset_ready} for={%{}} action={~p"/account/password-reset"} method="post">
-            <button
-              type="submit"
-              class="library-button"
-              data-confirm="Send reset email and sign out everywhere? Your saved recipes will remain."
-            >
-              Send reset email
-            </button>
-          </.form>
-        </div>
-        <div class="account-setting">
-          <div>
-            <h3>Passkeys</h3>
-            <p :if={@passkey_status_enabled}>{passkey_summary(@passkey_status)}</p>
-            <p :if={!@passkey_status_enabled}>Enrollment status is not available here.</p>
-            <ul :if={passkey_details(@passkey_status) != []} class="library-note">
-              <li :for={{details, number} <- passkey_details(@passkey_status)}>
-                <span>Passkey {number}</span>
-                <span :if={details["device_type"]}> · {device_type(details["device_type"])}</span>
-                <span :if={details["created_on"]}> · Registered {details["created_on"]}</span>
-              </li>
-            </ul>
-            <p
-              :if={@passkey_status_enabled && passkey_checked_at(@passkey_status)}
-              class="library-note"
-            >
-              {passkey_timestamp_label(@passkey_status)}
-              <time datetime={DateTime.to_iso8601(passkey_checked_at(@passkey_status))}>
-                {Calendar.strftime(passkey_checked_at(@passkey_status), "%d %b %Y, %H:%M UTC")}
-              </time>
-            </p>
-            <p class="library-note">
-              Use a saved passkey when signing in. If you do not have one, the sign-in provider may
-              offer enrollment after password authentication.
-            </p>
-            <p :if={!@reset_enabled} class="library-note">
-              To recover your password, choose Forgot password during sign-in.
-            </p>
-          </div>
-          <form
-            :if={@refresh_passkeys}
-            id="account-passkey-refresh"
-            action={~p"/account/passkey-status"}
-            method="post"
-            phx-hook=".SilentPasskeyRefresh"
-            hidden
-          >
-            <input
-              type="hidden"
-              name="_csrf_token"
-              value={Plug.CSRFProtection.get_csrf_token_for(~p"/account/passkey-status")}
-            />
-          </form>
-          <script :type={Phoenix.LiveView.ColocatedHook} name=".SilentPasskeyRefresh">
-            export default {
-              mounted() {
-                // A native same-origin POST uses Phoenix's CSRF protection.
-                // The server reserves the lookup before navigating to Auth0.
-                this.el.requestSubmit()
-              }
-            }
-          </script>
         </div>
       </section>
     </div>

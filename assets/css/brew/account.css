@@ -93,6 +93,13 @@
   min-height: 44px;
 }
 
+/* Personal session actions are secondary, not destructive primary controls. */
+.account-browser-row .library-quiet,
+.account-session-row .library-quiet {
+  min-width: 104px;
+  border-color: var(--brew-line-strong);
+}
+
 @media (max-width: 600px) {
   .account-setting,
   .account-browser-row {
