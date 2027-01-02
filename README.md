@@ -26,103 +26,72 @@ Coffee Lab is a recipe library, interactive brew studio and journal for
 pour-over coffee. Plan a recipe, rehearse the pour sequence, record the actual
 brew and compare the result before trying another recipe.
 
-Use it as an offline web app or run a server-backed installation with
-PostgreSQL and optional MCP recipe access.
+The web app works without an account and stores recipes in the browser.
+A server-backed installation adds a PostgreSQL library and optional MCP access.
+
+![Brew Studio with a 3D V60 dripper and controls for dose, water, temperature and timed pours](docs/images/studio.webp)
 
 ## Features
 
-- **Brew studio:** equipment presets, grind settings, water temperature and
-  timed pours. Interactive 3D view with physically based materials or a
-  lightweight 2D overhead view.
-- **Recipe library:** reusable templates, immutable revisions, draft recovery,
-  revision comparison and recoverable deletion.
-- **Brew journal:** guided timer, tasting notes, ratings, optional measurements
-  and scale trace imports.
-- **Experiments:** repeat an exact brewed revision or change one variable and
-  compare the planned and measured results.
-- **Offline and server-backed:** local browser storage and JSON backups, or a
-  Phoenix server with PostgreSQL and MCP tools for reading and saving recipes.
+- **Plan:** choose equipment, grind settings, water temperature and timed pours
+  or start from a reusable recipe template.
+- **Simulate:** replay the brew in an interactive 3D studio or a lightweight 2D
+  overhead view.
+- **Brew:** follow the guided timer, then log tasting notes and measurements
+  such as beverage mass or a scale trace.
+- **Compare:** keep recipe revisions and brew history, repeat a recipe or
+  change one variable to compare results.
 
-The water model accounts for flow, retention, resistance and agitation using
-approximate equipment profiles. It does not predict extraction yield or TDS.
-See [model assumptions](docs/physics.md).
+![Recipe library with three sample recipes, dose, water, temperature and quick access to the studio and timer](docs/images/library.webp)
+
+Coffee Lab is in early development. The water model accounts for flow,
+retention, resistance and agitation using approximate equipment profiles.
+It does not predict extraction yield or TDS. See
+[model assumptions](docs/physics.md).
 
 ## Getting started
 
-Choose an installation that suits your workflow.
+| Use the web app | Self-host | Develop |
+| --- | --- | --- |
+| [Open Coffee Lab](https://coffee-lab-public.onrender.com/) | [Deployment guide](deploy/README.md) | [Development guide](docs/development.md) |
+| No account or installation required | Offline web app or PostgreSQL-backed server | Run and test from source |
 
-| Offline web app | Server-backed web app |
-| --- | --- |
-| No server or account required | PostgreSQL-backed recipe library |
-| Recipes stored in the browser | Persistent data with optional MCP access |
-| [Try the hosted app](https://coffee-lab-public.onrender.com/) | [Deployment guide](deploy/README.md) |
+Clone the repository to build or self-host Coffee Lab:
+
+```sh
+git clone https://github.com/foxshley/coffee-lab.git
+cd coffee-lab
+```
 
 ### Offline web app
 
-Requires Node.js and npm.
+Requires Node.js and npm. To build the app:
 
 ```sh
 npm ci --prefix assets
 npm run build:public --prefix assets
 ```
 
-Publish `assets/public-dist` on an HTTPS static host. The app works offline
-after its first successful load. See the [offline web app guide](docs/offline-web-app.md).
+Serve the generated app locally or on an HTTPS static host. The app works
+offline after its first successful load. See the
+[offline web app guide](docs/offline-web-app.md) for local preview, deployment
+and backup instructions.
 
 ### Server-backed web app
 
-Run the deployment wizard:
+Run the deployment wizard with Python 3.11 or later:
 
 ```sh
 python3 setup.py
 ```
 
-Supports Raspberry Pi, local Docker and remote Linux over SSH. See the
-[deployment guide](deploy/README.md) for requirements and configuration.
+Supports Raspberry Pi, local Docker and remote Linux over SSH. The
+[deployment guide](deploy/README.md) lists host requirements and configuration.
 
 ## Development
 
-Requires Elixir 1.18 or later, Erlang/OTP, Hex and Node.js.
-
-```sh
-mix deps.get
-npm --prefix assets ci
-mix assets.setup
-```
-
-**Preview with sample data** (no database):
-
-```sh
-./scripts/start_preview.sh loopback
-```
-
-Studio: `/brew`. Library: `/recipes`. Edit and replay a sample recipe without saving.
-
-**LAN preview** (read-only):
-
-```sh
-./scripts/start_preview.sh lan <your-private-ipv4>
-```
-
-Binds to the specified private IPv4 address for LAN access. Database writes,
-MCP, the development dashboard, live reload and debug errors are disabled.
-
-**Development with PostgreSQL (Docker):**
-
-```sh
-python3 scripts/init_local_credentials.py
-unset COFFEE_LAB_LAN_IP COFFEE_LAB_NO_DB
-export COFFEE_LAB_LOCAL_MCP=0
-docker compose up -d --wait db
-mix compile --force --warnings-as-errors
-mix ecto.setup
-PORT=4100 mix phx.server
-```
-
-Credentials are generated in `.env.db-password` outside version control.
-`docker compose stop db` preserves the database volume. Back up existing
-databases before running `mix ecto.migrate`. Build production assets with
-`mix assets.deploy`.
+The [development guide](docs/development.md) covers tested toolchain versions,
+a preview without a database and development with PostgreSQL.
 
 ## Architecture
 
@@ -143,30 +112,10 @@ The server-backed and offline apps share the recipe editor and simulation.
 ## Testing
 
 CI runs source tests and browser smoke tests against the packaged Linux amd64
-server and offline build. All three jobs must pass to merge into `main`.
+server and offline build. The CI gate requires all three jobs to pass.
 
-Style checks require uv, the locked frontend dependencies and shfmt 3.14.1.
-Add `assets/node_modules/.bin` to PATH for the CSS and browser-script formatter.
-
-```sh
-scripts/check.sh --style
-scripts/check.sh --fixtures
-```
-
-Full tests require a disposable PostgreSQL instance and
-`COFFEE_LAB_TEST_DB_PASSWORD`:
-
-```sh
-COFFEE_LAB_TEST_DB_PORT=YOUR_ISOLATED_PORT scripts/check.sh --full
-```
-
-MCP smoke tests:
-
-```sh
-python3 scripts/mcp_smoke.py
-# Only with a disposable, seeded developer database:
-python3 scripts/mcp_smoke.py --persisted
-```
+See [local testing](docs/development.md#testing) for the source checks,
+disposable database tests and MCP smoke tests.
 
 ## Documentation
 
@@ -180,9 +129,10 @@ python3 scripts/mcp_smoke.py --persisted
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for coding conventions, tests and the
-release workflow. Report bugs and suggest improvements in
-[GitHub Issues](https://github.com/foxshley/coffee-lab/issues).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow, coding
+conventions and tests. Report bugs and suggest improvements in
+[GitHub Issues](https://github.com/foxshley/coffee-lab/issues). Report security
+vulnerabilities privately using the [security policy](SECURITY.md).
 
 ## License
 
