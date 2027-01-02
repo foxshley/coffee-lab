@@ -9,14 +9,82 @@
 
     <div class="account-content">
       <section class="library-card account-card" aria-labelledby="account-session">
-        <div class="account-session-row">
-          <div>
-            <h2 id="account-session">Current session</h2>
-            <p>Signed in</p>
-          </div>
-          <button type="submit" form="owner-sign-out-form" class="library-button library-quiet">
-            Sign out
-          </button>
+        <h2 id="account-session">Browser sessions</h2>
+        <p>
+          Active Coffee Lab sign-ins. Browser details are reported by the browser. Signing out here does not end your identity provider session.
+        </p>
+        <%= case @browser_sessions do %>
+          <% {:ok, sessions, truncated} -> %>
+            <ul class="account-browser-list">
+              <li :for={browser <- sessions} class="account-browser-row">
+                <div>
+                  <h3>{browser_label(browser)}</h3>
+                  <p :if={browser.current} class="account-current-browser">This browser</p>
+                  <p :if={!browser.current} class="library-note">Browser {browser.number}</p>
+                  <dl class="account-browser-meta library-note">
+                    <div>
+                      <dt>Signed in</dt><dd>{session_time(browser.started_at)}</dd>
+                    </div>
+                    <div>
+                      <dt>Last active</dt><dd>{session_time(browser.last_active_at)}</dd>
+                    </div>
+                    <div>
+                      <dt>Expires</dt><dd>{session_time(browser.expires_at)}</dd>
+                    </div>
+                  </dl>
+                </div>
+                <button
+                  :if={browser.current}
+                  type="submit"
+                  form="owner-sign-out-form"
+                  class="library-button library-quiet"
+                >
+                  Sign out
+                </button>
+                <.form
+                  :if={!browser.current}
+                  for={%{}}
+                  action={~p"/account/sign-out-browser"}
+                  method="post"
+                >
+                  <input type="hidden" name="browser_reference" value={browser.reference} />
+                  <button
+                    type="submit"
+                    class="library-button library-quiet"
+                    data-confirm={"Sign out browser #{browser.number} (#{browser_label(browser)})? That Coffee Lab session will end. You will remain signed in."}
+                    aria-label={"Sign out browser #{browser.number} (#{browser_label(browser)})"}
+                  >
+                    Sign out
+                  </button>
+                </.form>
+              </li>
+            </ul>
+            <p :if={truncated} class="library-note">
+              Showing up to 20 active browsers. Sign out all browsers to end every session.
+            </p>
+          <% :unavailable -> %>
+            <div class="account-session-row">
+              <p>Browser session list unavailable.</p>
+              <button
+                type="submit"
+                form="owner-sign-out-form"
+                class="library-button library-quiet"
+              >
+                Sign out
+              </button>
+            </div>
+        <% end %>
+        <div class="account-setting">
+          <p>End all Coffee Lab sessions. Your saved recipes remain.</p>
+          <.form for={%{}} action={~p"/account/sign-out-all"} method="post">
+            <button
+              type="submit"
+              class="library-button library-danger"
+              data-confirm="Sign out every Coffee Lab browser, including this one?"
+            >
+              Sign out all browsers
+            </button>
+          </.form>
         </div>
       </section>
 
@@ -94,23 +162,6 @@
               }
             }
           </script>
-        </div>
-        <div class="account-setting">
-          <div>
-            <h3>Browser sessions</h3>
-            <p>
-              Sign out on every browser and device using Coffee Lab. Your saved recipes remain.
-            </p>
-          </div>
-          <.form for={%{}} action={~p"/account/sign-out-all"} method="post">
-            <button
-              type="submit"
-              class="library-button library-danger"
-              data-confirm="Sign out every Coffee Lab browser, including this one?"
-            >
-              Sign out all browsers
-            </button>
-          </.form>
         </div>
       </section>
     </div>
