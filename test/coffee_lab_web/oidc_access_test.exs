@@ -680,6 +680,114 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
   end
 
   @tag :database
+  test "a historical recipe view interrupted by session failure retains its revision and comparison",
+       %{key: key} do
+    recipe =
+      CoffeeLab.Recipes.baseline()
+      |> Map.merge(%{"recipe_slug" => "retry-view", "title" => "Original recipe"})
+
+    assert {:ok, _} = CoffeeLab.Recipes.save_recipe("retry-first", recipe, 0)
+
+    revised = Map.put(recipe, "title", "Latest recipe")
+    assert {:ok, _} = CoffeeLab.Recipes.save_recipe("retry-second", revised, 1)
+
+    signed_in = sign_in(key)
+    path = "/recipes/retry-view?revision=1&compare=2&logs_1=2"
+    retry = "/recipes/retry-view?compare=2&logs_1=2&revision=1"
+    page = request(path) |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    marker = get_session(page, "coffee_lab_owner")
+
+    assert page.status == 200
+
+    session =
+      request(path)
+      |> OwnerAccess.owner_live_session()
+      |> Map.put("coffee_lab_owner", marker)
+
+    with_unavailable_repo(fn ->
+      assert {:halt, socket} =
+               OwnerAccess.on_mount(:ensure_owner, %{}, session, %Phoenix.LiveView.Socket{})
+
+      assert {:redirect, %{to: ^retry}} = socket.redirected
+    end)
+
+    assert {:ok, view, _html} = live(page)
+    assert has_element?(view, "#revision-1")
+    assert has_element?(view, "#revision-2")
+
+    :sys.replace_state(view.pid, fn state ->
+      Repo.put_dynamic_repo(:unavailable_owner_session_repo)
+      state
+    end)
+
+    assert {:error, {:redirect, %{to: ^retry}}} =
+             render_click(view, "select-revisions", %{"revision" => "2"})
+
+    recovered = request(retry) |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert {:ok, recovered_view, _html} = live(recovered)
+    assert has_element?(recovered_view, "#revision-1")
+    assert has_element?(recovered_view, "#revision-2")
+    assert has_element?(recovered_view, "#revision-1 h2", "Original recipe")
+  end
+
+  @tag :database
+  test "interrupted navigation keeps the intended historical recipe revision", %{key: key} do
+    recipe =
+      CoffeeLab.Recipes.baseline()
+      |> Map.merge(%{"recipe_slug" => "retry-nav", "title" => "Original recipe"})
+
+    assert {:ok, _} = CoffeeLab.Recipes.save_recipe("nav-first", recipe, 0)
+
+    assert {:ok, _} =
+             CoffeeLab.Recipes.save_recipe(
+               "nav-second",
+               Map.put(recipe, "title", "Latest recipe"),
+               1
+             )
+
+    signed_in = sign_in(key)
+    page = request("/recipes/retry-nav") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert {:ok, view, _html} = live(page)
+    assert has_element?(view, "#revision-2")
+
+    :sys.replace_state(view.pid, fn state ->
+      Repo.put_dynamic_repo(:unavailable_owner_session_repo)
+      state
+    end)
+
+    retry = "/recipes/retry-nav?revision=1"
+
+    assert {:error, {:redirect, %{to: ^retry}}} = render_patch(view, retry)
+
+    recovered = request(retry) |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert {:ok, recovered_view, _html} = live(recovered)
+    assert has_element?(recovered_view, "#revision-1")
+    refute has_element?(recovered_view, "#revision-2")
+  end
+
+  @tag :database
+  test "session recovery preserves an explicitly new studio draft instead of resuming playback",
+       %{key: key} do
+    signed_in = sign_in(key)
+    retry = "/brew?new=1"
+    page = request(retry) |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert {:ok, view, _html} = live(page)
+    assert has_element?(view, ~s(#brew-studio[data-resume-playback="false"]))
+
+    :sys.replace_state(view.pid, fn state ->
+      Repo.put_dynamic_repo(:unavailable_owner_session_repo)
+      state
+    end)
+
+    assert {:error, {:redirect, %{to: ^retry}}} =
+             render_click(view, "save_recipe", %{})
+
+    recovered = request(retry) |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert {:ok, recovered_view, _html} = live(recovered)
+    assert has_element?(recovered_view, ~s(#brew-studio[data-resume-playback="false"]))
+  end
+
+  @tag :database
   test "an authenticated LiveView fails closed when the configured access mode changes",
        %{key: key} do
     signed_in = sign_in(key)

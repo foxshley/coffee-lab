@@ -7,7 +7,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
   import Plug.Conn
   import Phoenix.LiveView, only: [attach_hook: 4, redirect: 2]
   alias CoffeeLab.WebAuth.OwnerSessions
-  alias CoffeeLabWeb.{CloudAccess, Endpoint, OIDCAccess}
+  alias CoffeeLabWeb.{CloudAccess, Endpoint, OIDCAccess, OwnerRetryRoute}
 
   @behaviour Plug
   @marker "coffee_lab_owner"
@@ -323,7 +323,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
   end
 
   @doc "Capture the initial browser route in the signed LiveView session."
-  def owner_live_session(conn), do: %{"owner_retry_path" => safe_retry_path(conn.request_path)}
+  def owner_live_session(conn), do: %{"owner_retry_path" => OwnerRetryRoute.from_request(conn)}
 
   def on_mount(:ensure_owner, _params, session, socket) do
     case mode() do
@@ -334,7 +334,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
           Phoenix.LiveView.put_private(
             socket,
             :owner_retry_path,
-            safe_retry_path(session["owner_retry_path"])
+            OwnerRetryRoute.from_session(session["owner_retry_path"])
           )
 
         case check_marker(token, access) do
@@ -348,7 +348,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
                socket
                |> Phoenix.LiveView.put_private(
                  :owner_retry_path,
-                 safe_retry_path(URI.parse(uri).path)
+                 OwnerRetryRoute.from_navigation(uri)
                )
                |> continuing_owner(token)
              end)}
@@ -393,15 +393,5 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   @doc "Reload the protected page after a failed session check, never replay a mutation."
   def retry_owner(socket),
-    do: redirect(socket, to: safe_retry_path(socket.private[:owner_retry_path]))
-
-  # Keep recovery on a local protected page. No query, fragment or external
-  # URL can become a redirect target.
-  defp safe_retry_path(path) when is_binary(path) and byte_size(path) <= 512 do
-    if Regex.match?(~r/\A\/(?:brew|recipes|timer|catalog|account)(?:\/[a-zA-Z0-9_-]+)*\z/, path),
-      do: path,
-      else: "/brew"
-  end
-
-  defp safe_retry_path(_), do: "/brew"
+    do: redirect(socket, to: OwnerRetryRoute.from_session(socket.private[:owner_retry_path]))
 end
