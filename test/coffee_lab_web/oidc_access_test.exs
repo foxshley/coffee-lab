@@ -365,10 +365,30 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     assert page.status == 200
     assert page.resp_body =~ ~s(data-owner-sign-out="true")
 
+    # A form inside the ignored Studio hook would be detached when a native
+    # submit makes LiveView unload. Keep the actual form in the static root.
+    for owner_page <- [
+          page,
+          request("/recipes") |> Plug.Test.recycle_cookies(signed_in) |> gate(),
+          request("/timer") |> Plug.Test.recycle_cookies(signed_in) |> gate(),
+          request("/account") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+        ] do
+      html = LazyHTML.from_document(owner_page.resp_body)
+
+      assert Enum.count(
+               LazyHTML.query(
+                 html,
+                 ~s(body > form#owner-sign-out-form[method="post"][action="/auth/logout"])
+               )
+             ) == 1
+
+      assert Enum.count(LazyHTML.query(html, ~s(form[action="/auth/logout"]))) == 1
+    end
+
     for path <- ["/recipes", "/timer", "/account"] do
       view_page = request(path) |> Plug.Test.recycle_cookies(signed_in) |> gate()
       assert view_page.status == 200
-      assert view_page.resp_body =~ ~s(action="/auth/logout")
+      assert view_page.resp_body =~ ~s(form="owner-sign-out-form")
       assert view_page.resp_body =~ ~s(href="/legal/about.html")
       refute view_page.resp_body =~ ~s(href="/legal/index.html")
       assert view_page.resp_body =~ ~s(href="/account")
@@ -395,9 +415,15 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     marker = get_session(page, "coffee_lab_owner")
     assert OwnerAccess.valid_marker?(marker, @mode)
 
+    scope = OwnerAccess.oidc_scope(@mode)
+    assert {:ok, another_browser} = issue_session(scope)
+
     sign_out = request("/auth/logout", :post) |> Plug.Test.recycle_cookies(signed_in)
     assert gate(sign_out).status == 403
     assert gate(put_req_header(sign_out, "origin", "https://evil.invalid")).status == 403
+    assert gate(put_req_header(sign_out, "origin", "null")).status == 403
+    assert {:ok, _digest} = OwnerSessions.authenticate(token, scope)
+    assert {:ok, _digest} = OwnerSessions.authenticate(another_browser, scope)
 
     signed_out = gate(put_req_header(sign_out, "origin", @origin))
     assert signed_out.status == 303
@@ -406,7 +432,8 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     assert signed_out.resp_cookies[@verification_flow].max_age == 0
     assert get_resp_header(signed_out, "location") == ["/auth/signed-out"]
     refute OwnerAccess.valid_marker?(marker, @mode)
-    assert :error = OwnerSessions.authenticate(token, OwnerAccess.oidc_scope(@mode))
+    assert :error = OwnerSessions.authenticate(token, scope)
+    assert {:ok, _digest} = OwnerSessions.authenticate(another_browser, scope)
 
     assert {:error, {:redirect, %{to: "/"}}} = render_click(view, "save_recipe", %{})
 

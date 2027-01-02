@@ -27,7 +27,7 @@ async function press(call, { x, y }, mobile) {
  * without reaching an external identity provider. The OIDC integration test
  * separately verifies that an authenticated response supplies this flag.
  */
-export async function assertOwnerNavigation({ call, evaluate, until, size, url }) {
+export async function assertOwnerNavigation({ call, evaluate, until, size, url, nativeLogout }) {
   const { identifier } = await call('Page.addScriptToEvaluateOnNewDocument', {
     source: `
       // Phoenix may patch the initial HTML before mounting the Studio hook.
@@ -41,6 +41,21 @@ export async function assertOwnerNavigation({ call, evaluate, until, size, url }
           return values;
         }
       });
+
+      // The packaged local-mode fixture has no OIDC controls in its root
+      // layout. Add the same stable native form that the OIDC root renders.
+      const observer = new MutationObserver(addOwnerForm);
+      observer.observe(document, { childList: true, subtree: true });
+      function addOwnerForm() {
+        if (!document.body) return;
+        observer.disconnect();
+        const form = document.createElement('form');
+        form.id = 'owner-sign-out-form';
+        form.method = 'post';
+        form.action = '/auth/logout';
+        form.hidden = true;
+        document.body.prepend(form);
+      }
     `
   });
 
@@ -51,6 +66,14 @@ export async function assertOwnerNavigation({ call, evaluate, until, size, url }
       'owner header mounted'
     );
     await until(() => evaluate("document.fonts.status === 'loaded'"), 'owner header fonts');
+    assert.ok(
+      await evaluate(`(() => {
+        const form = document.querySelector('#owner-sign-out-form');
+        const button = document.querySelector('.app-account-panel button');
+        return form.parentElement === document.body && button.form === form && !form.closest('#brew-studio');
+      })()`),
+      'logout form survives Studio hook destruction'
+    );
 
     for (const [width, height, mobile] of viewports) {
       await size(width, height, mobile);
@@ -177,6 +200,73 @@ export async function assertOwnerNavigation({ call, evaluate, until, size, url }
         label + ' Escape closes menu'
       );
     }
+
+    async function pressSelector(selector) {
+      const point = await evaluate(`(() => {
+        const { left, top, width, height } = document.querySelector('${selector}').getBoundingClientRect();
+        return { x: left + width / 2, y: top + height / 2 };
+      })()`);
+      await press(call, point, false);
+    }
+
+    async function openSignOut() {
+      if (!(await evaluate("document.querySelector('.app-utility-menu').open"))) {
+        await pressSelector('.app-utility-menu summary');
+      }
+      await until(
+        () => evaluate("document.querySelector('.app-utility-menu').open"),
+        'sign-out menu open'
+      );
+    }
+
+    // Do not cancel submit here. A real POST must survive LiveView's unload,
+    // including destruction of the Studio's Svelte subtree.
+    await openSignOut();
+    const expectedPost = [{ method: 'POST', origin: new URL(url).origin }];
+    assert.deepEqual(
+      await nativeLogout(() => pressSelector('.app-account-panel button')),
+      expectedPost,
+      'clean Studio completes one native POST'
+    );
+
+    await call('Page.navigate', { url });
+    await until(
+      () =>
+        evaluate("!!document.querySelector('#brew_coffee_g') && window.liveSocket.isConnected()"),
+      'editable Studio loaded'
+    );
+    await evaluate(`(() => {
+      const field = document.querySelector('#brew_coffee_g');
+      field.value = String(Number(field.value) + 1);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+
+    await openSignOut();
+    await pressSelector('.app-account-panel button');
+    await until(
+      () => evaluate("document.querySelector('#brew-leave-dialog')?.open"),
+      'unsaved draft guard opens'
+    );
+    await pressSelector('#brew-leave-stay');
+    await until(
+      () =>
+        evaluate(
+          "!document.querySelector('#brew-leave-dialog') && window.liveSocket.isConnected()"
+        ),
+      'Stay retains connected Studio without submitting'
+    );
+
+    await openSignOut();
+    await pressSelector('.app-account-panel button');
+    await until(
+      () => evaluate("document.querySelector('#brew-leave-dialog')?.open"),
+      'unsaved draft guard reopens'
+    );
+    assert.deepEqual(
+      await nativeLogout(() => pressSelector('#brew-leave-discard')),
+      expectedPost,
+      'Discard completes one native POST'
+    );
   } finally {
     await call('Page.removeScriptToEvaluateOnNewDocument', { identifier });
     await call('Emulation.setTouchEmulationEnabled', { enabled: false });

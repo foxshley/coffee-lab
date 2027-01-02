@@ -62,9 +62,9 @@
         </a>
         {#if ownerSignOut}
           <hr class="app-utility-divider" />
-          <form action="/auth/logout" method="post" class="app-account-panel">
-            <button type="submit">Sign out</button>
-          </form>
+          <div class="app-account-panel">
+            <button type="submit" form="owner-sign-out-form">Sign out</button>
+          </div>
         {/if}
       </div>
     </details>
