@@ -62,7 +62,10 @@ export function installLiveViewMotion(): void {
   window.addEventListener('phx:page-loading-stop', (event) => {
     const { kind, to } = (event as CustomEvent<NavigationDetail>).detail;
     if (kind !== 'redirect') return;
-    focusRouteHeading();
+
+    // LiveView dispatches the stop event before applying its join patch.
+    // Capture the new route's heading after that synchronous patch completes.
+    queueMicrotask(focusRouteHeading);
     if (!pending || pending.target !== to) return;
 
     const navigation = pending;
