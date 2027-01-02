@@ -414,6 +414,283 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
              401
   end
 
+  # Select an unavailable Ecto repo only for the calling process. The real
+  # sandbox session remains intact and can be revalidated after recovery.
+  defp with_unavailable_repo(fun) do
+    previous = Repo.put_dynamic_repo(:unavailable_owner_session_repo)
+
+    try do
+      fun.()
+    after
+      Repo.put_dynamic_repo(previous)
+    end
+  end
+
+  defp assert_session_unavailable(response) do
+    assert response.status == 503
+    assert response.halted
+    assert get_resp_header(response, "retry-after") == ["5"]
+    assert get_resp_header(response, "cache-control") == ["no-store"]
+    assert get_resp_header(response, "location") == []
+    assert get_resp_header(response, "set-cookie") == []
+    refute response.resp_body =~ "auth.example.invalid"
+  end
+
+  @tag :database
+  test "a temporary session lookup failure never restarts authentication", %{key: key} do
+    signed_in = sign_in(key)
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+    expiry = Repo.get!(OwnerSessions.Session, digest).expires_at
+    account = account_page(signed_in)
+
+    with_unavailable_repo(fn ->
+      assert {:error, :session_unavailable} = OwnerSessions.authenticate(token, scope)
+
+      for path <- ["/brew", "/recipes", "/account", "/auth/login", "/api/recipes/baseline"] do
+        request(path)
+        |> Plug.Test.recycle_cookies(signed_in)
+        |> gate()
+        |> assert_session_unavailable()
+      end
+
+      request("/live/websocket")
+      |> put_req_header("origin", @origin)
+      |> put_req_header("upgrade", "websocket")
+      |> Plug.Test.recycle_cookies(account)
+      |> gate()
+      |> assert_session_unavailable()
+
+      post_action(account, "/account/sign-out-all")
+      |> assert_session_unavailable()
+
+      request("/auth/logout", :post)
+      |> put_req_header("origin", @origin)
+      |> Plug.Test.recycle_cookies(account)
+      |> gate()
+      |> assert_session_unavailable()
+
+      # Anonymous session state remains distinguishable from a DB fault.
+      assert gate(request("/api/recipes/baseline")).status == 401
+      assert_session_unavailable(gate(request("/auth/login")))
+
+      assert gate(put_req_header(request("/recipes"), "origin", "https://evil.invalid")).status ==
+               403
+    end)
+
+    assert account_page(signed_in).status == 200
+    assert {:ok, ^digest} = OwnerSessions.authenticate(token, scope)
+    assert Repo.get!(OwnerSessions.Session, digest).expires_at == expiry
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+  end
+
+  @tag :database
+  test "a session outage after the front door rejects marker creation and account actions",
+       %{key: key} do
+    signed_in = sign_in(key)
+
+    authorized =
+      request("/account")
+      |> Plug.Test.recycle_cookies(signed_in)
+      |> OwnerAccess.authorize_request(@mode)
+
+    refute authorized.halted
+    assert is_binary(authorized.private[:coffee_lab_oidc_session])
+
+    with_unavailable_repo(fn ->
+      authorized
+      |> CoffeeLabWeb.Endpoint.call(CoffeeLabWeb.Endpoint.init([]))
+      |> assert_session_unavailable()
+
+      # Exercise the controller's independent revalidation, after the front
+      # door and browser pipeline have already authorized the request.
+      authorized
+      |> CoffeeLabWeb.AccountController.sign_out_all(%{})
+      |> assert_session_unavailable()
+    end)
+
+    assert account_page(signed_in).status == 200
+  end
+
+  @tag :database
+  test "sign-in callback preserves a previous session and flow when lookup is unavailable",
+       %{key: key} do
+    signed_in = sign_in(key)
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+
+    {pending, params} = start()
+    install_token(key, params)
+    Process.delete(:exchanged)
+
+    callback_request =
+      request("/auth/callback?code=test-code&state=#{params["state"]}")
+      |> put_req_header(
+        "cookie",
+        "#{@cookie}=#{token}; #{@flow}=#{pending.resp_cookies[@flow].value}"
+      )
+
+    with_unavailable_repo(fn ->
+      callback_request |> gate() |> assert_session_unavailable()
+      refute Process.get(:exchanged)
+
+      callback(pending, params["state"]) |> assert_session_unavailable()
+      refute Process.get(:exchanged)
+    end)
+
+    assert {:ok, ^digest} = OwnerSessions.authenticate(token, scope)
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+
+    completed = gate(callback_request)
+    assert completed.status == 303
+    assert completed.resp_cookies[@flow].max_age == 0
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+    assert :error = OwnerSessions.authenticate(token, scope)
+  end
+
+  @tag :database
+  test "a spent authorization code cannot force a callback retry after a session outage",
+       %{key: key} do
+    signed_in = sign_in(key)
+    token = signed_in.resp_cookies[@cookie].value
+    scope = OwnerAccess.oidc_scope(@mode)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+
+    {pending, params} = start()
+    install_token(key, params)
+
+    callback_request =
+      request("/auth/callback?code=test-code&state=#{params["state"]}")
+      |> put_req_header(
+        "cookie",
+        "#{@cookie}=#{token}; #{@flow}=#{pending.resp_cookies[@flow].value}"
+      )
+
+    # Simulate losing the database during the provider exchange. The
+    # authorization code is spent, but the old session must remain intact.
+    previous = Repo.get_dynamic_repo()
+
+    Process.put(:before_exchange, fn -> Repo.put_dynamic_repo(:unavailable_owner_session_repo) end)
+
+    response =
+      try do
+        gate(callback_request)
+      after
+        Repo.put_dynamic_repo(previous)
+        Process.delete(:before_exchange)
+      end
+
+    assert_session_unavailable(response)
+    assert Process.get(:code_used)
+    assert response.resp_body =~ ~s(href="/account")
+    assert response.resp_body =~ "Return to Account"
+    refute response.resp_body =~ "Refresh the page"
+
+    assert account_page(signed_in).status == 200
+    assert {:ok, ^digest} = OwnerSessions.authenticate(token, scope)
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+    assert gate(request("/account")).status == 303
+  end
+
+  @tag :database
+  test "passkey and password verification callbacks never call the provider during an outage",
+       %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    signed_in = sign_in(key)
+    account = account_page(signed_in)
+    {passkey_flow, passkey_params} = begin_passkey_check(account)
+    {verification_flow, verification_params} = begin_verification(account)
+    Process.delete(:exchanged)
+
+    with_unavailable_repo(fn ->
+      callback(passkey_flow, passkey_params["state"]) |> assert_session_unavailable()
+      callback(verification_flow, verification_params["state"]) |> assert_session_unavailable()
+      refute Process.get(:exchanged)
+      refute Process.get(:passkey_requests)
+    end)
+
+    assert account_page(signed_in).status == 200
+    assert Repo.aggregate(OwnerSessions.Session, :count) == 1
+  end
+
+  @tag :database
+  test "a disconnected or connected LiveView does not authorize work during a session outage",
+       %{key: key} do
+    signed_in = sign_in(key)
+    page = request("/brew") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    marker = get_session(page, "coffee_lab_owner")
+    scope = OwnerAccess.oidc_scope(@mode)
+
+    # The mount guard must not treat a valid signed marker as an expired
+    # credential just because it cannot reach the session store.
+    with_unavailable_repo(fn ->
+      assert {:halt, socket} =
+               OwnerAccess.on_mount(
+                 :ensure_owner,
+                 %{},
+                 %{"coffee_lab_owner" => marker, "owner_retry_path" => "/recipes"},
+                 %Phoenix.LiveView.Socket{}
+               )
+
+      assert {:redirect, %{to: "/recipes"}} = socket.redirected
+
+      assert {:halt, socket} =
+               OwnerAccess.on_mount(
+                 :ensure_owner,
+                 %{},
+                 %{"coffee_lab_owner" => marker, "owner_retry_path" => "//evil.invalid"},
+                 %Phoenix.LiveView.Socket{}
+               )
+
+      assert {:redirect, %{to: "/brew"}} = socket.redirected
+    end)
+
+    assert {:ok, view, _html} = live(page)
+
+    # Fault only the test LiveView process after it connected successfully.
+    :sys.replace_state(view.pid, fn state ->
+      Repo.put_dynamic_repo(:unavailable_owner_session_repo)
+      state
+    end)
+
+    assert {:error, {:redirect, %{to: "/brew"}}} = render_click(view, "save_recipe", %{})
+
+    assert {:ok, _digest} =
+             OwnerSessions.authenticate(signed_in.resp_cookies[@cookie].value, scope)
+
+    assert account_page(signed_in).status == 200
+  end
+
+  @tag :database
+  test "a LiveView navigation interrupted by session outage retries the protected route",
+       %{key: key} do
+    signed_in = sign_in(key)
+    page = request("/brew") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert {:ok, view, _html} = live(page)
+
+    :sys.replace_state(view.pid, fn state ->
+      Repo.put_dynamic_repo(:unavailable_owner_session_repo)
+      state
+    end)
+
+    assert {:error, {:redirect, %{to: "/brew/not-yet-loaded/1"}}} =
+             render_patch(view, "/brew/not-yet-loaded/1")
+  end
+
+  @tag :database
+  test "an authenticated LiveView fails closed when the configured access mode changes",
+       %{key: key} do
+    signed_in = sign_in(key)
+    page = request("/brew") |> Plug.Test.recycle_cookies(signed_in) |> gate()
+    assert {:ok, view, _html} = live(page)
+
+    Application.put_env(:coffee_lab, :web_access, :local)
+
+    assert {:error, {:redirect, %{to: "/"}}} = render_click(view, "save_recipe", %{})
+  end
+
   defp sign_in(key, changes \\ %{}) do
     {start, params} = start("/account")
     install_token(key, params, changes)

@@ -88,34 +88,40 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
 
   def authenticate(token, scope) when is_binary(token) and byte_size(token) == 43 do
     digest = hash(token)
-    if valid?(digest, scope), do: {:ok, digest}, else: :error
+
+    with :ok <- check(digest, scope), do: {:ok, digest}
   end
 
   def authenticate(_, _), do: :error
 
-  def valid?(digest, scope) when is_binary(digest) and byte_size(digest) == 32 do
+  @doc "Distinguish a rejected session from a session whose validity cannot be checked."
+  def check(digest, scope) when is_binary(digest) and byte_size(digest) == 32 do
     current_time = now()
 
-    Repo.exists?(
-      from s in Session,
-        where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current_time
-    )
+    if Repo.exists?(
+         from s in Session,
+           where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current_time
+       ),
+       do: :ok,
+       else: :error
   rescue
-    _ -> false
+    _ -> {:error, :session_unavailable}
   end
 
-  def valid?(_, _), do: false
+  def check(_, _), do: :error
+
+  def valid?(digest, scope), do: check(digest, scope) == :ok
 
   @doc "Check that an account lookup still belongs to the initiating session."
-  def valid_for_generation?(digest, scope, generation) do
+  def check_generation(digest, scope, generation) do
     case Repo.transaction(fn ->
-           lock_generation(scope).value == generation and valid?(digest, scope)
+           if lock_generation(scope).value == generation, do: check(digest, scope), else: :error
          end) do
-      {:ok, valid?} -> valid?
-      _ -> false
+      {:ok, result} -> result
+      {:error, _reason} -> {:error, :session_unavailable}
     end
   rescue
-    _ -> false
+    _ -> {:error, :session_unavailable}
   end
 
   @doc "Return the last successful passkey count or the most recent failed check."
@@ -290,7 +296,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
       _ -> :error
     end
   rescue
-    _ -> :error
+    _ -> {:error, :session_unavailable}
   end
 
   def logout_identity(_, _), do: :error
