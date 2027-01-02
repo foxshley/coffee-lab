@@ -159,8 +159,11 @@ defmodule CoffeeLabWeb.OIDCAccess do
       |> put_resp_cookie(@passkey_flow_cookie, cookie, cookie_options(@flow_age))
       |> redirect(url)
     else
+      # Another tab may already have started or completed the silent check.
+      # Return to the account instead of replacing its pending authorization.
+      {:error, :passkey_not_due} -> redirect(conn, "/account")
       {:error, :session_unavailable} -> session_unavailable(conn)
-      _ -> account_error(conn, 503, "Passkey status could not be checked. Please try again.")
+      _ -> account_error(conn, 503, "Passkey status could not be checked.")
     end
   end
 
@@ -260,7 +263,8 @@ defmodule CoffeeLabWeb.OIDCAccess do
              scope,
              generation,
              previous_digest,
-             user["reset_authorized_until"]
+             user["reset_authorized_until"],
+             user["recovery_email_verified"]
            ) do
       conn
       |> delete_resp_cookie(@flow_cookie, cookie_options(0))
@@ -282,11 +286,19 @@ defmodule CoffeeLabWeb.OIDCAccess do
          {:ok, ^digest} <- session(conn, access),
          true <- valid_callback_params?(conn),
          :ok <- OwnerSessions.claim_verification(digest, scope, generation, params.state),
-         {:ok, %{user: %{"sub" => subject, "reset_authorized_until" => %DateTime{} = expiry}}} <-
+         {:ok,
+          %{user: %{"sub" => subject, "reset_authorized_until" => %DateTime{} = expiry} = user}} <-
            OIDC.callback(settings, origin, params, conn.query_params, :password_verification),
          true <- subject == settings.owner_sub,
          {:ok, token} <-
-           OwnerSessions.complete_verification(digest, scope, generation, params.state, expiry) do
+           OwnerSessions.complete_verification(
+             digest,
+             scope,
+             generation,
+             params.state,
+             expiry,
+             user["recovery_email_verified"]
+           ) do
       # A newer verification may replace the cookie while this callback waits
       # for the provider. Only a successful session rotation consumes it.
       conn
