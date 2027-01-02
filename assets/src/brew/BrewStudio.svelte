@@ -236,8 +236,15 @@
   }
 
   function seek(seconds: number) {
-    clock?.seek(seconds);
+    if (!clock || !simulation) return;
+
+    clock.seek(seconds);
     running = false;
+
+    // Publish the selected sample before the renderer's next animation frame.
+    // Navigation can hand off the paused clock before that frame is drawn.
+    const selectedFrame = replayState(simulation, clock.position(performance.now()));
+    if (!selectedFrame.idle) frame = selectedFrame;
     scene?.wake();
   }
 

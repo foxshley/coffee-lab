@@ -1079,19 +1079,53 @@ try {
     await click('#brew-start');
     await until(() => loaded('#brew-play'), 'saved revision replay');
     await click('#brew-play');
-    await evaluate(`(() => {
-      const timeline = document.querySelector('#brew-timeline');
-      timeline.value = '${seconds}';
-      timeline.dispatchEvent(new Event('input', { bubbles: true }));
-    })()`);
+    const playbackFields =
+      "['#brew-time', '#brew-poured', '#brew-drained'].map(id => document.querySelector(id).textContent)";
+
+    // Establish the expected sample from a different displayed second.
+    await fill('#brew-timeline', '0');
+    await until(
+      () => evaluate("document.querySelector('#brew-time')?.textContent.startsWith('0:00 /')"),
+      'seek saved revision to start'
+    );
+    await fill('#brew-timeline', seconds);
     await until(
       () =>
         evaluate(`document.querySelector('#brew-time')?.textContent.startsWith('0:${seconds} /')`),
       'seek saved revision before direct navigation'
     );
-    const playback = await evaluate(
-      "['#brew-time', '#brew-poured', '#brew-drained'].map(id => document.querySelector(id).textContent)"
-    );
+    const playback = await evaluate(playbackFields);
+
+    if (seconds === 19) {
+      await until(
+        () =>
+          evaluate(
+            "!document.querySelector('#brew-scene').hidden || !document.querySelector('#brew-overhead-scene').hidden"
+          ),
+        'asynchronous renderer active for exact seek'
+      );
+      // A fractional seek can change drained water without changing the
+      // whole-second time label. Returning to the exact second must update
+      // the displayed sample before a replacement editor can take it over.
+      await fill('#brew-timeline', 19.9);
+      await until(async () => {
+        const fractional = await evaluate(playbackFields);
+        return fractional[0] === playback[0] && fractional[2] !== playback[2];
+      }, 'fractional seek within the same displayed second');
+
+      const exact = await evaluate(
+        `(async () => {
+        const timeline = document.querySelector('#brew-timeline');
+        timeline.value = '19';
+        timeline.dispatchEvent(new Event('input', { bubbles: true }));
+        // Flush the UI state without waiting for the next animation frame.
+        await Promise.resolve();
+        return ${playbackFields};
+      })()`,
+        true
+      );
+      assert.deepEqual(exact, playback, 'seek immediately publishes its exact modeled sample');
+    }
     await evaluate(`document.querySelector('#brew-studio').dataset.departing = 'true';
       location.hash = '#brew';`);
     await until(
