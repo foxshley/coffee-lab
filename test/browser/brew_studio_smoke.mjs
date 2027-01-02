@@ -444,6 +444,10 @@ try {
     () => evaluate("location.pathname === '/recipes' && !!document.querySelector('#brew-library')"),
     'recipe library route'
   );
+  await until(
+    () => evaluate("document.activeElement === document.querySelector('#brew-library h1')"),
+    'recipe library heading receives focus after the LiveView join patch'
+  );
   await assertSourceOffer(evaluate, 'server Recipes');
   await until(
     () => evaluate("document.title === 'Recipe library · Coffee Lab'"),
@@ -453,6 +457,10 @@ try {
 
   await click('a[href="/brew"]');
   await until(ready, 'studio returned from library');
+  await until(
+    () => evaluate("document.activeElement.id === 'brew-phase'"),
+    'Studio heading receives focus after the LiveView join patch'
+  );
   await until(
     () => evaluate("document.title === 'Brew Studio · Coffee Lab'"),
     'tab title: Brew Studio'

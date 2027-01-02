@@ -31,9 +31,20 @@ export function animateRouteEntry(): void {
 
 /** A client-side route change should reach the new page's main heading. */
 export function focusRouteHeading(): void {
+  const heading = document.querySelector<HTMLElement>('main h1');
+  const focusAtNavigation = document.activeElement;
+  if (!heading) return;
+
   requestAnimationFrame(() => {
-    const heading = document.querySelector<HTMLElement>('main h1');
-    if (!heading || heading.closest('[hidden]')) return;
+    // A delayed frame must not steal focus from a control the user has since
+    // opened, or from a newer route that has replaced this heading.
+    if (
+      document.activeElement !== focusAtNavigation ||
+      document.querySelector('main h1') !== heading ||
+      heading.closest('[hidden], [inert]')
+    )
+      return;
+
     if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
     heading.focus({ preventScroll: true });
   });

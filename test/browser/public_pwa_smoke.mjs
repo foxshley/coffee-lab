@@ -1626,7 +1626,19 @@ try {
   await evaluate("document.querySelector('#brew-save-details').open = true");
   await fill('#brew_title', 'Café Test');
   assert.equal(await evaluate("document.querySelector('#brew-new-slug').value"), '');
-  await click('#brew-save-new');
+  // Programmatic click does not focus the control like keyboard activation.
+  // Exercise the drawer's focus-restoration contract from a focused Save button.
+  assert.equal(
+    await evaluate(`(() => {
+      const save = document.querySelector('#brew-save-new');
+      save.focus();
+      const focused = document.activeElement === save;
+      save.click();
+      return focused;
+    })()`),
+    true,
+    'save initiated from a focused drawer control'
+  );
   await until(
     () =>
       evaluate("document.querySelector('#brew-save-toast')?.textContent.includes('Revision 1')"),
