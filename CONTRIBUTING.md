@@ -120,11 +120,15 @@ images in `docs/images/`. Use sample data and remove personal information.
 | `lib/coffee_lab/mcp/` | MCP transport, tool definitions and authorization |
 | `assets/src/brew/` | Studio, recipe contracts, water simulation and rendering |
 | `assets/src/timer/` | Actual brew timer and log recovery |
+| `assets/src/public/` | Offline web app and transactional browser storage |
+| `assets/src/navigation/` | Shared navigation and transitions |
 | `deploy/` | Configuration, deployment targets and host operations |
 
-Keep Coffee Lab a modular monolith. HTTP, LiveView and MCP share the same
-domain logic. Do not duplicate the recipe validation rules in each interface
-or bypass the owning context to write its tables.
+Keep Coffee Lab a modular monolith. Server HTTP, LiveView and MCP use the
+owning domain contexts for validation and writes. The offline app needs
+TypeScript validation independently of the server. Keep the Elixir and
+TypeScript implementations aligned with the recipe contract rather than
+duplicating rules in individual interfaces.
 
 Keep pure calculations separate from filesystem, network and database
 operations. A simulation should be repeatable from the same inputs. Use a
@@ -132,10 +136,16 @@ component or existing context before adding new layers. Introduce an abstraction
 when it removes real duplication or makes a contract easier to test, not because
 another design pattern might be useful later.
 
-LiveView owns recipe persistence and authorization. The studio and timer mount
-Svelte components in separate client-owned regions. Keep UI markup in Svelte
-components and editable data in typed state, never in DOM attributes. Hooks
-translate server events and unmount the components on navigation.
+The Phoenix domain contexts own server persistence. The owner web-access
+boundary and LiveView guards enforce web authorization, while MCP enforces
+its own scoped authorization. The studio and timer mount shared Svelte
+components in client-owned regions. Keep markup in the appropriate Svelte
+or HEEx component and editable data in typed state, not DOM attributes.
+Hooks translate server events and release resources on unmount.
+
+The offline app stores recipe revisions and brew observations in IndexedDB.
+Use its transactional storage adapter for library writes rather than
+accessing localStorage directly. Preserve migration and backup compatibility.
 
 The water solver is independent of the browser and both renderers. Renderer
 modules own canvas resources and animation scheduling, but do not alter the

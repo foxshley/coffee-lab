@@ -1,36 +1,71 @@
-# Coffee Lab contributor guide
+# Working on Coffee Lab
 
-The [contribution guide](CONTRIBUTING.md) defines the coding style, examples,
-architecture boundaries and review expectations for all contributors.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for coding conventions and the
+[development guide](docs/development.md) for setup and tests. Keep changes
+focused and preserve unrelated work.
 
-## Code
+## Architecture
 
-- Keep the Phoenix app a modular monolith. Put recipe validation and database
-  writes in `CoffeeLab.Recipes`. HTTP, LiveView and MCP call that context. They
-  must not duplicate its rules or write directly to its tables.
-- Never overwrite a saved recipe revision. Append a revision using the expected
-  revision number. Use grams, degrees Celsius and seconds. Store unknown facts
-  as null. Keep simulation assumptions separate from measurements.
-- Keep the water model, 3D renderer and LiveView transport separate. Browser
-  playback must be deterministic. Test mass conservation, parameter bounds,
-  seeking and non-WebGL fallback. Do not predict TDS.
-- Use Phoenix verified routes and function components. Reuse existing layout,
-  form components and assets. Give each client-managed LiveView hook a unique ID
-  and release its resources when destroyed.
-- Use the project PostgreSQL service in `compose.yaml`. Tests without a database
-  do not replace persistence tests.
-- Keep local services on loopback by default. Production access requires authenticated, explicitly configured routes.
-  Never log or commit credentials.
+- Keep Phoenix a modular monolith. `CoffeeLab.Recipes`, `CoffeeLab.Brews`
+  and `CoffeeLab.Catalog` own their respective database writes.
+  HTTP, LiveView and MCP use the owning context.
+- Align `lib/coffee_lab/recipes/contract.ex` and TypeScript validation in
+  `assets/src/brew/domain/` with the [recipe contract](docs/recipe-contract.md).
+  Avoid per-interface duplication.
+- Use existing Svelte and HEEx components, typed editable state, verified routes
+  and theme tokens in `assets/css/theme.css`. Give LiveView hooks unique IDs.
+  Limit hooks to transport and lifecycle management.
+- Separate the deterministic solver, playback and 2D/3D renderers.
+  Renderers cannot alter modeled mass or time. Preserve non-WebGL fallback,
+  release resources and test mass conservation, parameter bounds and seeking.
 
-## Deployment and testing
+## Data integrity
 
-- Use the versioned builder, installer, systemd units and deployment runbook.
-  Do not patch running processes or disable hardware protections.
-- Run `scripts/check.sh --fixtures` and, with a disposable database, the full
-  suite. Record exclusions. Test actual devices and the target host before
-  declaring production readiness.
+- Preserve immutable revisions, expected revision checks, request IDs and
+  retry receipts. Observations retain their original recipe identity.
+  Keep Trash recoverable, unknown values null and quantities in their declared
+  units and precision. Never round values to force validation.
+- Offline recipe and journal writes use `withLibraryStorage` in
+  `assets/src/public/library-storage.ts`. IndexedDB is authoritative.
+  Preserve transactions, migration and backup compatibility.
+  Never write library records directly to localStorage.
+- Preserve draft navigation decisions and the same paused replay when navigating
+  between Studio, Recipes and Timer. Honor explicit new drafts, discards, resets
+  and revision changes.
+- Keep measured results separate from simulation assumptions. The current
+  [water model](docs/physics.md) is not calibrated to predict extraction or TDS.
 
-## Documentation
+## Code and operational safety
 
-Keep the relevant usage and architecture guides current. Historical reports and
-test evidence belong in the ignored `docs/_archive/` directory.
+- Follow existing conventions and formatters. Keep responsibilities cohesive.
+  Use descriptive names, blank lines separating validation, computation and side
+  effects, and comments explaining reasons and invariants. Fix root causes
+  rather than layering workarounds.
+- Default to loopback. Owner web access and scoped MCP bearer authorization
+  are separate boundaries. Preserve their checks, including owner-session revocation.
+- Use synthetic fixtures and versioned deployment tools. Never expose private
+  data or credentials in commits, demo builds, screenshots, logs or artifacts.
+  Preserve hardware protections, dependency pins, license notices and
+  corresponding-source links. Do not patch running processes. Production changes
+  and release tags require maintainer approval.
+
+## Verification
+
+- For code changes, run `scripts/check.sh --style` and `scripts/check.sh --fixtures`
+  as applicable. Fixtures exclude database-tagged tests. Bare `mix test` can
+  create or migrate its test database on development PostgreSQL port 55432.
+  Server persistence, authentication and concurrency changes require
+  `scripts/check.sh --full` with explicit disposable database port and password,
+  never a real library.
+- For offline concurrency, build the offline app and run
+  `node test/browser/public_storage_lock_smoke.mjs`. Test affected entry points
+  in both builds when changing shared behavior and relevant auth/MCP boundaries.
+  Verify deployment changes on target hosts. Report results and exclusions.
+  Stop only temporary services started for the task.
+- Target `staging` with regular pull requests and require CI before promotion.
+  Release tags are a separate maintainer action.
+
+Update relevant tests, contracts and guides. Keep prose plain and technical,
+examples generic and free from development-conversation references.
+Curated images belong in `docs/images/`, temporary evidence in
+the ignored `docs/_archive/`.
