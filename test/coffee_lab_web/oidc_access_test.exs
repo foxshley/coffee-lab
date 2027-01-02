@@ -861,6 +861,305 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     |> gate()
   end
 
+  defp browser_sign_in(key, user_agent) do
+    {start, params} = start("/account")
+    install_token(key, params)
+
+    request("/auth/callback?code=test-code&state=#{URI.encode_www_form(params["state"])}")
+    |> put_req_header("user-agent", user_agent)
+    |> Plug.Test.recycle_cookies(start)
+    |> gate()
+  end
+
+  defp browser_reference(page, label) do
+    html = LazyHTML.from_document(page.resp_body)
+
+    selector =
+      ~s|.account-browser-row:has(button[aria-label$="(#{label})"]) input[name="browser_reference"]|
+
+    [reference] = html |> LazyHTML.query(selector) |> LazyHTML.attribute("value")
+    reference
+  end
+
+  @tag :database
+  test "account lists only active owner browser sessions and signs out one remote browser", %{
+    key: key
+  } do
+    alias CoffeeLabWeb.OwnerBrowserReference
+    scope = OwnerAccess.oidc_scope(@mode)
+    current = browser_sign_in(key, "Mozilla/5.0 (Macintosh) Chrome/159 secret-device-name")
+    remote = browser_sign_in(key, "Mozilla/5.0 (Android) Firefox/159 secret-mobile-name")
+    current_token = current.resp_cookies[@cookie].value
+    remote_token = remote.resp_cookies[@cookie].value
+    assert {:ok, current_digest} = OwnerSessions.authenticate(current_token, scope)
+    assert {:ok, remote_digest} = OwnerSessions.authenticate(remote_token, scope)
+    assert {:ok, legacy} = issue_session(scope)
+    assert {:ok, legacy_digest} = OwnerSessions.authenticate(legacy, scope)
+    assert {:ok, other} = issue_session(:crypto.hash(:sha256, "other owner scope"))
+    assert {:ok, expired} = issue_session(scope)
+    assert {:ok, expired_digest} = OwnerSessions.authenticate(expired, scope)
+
+    Repo.update_all(from(s in OwnerSessions.Session, where: s.token_hash == ^legacy_digest),
+      set: [browser_id: legacy_digest, started_at: nil, last_active_at: nil]
+    )
+
+    Repo.update_all(from(s in OwnerSessions.Session, where: s.token_hash == ^expired_digest),
+      set: [
+        expires_at: DateTime.utc_now() |> DateTime.add(-1, :second) |> DateTime.truncate(:second)
+      ]
+    )
+
+    account = account_page(current)
+    assert account.status == 200
+    assert account.resp_body =~ "Chrome · macOS"
+    assert account.resp_body =~ "Firefox · Android"
+    assert account.resp_body =~ "This browser"
+    assert account.resp_body =~ "Unknown browser"
+    assert account.resp_body =~ "Signed in</dt><dd>Unknown"
+    html = LazyHTML.from_document(account.resp_body)
+    assert Enum.count(LazyHTML.query(html, ".account-browser-row")) == 3
+
+    assert Enum.count(
+             LazyHTML.query(html, ~s(.account-browser-row button[form="owner-sign-out-form"]))
+           ) == 1
+
+    assert Enum.count(LazyHTML.query(html, ~s(form[action="/account/sign-out-browser"]))) == 2
+    refute account.resp_body =~ "secret-device-name"
+    refute account.resp_body =~ "secret-mobile-name"
+    refute inspect(Repo.get!(OwnerSessions.Session, current_digest)) =~ "secret-device-name"
+    refute account.resp_body =~ Base.url_encode64(legacy_digest, padding: false)
+    assert {:ok, remote_id} = OwnerSessions.browser_identity(remote_digest, scope)
+    refute account.resp_body =~ Base.url_encode64(remote_id, padding: false)
+    reference = browser_reference(account, "Firefox · Android")
+    params = %{"browser_reference" => reference}
+
+    assert Phoenix.Logger.filter_values(
+             Map.merge(params, %{"password" => "fixture", "token" => "fixture"})
+           ) == %{
+             "browser_reference" => "[FILTERED]",
+             "password" => "[FILTERED]",
+             "token" => "[FILTERED]"
+           }
+
+    assert gate(request("/account/sign-out-browser", :post) |> put_req_header("origin", @origin)).status ==
+             401
+
+    assert post_action(account, "/account/sign-out-browser", params, "https://evil.invalid").status ==
+             403
+
+    assert_raise Plug.CSRFProtection.InvalidCSRFTokenError, fn ->
+      request("/account/sign-out-browser", :post)
+      |> put_req_header("origin", @origin)
+      |> Plug.Test.recycle_cookies(account)
+      |> gate()
+    end
+
+    assert post_action(account, "/account/sign-out-browser", %{
+             "browser_reference" => reference <> "x"
+           }).status ==
+             403
+
+    self =
+      OwnerBrowserReference.issue(
+        scope,
+        current_digest,
+        Repo.get!(OwnerSessions.Session, current_digest).browser_id
+      )
+
+    assert post_action(account, "/account/sign-out-browser", %{"browser_reference" => self}).status ==
+             403
+
+    foreign =
+      OwnerBrowserReference.issue(
+        :crypto.hash(:sha256, "other owner scope"),
+        current_digest,
+        remote_id
+      )
+
+    assert post_action(account, "/account/sign-out-browser", %{"browser_reference" => foreign}).status ==
+             403
+
+    assert post_action(account_page(remote), "/account/sign-out-browser", params).status == 403
+    assert OwnerSessions.valid?(remote_digest, scope)
+
+    # An authentic but expired reference for this actor is a recoverable
+    # navigation, while another actor/scope or malformed payload stays denied.
+    past = System.system_time(:second) - 901
+
+    expired_reference =
+      Phoenix.Token.encrypt(
+        CoffeeLabWeb.Endpoint,
+        "coffee-lab:web-browser-revoke:v1",
+        {scope, current_digest, remote_id},
+        signed_at: past
+      )
+
+    expired_response =
+      post_action(account, "/account/sign-out-browser", %{
+        "browser_reference" => expired_reference
+      })
+
+    assert expired_response.status == 303
+    assert get_resp_header(expired_response, "location") == ["/account"]
+    assert account_page(expired_response).resp_body =~ "Session list expired. Try again."
+
+    foreign_expired =
+      Phoenix.Token.encrypt(
+        CoffeeLabWeb.Endpoint,
+        "coffee-lab:web-browser-revoke:v1",
+        {scope, remote_digest, remote_id},
+        signed_at: past
+      )
+
+    assert post_action(account, "/account/sign-out-browser", %{
+             "browser_reference" => foreign_expired
+           }).status ==
+             403
+
+    assert OwnerSessions.valid?(remote_digest, scope)
+
+    remote_page = request("/brew") |> Plug.Test.recycle_cookies(remote) |> gate()
+    assert {:ok, remote_live, _html} = live(remote_page)
+    assert {:ok, current_live, _html} = live(account)
+    response = post_action(account, "/account/sign-out-browser", params)
+    assert response.status == 303
+    assert get_resp_header(response, "location") == ["/account"]
+    refute Map.has_key?(response.resp_cookies, @cookie)
+    assert_redirect(remote_live, "/auth/signed-out")
+    assert has_element?(current_live, "#coffee-account")
+    refute OwnerSessions.valid?(remote_digest, scope)
+    assert OwnerSessions.valid?(current_digest, scope)
+    assert OwnerSessions.valid?(legacy_digest, scope)
+
+    assert {:ok, _} =
+             OwnerSessions.authenticate(other, :crypto.hash(:sha256, "other owner scope"))
+
+    assert account_page(remote).status == 303
+    refute account_page(current).resp_body =~ "Firefox · Android"
+    assert post_action(account, "/account/sign-out-browser", params).status == 303
+    assert OwnerSessions.valid?(current_digest, scope)
+  end
+
+  @tag :database
+  test "browser list is bounded, activity is throttled and preserves expiry", %{key: key} do
+    scope = OwnerAccess.oidc_scope(@mode)
+    current = browser_sign_in(key, "Mozilla/5.0 (Windows NT 10.0) Edg/159")
+    assert {:ok, digest} = OwnerSessions.authenticate(current.resp_cookies[@cookie].value, scope)
+    initial = Repo.get!(OwnerSessions.Session, digest)
+    stale = DateTime.utc_now() |> DateTime.add(-301, :second) |> DateTime.truncate(:second)
+
+    Repo.update_all(from(s in OwnerSessions.Session, where: s.token_hash == ^digest),
+      set: [last_active_at: stale]
+    )
+
+    for _ <- 1..21, do: assert({:ok, _} = issue_session(scope))
+    account = account_page(current)
+    updated = Repo.get!(OwnerSessions.Session, digest)
+    assert DateTime.compare(updated.last_active_at, stale) == :gt
+    assert updated.expires_at == initial.expires_at
+    assert updated.started_at == initial.started_at
+    assert account.resp_body =~ "Showing up to 20 active browsers"
+
+    action_labels =
+      account.resp_body
+      |> LazyHTML.from_document()
+      |> LazyHTML.query(".account-browser-row form button")
+      |> LazyHTML.attribute("aria-label")
+
+    assert length(action_labels) == 19
+    assert length(Enum.uniq(action_labels)) == 19
+    assert "Sign out browser 2 (Unknown browser)" in action_labels
+
+    assert {:ok, {[%{current: true, browser: "Edge", operating_system: "Windows"} | rest], true}} =
+             OwnerSessions.list_browsers(digest, scope)
+
+    assert length(rest) == 19
+    assert account_page(current).status == 200
+    assert Repo.get!(OwnerSessions.Session, digest).last_active_at == updated.last_active_at
+    assert :error = OwnerSessions.check_activity(digest, :crypto.hash(:sha256, "other scope"))
+  end
+
+  @tag :database
+  test "remote revocation serializes with verification rotation and rejects stale actors", %{
+    key: key
+  } do
+    alias CoffeeLabWeb.OwnerBrowserReference
+    scope = OwnerAccess.oidc_scope(@mode)
+    current = browser_sign_in(key, "Mozilla/5.0 (Macintosh) Chrome/159")
+    target = browser_sign_in(key, "Mozilla/5.0 (Android) Firefox/159")
+
+    assert {:ok, actor_digest} =
+             OwnerSessions.authenticate(current.resp_cookies[@cookie].value, scope)
+
+    assert {:ok, target_digest} =
+             OwnerSessions.authenticate(target.resp_cookies[@cookie].value, scope)
+
+    target_record = Repo.get!(OwnerSessions.Session, target_digest)
+    reference = browser_reference(account_page(current), "Firefox · Android")
+    assert {:ok, target_id} = OwnerBrowserReference.resolve(reference, scope, actor_digest)
+    assert target_id == target_record.browser_id
+    assert {:ok, generation} = OwnerSessions.generation(scope)
+    expiry = DateTime.utc_now() |> DateTime.add(120, :second) |> DateTime.truncate(:second)
+
+    assert :ok =
+             OwnerSessions.begin_verification(
+               target_digest,
+               scope,
+               generation,
+               "target-verification"
+             )
+
+    assert :ok =
+             OwnerSessions.claim_verification(
+               target_digest,
+               scope,
+               generation,
+               "target-verification"
+             )
+
+    assert {:ok, rotated} =
+             OwnerSessions.complete_verification(
+               target_digest,
+               scope,
+               generation,
+               "target-verification",
+               expiry,
+               true
+             )
+
+    assert {:ok, rotated_digest} = OwnerSessions.authenticate(rotated, scope)
+    rotated_record = Repo.get!(OwnerSessions.Session, rotated_digest)
+    assert rotated_record.browser_id == target_record.browser_id
+    assert rotated_record.browser == target_record.browser
+    assert rotated_record.operating_system == target_record.operating_system
+    assert rotated_record.started_at == target_record.started_at
+    assert rotated_record.last_active_at == target_record.last_active_at
+    assert {:ok, :ok} = OwnerSessions.revoke_other_browser(actor_digest, scope, target_id)
+    refute OwnerSessions.valid?(rotated_digest, scope)
+
+    assert {:ok, pending} = issue_session(scope)
+    assert {:ok, pending_digest} = OwnerSessions.authenticate(pending, scope)
+    assert {:ok, pending_id} = OwnerSessions.browser_identity(pending_digest, scope)
+    assert :ok = OwnerSessions.begin_verification(pending_digest, scope, generation, "pending")
+    assert :ok = OwnerSessions.claim_verification(pending_digest, scope, generation, "pending")
+    assert {:ok, :ok} = OwnerSessions.revoke_other_browser(actor_digest, scope, pending_id)
+
+    assert {:error, :invalid_session} =
+             OwnerSessions.complete_verification(
+               pending_digest,
+               scope,
+               generation,
+               "pending",
+               expiry,
+               true
+             )
+
+    assert :ok = OwnerSessions.revoke_all(actor_digest, scope)
+
+    assert {:error, :invalid_session} =
+             OwnerSessions.revoke_other_browser(actor_digest, scope, target_id)
+  end
+
   @tag :database
   test "configured recovery uses the pinned email, requires CSRF and fresh owner proof, and revokes every app session",
        %{key: key} do

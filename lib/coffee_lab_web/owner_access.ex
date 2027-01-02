@@ -74,7 +74,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
         if conn.private[:coffee_lab_web_verified] == verified_scope(access) do
           digest = conn.private[:coffee_lab_oidc_session]
 
-          case OwnerSessions.check(digest, oidc_scope(access)) do
+          case OwnerSessions.check_activity(digest, oidc_scope(access)) do
             :ok ->
               token = Phoenix.Token.sign(Endpoint, @oidc_salt, {oidc_scope(access), digest})
 
@@ -260,6 +260,25 @@ defmodule CoffeeLabWeb.OwnerAccess do
   def disconnect_oidc_sessions(scope),
     do: Endpoint.broadcast(oidc_socket_id(scope), "disconnect", %{})
 
+  def disconnect_oidc_browser(scope, browser_id) do
+    Phoenix.PubSub.broadcast(
+      CoffeeLab.PubSub,
+      browser_topic(scope, browser_id),
+      :owner_browser_revoked
+    )
+  end
+
+  # This topic is private server-side state, not a browser credential or
+  # a public identifier. Legacy IDs may have been derived from token hashes.
+  defp browser_topic(scope, browser_id) do
+    secret = Endpoint.config(:secret_key_base)
+
+    digest =
+      :crypto.mac(:hmac, :sha256, secret, :erlang.term_to_binary({:browser, scope, browser_id}))
+
+    "coffee_lab_browser:" <> Base.url_encode64(digest, padding: false)
+  end
+
   defp oidc_socket_id(scope), do: "coffee_lab_owner:" <> Base.url_encode64(scope, padding: false)
 
   defp marker_key({:demo, _, _, _}), do: @demo_marker
@@ -309,12 +328,16 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   def valid_marker?(_, _), do: false
 
-  defp verified_oidc_digest(token, access) do
+  defp verified_oidc_digest(token, access, track_activity \\ false) do
     expected = oidc_scope(access)
 
     with {:ok, {^expected, digest}} <-
            Phoenix.Token.verify(Endpoint, @oidc_salt, token, max_age: OwnerSessions.lifetime()),
-         :ok <- OwnerSessions.check(digest, expected) do
+         :ok <-
+           if(track_activity,
+             do: OwnerSessions.check_activity(digest, expected),
+             else: OwnerSessions.check(digest, expected)
+           ) do
       {:ok, digest}
     else
       {:error, :session_unavailable} = error -> error
@@ -337,22 +360,22 @@ defmodule CoffeeLabWeb.OwnerAccess do
             OwnerRetryRoute.from_session(session["owner_retry_path"])
           )
 
-        case check_marker(token, access) do
-          :ok ->
-            {:cont,
+        with :ok <- check_marker(token, access),
+             {:ok, socket} <- subscribe_browser(socket, token, access) do
+          {:cont,
+           socket
+           |> attach_hook(:owner_event, :handle_event, fn _, _, socket ->
+             continuing_owner(socket, token)
+           end)
+           |> attach_hook(:owner_navigation, :handle_params, fn _, uri, socket ->
              socket
-             |> attach_hook(:owner_event, :handle_event, fn _, _, socket ->
-               continuing_owner(socket, token)
-             end)
-             |> attach_hook(:owner_navigation, :handle_params, fn _, uri, socket ->
-               socket
-               |> Phoenix.LiveView.put_private(
-                 :owner_retry_path,
-                 OwnerRetryRoute.from_navigation(uri)
-               )
-               |> continuing_owner(token)
-             end)}
-
+             |> Phoenix.LiveView.put_private(
+               :owner_retry_path,
+               OwnerRetryRoute.from_navigation(uri)
+             )
+             |> continuing_owner(token)
+           end)}
+        else
           :error ->
             {:halt, redirect(socket, to: "/")}
 
@@ -365,8 +388,30 @@ defmodule CoffeeLabWeb.OwnerAccess do
     end
   end
 
+  defp subscribe_browser(socket, token, {:cloud, _, _, %{method: :oidc}} = access) do
+    if Phoenix.LiveView.connected?(socket) do
+      scope = oidc_scope(access)
+
+      with {:ok, digest} <- verified_oidc_digest(token, access),
+           {:ok, browser_id} <- OwnerSessions.browser_identity(digest, scope),
+           :ok <- Phoenix.PubSub.subscribe(CoffeeLab.PubSub, browser_topic(scope, browser_id)),
+           # Close the race between reading the identity and subscribing.
+           :ok <- OwnerSessions.check(digest, scope) do
+        {:ok,
+         attach_hook(socket, :browser_revoked, :handle_info, fn
+           :owner_browser_revoked, socket -> {:halt, redirect(socket, to: "/auth/signed-out")}
+           _, socket -> {:cont, socket}
+         end)}
+      end
+    else
+      {:ok, socket}
+    end
+  end
+
+  defp subscribe_browser(socket, _, _), do: {:ok, socket}
+
   defp check_marker(token, {:cloud, _, _, %{method: :oidc}} = access) do
-    case verified_oidc_digest(token, access) do
+    case verified_oidc_digest(token, access, true) do
       {:ok, _digest} -> :ok
       error -> error
     end

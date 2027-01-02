@@ -3,7 +3,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   import Plug.Conn
 
-  alias CoffeeLab.WebAuth.{OIDC, OwnerSessions, PasskeyStatus, PasswordReset}
+  alias CoffeeLab.WebAuth.{BrowserProfile, OIDC, OwnerSessions, PasskeyStatus, PasswordReset}
   alias CoffeeLabWeb.{Endpoint, OwnerAccess}
 
   @cookie "__Host-coffee_lab_oidc"
@@ -264,7 +264,8 @@ defmodule CoffeeLabWeb.OIDCAccess do
              generation,
              previous_digest,
              user["reset_authorized_until"],
-             user["recovery_email_verified"]
+             user["recovery_email_verified"],
+             BrowserProfile.from_headers(get_req_header(conn, "user-agent"))
            ) do
       conn
       |> delete_resp_cookie(@flow_cookie, cookie_options(0))

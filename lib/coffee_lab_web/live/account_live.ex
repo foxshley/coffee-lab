@@ -3,7 +3,7 @@ defmodule CoffeeLabWeb.AccountLive do
   use CoffeeLabWeb, :live_view
 
   alias CoffeeLab.WebAuth.{OwnerSessions, PasskeyStatus, PasswordReset}
-  alias CoffeeLabWeb.OwnerAccess
+  alias CoffeeLabWeb.{OwnerAccess, OwnerBrowserReference}
 
   @impl true
   def mount(_params, session, socket) do
@@ -27,7 +27,8 @@ defmodule CoffeeLabWeb.AccountLive do
              if(enabled, do: OwnerSessions.recovery_email_verified(digest, scope)),
            passkey_status_enabled: passkey_enabled,
            passkey_status: passkey_status,
-           refresh_passkeys: refresh_due
+           refresh_passkeys: refresh_due,
+           browser_sessions: browser_sessions(digest, scope)
          )}
 
       :error ->
@@ -37,6 +38,34 @@ defmodule CoffeeLabWeb.AccountLive do
         {:ok, OwnerAccess.retry_owner(socket)}
     end
   end
+
+  defp browser_sessions(digest, scope) do
+    case OwnerSessions.list_browsers(digest, scope) do
+      {:ok, {browsers, truncated}} ->
+        sessions =
+          browsers
+          |> Enum.with_index(1)
+          |> Enum.map(fn {browser, number} ->
+            reference =
+              unless browser.current, do: OwnerBrowserReference.issue(scope, digest, browser.id)
+
+            browser |> Map.delete(:id) |> Map.merge(%{reference: reference, number: number})
+          end)
+
+        {:ok, sessions, truncated}
+
+      _ ->
+        :unavailable
+    end
+  end
+
+  defp browser_label(%{browser: nil, operating_system: nil}), do: "Unknown browser"
+  defp browser_label(%{browser: browser, operating_system: nil}), do: browser
+  defp browser_label(%{browser: nil, operating_system: os}), do: "Unknown browser · #{os}"
+  defp browser_label(%{browser: browser, operating_system: os}), do: "#{browser} · #{os}"
+
+  defp session_time(nil), do: "Unknown"
+  defp session_time(%DateTime{} = time), do: Calendar.strftime(time, "%d %b %Y, %H:%M UTC")
 
   defp passkey_summary({:checked, 0, _, _}), do: "No passkeys registered."
   defp passkey_summary({:checked, 1, _, _}), do: "1 passkey registered."

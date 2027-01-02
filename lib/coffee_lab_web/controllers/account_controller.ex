@@ -3,7 +3,7 @@ defmodule CoffeeLabWeb.AccountController do
   use CoffeeLabWeb, :controller
 
   alias CoffeeLab.WebAuth.{OwnerSessions, PasskeyStatus, PasswordReset}
-  alias CoffeeLabWeb.{OIDCAccess, OwnerAccess}
+  alias CoffeeLabWeb.{OIDCAccess, OwnerAccess, OwnerBrowserReference}
 
   def verify(conn, _params) do
     case authorized(conn) do
@@ -46,6 +46,36 @@ defmodule CoffeeLabWeb.AccountController do
         OIDCAccess.session_unavailable(conn)
     end
   end
+
+  def sign_out_browser(conn, %{"browser_reference" => reference}) do
+    with {:ok, _access, _settings, scope, digest} <- authorized(conn),
+         {:ok, target} <- OwnerBrowserReference.resolve(reference, scope, digest),
+         {:ok, :ok} <- OwnerSessions.revoke_other_browser(digest, scope, target) do
+      OwnerAccess.disconnect_oidc_browser(scope, target)
+
+      conn
+      |> put_flash(:info, "Browser signed out.")
+      |> account_redirect()
+    else
+      {:error, :session_unavailable} ->
+        OIDCAccess.session_unavailable(conn)
+
+      {:error, :expired} ->
+        conn
+        |> put_flash(:error, "Session list expired. Try again.")
+        |> account_redirect()
+
+      {:error, :target_not_active} ->
+        conn
+        |> put_flash(:error, "That browser session is no longer active.")
+        |> account_redirect()
+
+      _ ->
+        unavailable(conn)
+    end
+  end
+
+  def sign_out_browser(conn, _params), do: unavailable(conn)
 
   def sign_out_all(conn, _params) do
     with {:ok, _access, _settings, scope, digest} <- authorized(conn),

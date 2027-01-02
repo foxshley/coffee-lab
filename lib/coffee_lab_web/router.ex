@@ -24,6 +24,7 @@ defmodule CoffeeLabWeb.Router do
     post "/account/verify", AccountController, :verify
     post "/account/passkey-status", AccountController, :passkey_status
     post "/account/password-reset", AccountController, :password_reset
+    post "/account/sign-out-browser", AccountController, :sign_out_browser
     post "/account/sign-out-all", AccountController, :sign_out_all
 
     live_session :owner,

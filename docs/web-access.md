@@ -155,6 +155,19 @@ fresh ID-token claims in staging before enabling recovery on a production
 deployment. If the provider does not return the required claims, use Forgot
 password in the provider sign-in flow.
 
+### Browser sessions
+
+Account lists up to 20 active Coffee Lab browser sessions, with the current
+browser first. Browser and operating system labels come from the sign-in
+request and are not a verified device identity. Existing sessions may have
+unknown details. Coffee Lab records activity at most every five minutes and
+never extends expiry based on activity. Raw user agents, IP addresses and
+location are not stored as session metadata.
+
+Sign out another browser to revoke its Coffee Lab session without ending the
+current one. Sign out all browsers revokes every session in the owner scope.
+These actions do not sign the owner out of Auth0 or remove saved recipes.
+
 ### Passkey status (optional)
 
 Passkeys remain managed by Auth0 Universal Login. The provider may offer
