@@ -1,7 +1,5 @@
-/* Keep navigation on the compositor. No large slides or blur over the 3D scene. */
-@view-transition {
-  navigation: auto;
-}
+/* Only explicit in-app route transitions use snapshots. Full-document navigation,
+   including sign-out, must not carry an authenticated page into the next document. */
 
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-old(root) {

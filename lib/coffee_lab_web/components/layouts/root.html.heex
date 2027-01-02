@@ -38,6 +38,14 @@
     </script>
   </head>
   <body>
+    <form
+      :if={CoffeeLabWeb.OwnerAccess.oidc_enabled?()}
+      id="owner-sign-out-form"
+      method="post"
+      action="/auth/logout"
+      hidden
+    >
+    </form>
     {@inner_content}
   </body>
 </html>

@@ -8,31 +8,17 @@
     </header>
 
     <div class="account-content">
-      <section class="library-card account-card" aria-labelledby="account-session">
-        <div class="account-session-row">
-          <div>
-            <h2 id="account-session">Current session</h2>
-            <p>Signed in</p>
-          </div>
-          <form method="post" action="/auth/logout">
-            <button type="submit" class="library-button library-quiet">Sign out</button>
-          </form>
-        </div>
-      </section>
-
       <section class="library-card account-card" aria-labelledby="account-security">
         <h2 id="account-security">Sign-in &amp; security</h2>
         <div :if={@reset_enabled} class="account-setting">
           <div>
             <h3>Password recovery</h3>
-            <p>Send a recovery link to your account email.</p>
-            <p :if={!@reset_ready} class="library-note">
-              A recent sign-in can authorize recovery. You may need to sign in again.
-              You can also use Forgot password during sign-in.
-            </p>
+            <p id="recovery-email">{@recovery_email}</p>
+            <p class="library-note">{email_verification(@recovery_email_verified)}</p>
+            <p :if={!@reset_ready} class="library-note">You may need to verify your identity.</p>
           </div>
           <.form :if={!@reset_ready} for={%{}} action={~p"/account/verify"} method="post">
-            <button type="submit" class="library-button">Verify to reset password</button>
+            <button type="submit" class="library-button">Reset password</button>
           </.form>
           <.form :if={@reset_ready} for={%{}} action={~p"/account/password-reset"} method="post">
             <button
@@ -49,17 +35,41 @@
             <h3>Passkeys</h3>
             <p :if={@passkey_status_enabled}>{passkey_summary(@passkey_status)}</p>
             <p :if={!@passkey_status_enabled}>Enrollment status is not available here.</p>
+            <p :if={stale_passkey_count(@passkey_status)} class="library-note">
+              Previous result: {stale_passkey_count(@passkey_status)}
+            </p>
             <p
-              :if={@passkey_status_enabled && passkey_checked_at(@passkey_status)}
+              :if={@passkey_status_enabled && passkey_verified_at(@passkey_status)}
               class="library-note"
             >
-              Last checked
-              <time datetime={DateTime.to_iso8601(passkey_checked_at(@passkey_status))}>
-                {Calendar.strftime(passkey_checked_at(@passkey_status), "%d %b %Y, %H:%M UTC")}
+              Last verified
+              <time datetime={DateTime.to_iso8601(passkey_verified_at(@passkey_status))}>
+                {session_time(passkey_verified_at(@passkey_status))}
               </time>
             </p>
-            <p :if={@passkey_status_enabled} class="library-note">
-              Checking passkeys may require signing in or granting permission.
+            <ul
+              :if={passkey_details(@passkey_status) != []}
+              class="library-note"
+              aria-label={
+                if stale_passkey_count(@passkey_status),
+                  do: "Previously verified passkeys",
+                  else: "Verified passkeys"
+              }
+            >
+              <li :for={{details, number} <- passkey_details(@passkey_status)}>
+                <span>Passkey {number}</span>
+                <span :if={details["device_type"]}> · {device_type(details["device_type"])}</span>
+                <span :if={details["created_on"]}> · Registered {details["created_on"]}</span>
+              </li>
+            </ul>
+            <p
+              :if={@passkey_status_enabled && passkey_attempted_at(@passkey_status)}
+              class="library-note"
+            >
+              Last attempted
+              <time datetime={DateTime.to_iso8601(passkey_attempted_at(@passkey_status))}>
+                {session_time(passkey_attempted_at(@passkey_status))}
+              </time>
             </p>
             <p class="library-note">
               Use a saved passkey when signing in. If you do not have one, the sign-in provider may
@@ -69,24 +79,100 @@
               To recover your password, choose Forgot password during sign-in.
             </p>
           </div>
-          <.form
-            :if={@passkey_status_enabled}
-            for={%{}}
+          <form
+            :if={@refresh_passkeys}
+            id="account-passkey-refresh"
             action={~p"/account/passkey-status"}
             method="post"
+            phx-hook=".SilentPasskeyRefresh"
+            hidden
           >
-            <button type="submit" class="library-button">
-              {if @passkey_status == :unknown, do: "Check passkeys", else: "Check again"}
-            </button>
-          </.form>
+            <input
+              type="hidden"
+              name="_csrf_token"
+              value={Plug.CSRFProtection.get_csrf_token_for(~p"/account/passkey-status")}
+            />
+          </form>
+          <script :type={Phoenix.LiveView.ColocatedHook} name=".SilentPasskeyRefresh">
+            export default {
+              mounted() {
+                // A native same-origin POST uses Phoenix's CSRF protection.
+                // The server reserves the lookup before navigating to Auth0.
+                this.el.requestSubmit()
+              }
+            }
+          </script>
         </div>
-        <div class="account-setting">
-          <div>
-            <h3>Browser sessions</h3>
-            <p>
-              Sign out on every browser and device using Coffee Lab. Your saved recipes remain.
+      </section>
+
+      <section class="library-card account-card" aria-labelledby="account-session">
+        <h2 id="account-session">Browser sessions</h2>
+        <p>
+          Active Coffee Lab sign-ins. Browser details are reported by the browser. Signing out here does not end your identity provider session.
+        </p>
+        <%= case @browser_sessions do %>
+          <% {:ok, sessions, truncated} -> %>
+            <ul class="account-browser-list">
+              <li :for={browser <- sessions} class="account-browser-row">
+                <div>
+                  <h3>{browser_label(browser)}</h3>
+                  <p :if={browser.current} class="account-current-browser">This browser</p>
+                  <p :if={!browser.current} class="library-note">Browser {browser.number}</p>
+                  <dl class="account-browser-meta library-note">
+                    <div>
+                      <dt>Signed in</dt><dd>{session_time(browser.started_at)}</dd>
+                    </div>
+                    <div>
+                      <dt>Last active</dt><dd>{session_time(browser.last_active_at)}</dd>
+                    </div>
+                    <div>
+                      <dt>Expires</dt><dd>{session_time(browser.expires_at)}</dd>
+                    </div>
+                  </dl>
+                </div>
+                <button
+                  :if={browser.current}
+                  type="submit"
+                  form="owner-sign-out-form"
+                  class="library-button library-quiet"
+                >
+                  Sign out
+                </button>
+                <.form
+                  :if={!browser.current}
+                  for={%{}}
+                  action={~p"/account/sign-out-browser"}
+                  method="post"
+                >
+                  <input type="hidden" name="browser_reference" value={browser.reference} />
+                  <button
+                    type="submit"
+                    class="library-button library-quiet"
+                    data-confirm={"Sign out browser #{browser.number} (#{browser_label(browser)})? That Coffee Lab session will end. You will remain signed in."}
+                    aria-label={"Sign out browser #{browser.number} (#{browser_label(browser)})"}
+                  >
+                    Sign out
+                  </button>
+                </.form>
+              </li>
+            </ul>
+            <p :if={truncated} class="library-note">
+              Showing up to 20 active browsers. Sign out all browsers to end every session.
             </p>
-          </div>
+          <% :unavailable -> %>
+            <div class="account-session-row">
+              <p>Browser session list unavailable.</p>
+              <button
+                type="submit"
+                form="owner-sign-out-form"
+                class="library-button library-quiet"
+              >
+                Sign out
+              </button>
+            </div>
+        <% end %>
+        <div class="account-setting">
+          <p>End all Coffee Lab sessions. Your saved recipes remain.</p>
           <.form for={%{}} action={~p"/account/sign-out-all"} method="post">
             <button
               type="submit"

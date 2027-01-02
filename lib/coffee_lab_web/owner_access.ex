@@ -7,7 +7,7 @@ defmodule CoffeeLabWeb.OwnerAccess do
   import Plug.Conn
   import Phoenix.LiveView, only: [attach_hook: 4, redirect: 2]
   alias CoffeeLab.WebAuth.OwnerSessions
-  alias CoffeeLabWeb.{CloudAccess, Endpoint}
+  alias CoffeeLabWeb.{CloudAccess, Endpoint, OIDCAccess, OwnerRetryRoute}
 
   @behaviour Plug
   @marker "coffee_lab_owner"
@@ -74,14 +74,19 @@ defmodule CoffeeLabWeb.OwnerAccess do
         if conn.private[:coffee_lab_web_verified] == verified_scope(access) do
           digest = conn.private[:coffee_lab_oidc_session]
 
-          if OwnerSessions.valid?(digest, oidc_scope(access)) do
-            token = Phoenix.Token.sign(Endpoint, @oidc_salt, {oidc_scope(access), digest})
+          case OwnerSessions.check_activity(digest, oidc_scope(access)) do
+            :ok ->
+              token = Phoenix.Token.sign(Endpoint, @oidc_salt, {oidc_scope(access), digest})
 
-            conn
-            |> put_session(@marker, token)
-            |> put_session(:live_socket_id, oidc_socket_id(oidc_scope(access)))
-          else
-            forbidden(conn)
+              conn
+              |> put_session(@marker, token)
+              |> put_session(:live_socket_id, oidc_socket_id(oidc_scope(access)))
+
+            :error ->
+              forbidden(conn)
+
+            {:error, :session_unavailable} ->
+              OIDCAccess.session_unavailable(conn)
           end
         else
           forbidden(conn)
@@ -247,12 +252,32 @@ defmodule CoffeeLabWeb.OwnerAccess do
          {:ok, digest} <- verified_oidc_digest(token, access) do
       {:ok, settings, oidc_scope(access), digest}
     else
+      {:error, :session_unavailable} = error -> error
       _ -> :error
     end
   end
 
   def disconnect_oidc_sessions(scope),
     do: Endpoint.broadcast(oidc_socket_id(scope), "disconnect", %{})
+
+  def disconnect_oidc_browser(scope, browser_id) do
+    Phoenix.PubSub.broadcast(
+      CoffeeLab.PubSub,
+      browser_topic(scope, browser_id),
+      :owner_browser_revoked
+    )
+  end
+
+  # This topic is private server-side state, not a browser credential or
+  # a public identifier. Legacy IDs may have been derived from token hashes.
+  defp browser_topic(scope, browser_id) do
+    secret = Endpoint.config(:secret_key_base)
+
+    digest =
+      :crypto.mac(:hmac, :sha256, secret, :erlang.term_to_binary({:browser, scope, browser_id}))
+
+    "coffee_lab_browser:" <> Base.url_encode64(digest, padding: false)
+  end
 
   defp oidc_socket_id(scope), do: "coffee_lab_owner:" <> Base.url_encode64(scope, padding: false)
 
@@ -303,34 +328,59 @@ defmodule CoffeeLabWeb.OwnerAccess do
 
   def valid_marker?(_, _), do: false
 
-  defp verified_oidc_digest(token, access) do
+  defp verified_oidc_digest(token, access, track_activity \\ false) do
     expected = oidc_scope(access)
 
     with {:ok, {^expected, digest}} <-
            Phoenix.Token.verify(Endpoint, @oidc_salt, token, max_age: OwnerSessions.lifetime()),
-         true <- OwnerSessions.valid?(digest, expected) do
+         :ok <-
+           if(track_activity,
+             do: OwnerSessions.check_activity(digest, expected),
+             else: OwnerSessions.check(digest, expected)
+           ) do
       {:ok, digest}
     else
+      {:error, :session_unavailable} = error -> error
       _ -> :error
     end
   end
+
+  @doc "Capture the initial browser route in the signed LiveView session."
+  def owner_live_session(conn), do: %{"owner_retry_path" => OwnerRetryRoute.from_request(conn)}
 
   def on_mount(:ensure_owner, _params, session, socket) do
     case mode() do
       access when elem(access, 0) in [:owner_proxy, :demo, :cloud] ->
         token = session[marker_key(access)]
 
-        if valid_marker?(token, access) do
+        socket =
+          Phoenix.LiveView.put_private(
+            socket,
+            :owner_retry_path,
+            OwnerRetryRoute.from_session(session["owner_retry_path"])
+          )
+
+        with :ok <- check_marker(token, access),
+             {:ok, socket} <- subscribe_browser(socket, token, access) do
           {:cont,
            socket
            |> attach_hook(:owner_event, :handle_event, fn _, _, socket ->
              continuing_owner(socket, token)
            end)
-           |> attach_hook(:owner_navigation, :handle_params, fn _, _, socket ->
-             continuing_owner(socket, token)
+           |> attach_hook(:owner_navigation, :handle_params, fn _, uri, socket ->
+             socket
+             |> Phoenix.LiveView.put_private(
+               :owner_retry_path,
+               OwnerRetryRoute.from_navigation(uri)
+             )
+             |> continuing_owner(token)
            end)}
         else
-          {:halt, redirect(socket, to: "/")}
+          :error ->
+            {:halt, redirect(socket, to: "/")}
+
+          {:error, :session_unavailable} ->
+            {:halt, retry_owner(socket)}
         end
 
       _ ->
@@ -338,18 +388,55 @@ defmodule CoffeeLabWeb.OwnerAccess do
     end
   end
 
+  defp subscribe_browser(socket, token, {:cloud, _, _, %{method: :oidc}} = access) do
+    if Phoenix.LiveView.connected?(socket) do
+      scope = oidc_scope(access)
+
+      with {:ok, digest} <- verified_oidc_digest(token, access),
+           {:ok, browser_id} <- OwnerSessions.browser_identity(digest, scope),
+           :ok <- Phoenix.PubSub.subscribe(CoffeeLab.PubSub, browser_topic(scope, browser_id)),
+           # Close the race between reading the identity and subscribing.
+           :ok <- OwnerSessions.check(digest, scope) do
+        {:ok,
+         attach_hook(socket, :browser_revoked, :handle_info, fn
+           :owner_browser_revoked, socket -> {:halt, redirect(socket, to: "/auth/signed-out")}
+           _, socket -> {:cont, socket}
+         end)}
+      end
+    else
+      {:ok, socket}
+    end
+  end
+
+  defp subscribe_browser(socket, _, _), do: {:ok, socket}
+
+  defp check_marker(token, {:cloud, _, _, %{method: :oidc}} = access) do
+    case verified_oidc_digest(token, access, true) do
+      {:ok, _digest} -> :ok
+      error -> error
+    end
+  end
+
+  defp check_marker(token, access), do: if(valid_marker?(token, access), do: :ok, else: :error)
+
   # Revalidate even within a connected LiveView when navigating or mutating.
   # A full browser reload obtains a new marker through the authenticated front
   # door. A changed configuration or expired token can never authorize events.
   defp continuing_owner(socket, token) do
     case mode() do
       access when elem(access, 0) in [:owner_proxy, :demo, :cloud] ->
-        if valid_marker?(token, access),
-          do: {:cont, socket},
-          else: {:halt, redirect(socket, to: "/")}
+        case check_marker(token, access) do
+          :ok -> {:cont, socket}
+          :error -> {:halt, redirect(socket, to: "/")}
+          {:error, :session_unavailable} -> {:halt, retry_owner(socket)}
+        end
 
       _ ->
         {:halt, redirect(socket, to: "/")}
     end
   end
+
+  @doc "Reload the protected page after a failed session check, never replay a mutation."
+  def retry_owner(socket),
+    do: redirect(socket, to: OwnerRetryRoute.from_session(socket.private[:owner_retry_path]))
 end

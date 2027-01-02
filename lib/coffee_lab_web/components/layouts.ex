@@ -122,9 +122,9 @@ defmodule CoffeeLabWeb.Layouts do
             >About</a>
             <%= if CoffeeLabWeb.OwnerAccess.oidc_enabled?() do %>
               <hr class="app-utility-divider" />
-              <form method="post" action="/auth/logout" class="app-account-panel">
-                <button type="submit">Sign out</button>
-              </form>
+              <div class="app-account-panel">
+                <button type="submit" form="owner-sign-out-form">Sign out</button>
+              </div>
             <% end %>
           </div>
         </details>

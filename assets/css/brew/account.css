@@ -46,9 +46,69 @@
   min-height: 44px;
 }
 
+/* Separate session identity from quiet, consistently aligned metadata. */
+.account-browser-list {
+  list-style: none;
+  margin: var(--brew-space-lg) 0 0;
+  padding: 0;
+}
+
+.account-browser-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--brew-space-md);
+  border-top: 1px solid var(--brew-line);
+  padding: var(--brew-space-md) 0;
+}
+
+.account-browser-row h3 {
+  margin: 0;
+  color: var(--brew-ink);
+  font-weight: 600;
+}
+
+.account-current-browser {
+  color: var(--brew-ink);
+  font-weight: 600;
+}
+
+.account-browser-meta {
+  display: grid;
+  gap: var(--brew-space-xs);
+  margin-top: var(--brew-space-sm);
+}
+
+.account-browser-meta > div {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+  gap: var(--brew-space-sm);
+}
+
+.account-browser-meta dd {
+  margin: 0;
+}
+
+.account-browser-row .library-button {
+  min-height: 44px;
+}
+
+/* Personal session actions are secondary, not destructive primary controls. */
+.account-browser-row .library-quiet,
+.account-session-row .library-quiet {
+  min-width: 104px;
+  border-color: var(--brew-line-strong);
+}
+
 @media (max-width: 600px) {
-  .account-setting {
+  .account-setting,
+  .account-browser-row {
     grid-template-columns: 1fr;
     align-items: start;
+  }
+
+  .account-browser-row > button,
+  .account-browser-row > form {
+    justify-self: start;
   }
 }

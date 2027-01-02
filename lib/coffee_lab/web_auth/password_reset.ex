@@ -15,6 +15,15 @@ defmodule CoffeeLab.WebAuth.PasswordReset do
 
   def enabled?(_), do: false
 
+  # Only signed, typed claims for the pinned recovery address can report
+  # verification status. Missing or mismatched claims remain unknown.
+  def email_verified(%{email: email}, %{"email" => claim, "email_verified" => verified})
+      when is_binary(email) and is_binary(claim) and is_boolean(verified) do
+    if String.downcase(claim) == String.downcase(email), do: verified
+  end
+
+  def email_verified(_, _), do: nil
+
   # The verified ID token must name the configured email as well as the already
   # validated subject. An unverified mailbox is allowed: the reset link itself
   # requires control of that pinned address. No email is retained in the session.

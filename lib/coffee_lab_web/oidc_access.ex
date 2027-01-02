@@ -3,7 +3,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   import Plug.Conn
 
-  alias CoffeeLab.WebAuth.{OIDC, OwnerSessions, PasskeyStatus, PasswordReset}
+  alias CoffeeLab.WebAuth.{BrowserProfile, OIDC, OwnerSessions, PasskeyStatus, PasswordReset}
   alias CoffeeLabWeb.{Endpoint, OwnerAccess}
 
   @cookie "__Host-coffee_lab_oidc"
@@ -54,6 +54,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
     case session(conn, access) do
       {:ok, _digest} -> redirect(conn, "/brew")
       :error -> begin_login(conn, settings, origin, access)
+      {:error, :session_unavailable} -> session_unavailable(conn)
     end
   end
 
@@ -87,6 +88,9 @@ defmodule CoffeeLabWeb.OIDCAccess do
         else
           conn |> send_resp(401, "Sign-in required") |> halt()
         end
+
+      {:error, :session_unavailable} ->
+        session_unavailable(conn)
     end
   end
 
@@ -114,6 +118,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
       |> put_resp_cookie(@verification_cookie, cookie, cookie_options(@flow_age))
       |> redirect(url)
     else
+      {:error, :session_unavailable} -> session_unavailable(conn)
       _ -> recovery_error(conn, 503, "Password verification could not start. Please try again.")
     end
   end
@@ -131,8 +136,8 @@ defmodule CoffeeLabWeb.OIDCAccess do
       |> put_resp_cookie(@flow_cookie, cookie, cookie_options(@flow_age))
       |> redirect(url)
     else
-      {:error, _reason} ->
-        login_error(conn, 503, "Sign-in is temporarily unavailable.")
+      {:error, :session_unavailable} -> session_unavailable(conn)
+      {:error, _reason} -> login_error(conn, 503, "Sign-in is temporarily unavailable.")
     end
   end
 
@@ -143,7 +148,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
     with true <- PasskeyStatus.enabled?(settings),
          {:ok, digest} <- session(conn |> fetch_cookies(), access),
          {:ok, generation} <- OwnerSessions.generation(scope),
-         true <- OwnerSessions.valid_for_generation?(digest, scope, generation),
+         :ok <- OwnerSessions.check_generation(digest, scope, generation),
          {:ok, %{url: url, session_params: params}} <-
            OIDC.authorize_url(settings, origin, :passkey_status),
          :ok <- OwnerSessions.begin_passkey_check(digest, scope, generation, params.state) do
@@ -154,7 +159,11 @@ defmodule CoffeeLabWeb.OIDCAccess do
       |> put_resp_cookie(@passkey_flow_cookie, cookie, cookie_options(@flow_age))
       |> redirect(url)
     else
-      _ -> account_error(conn, 503, "Passkey status could not be checked. Please try again.")
+      # Another tab may already have started or completed the silent check.
+      # Return to the account instead of replacing its pending authorization.
+      {:error, :passkey_not_due} -> redirect(conn, "/account")
+      {:error, :session_unavailable} -> session_unavailable(conn)
+      _ -> account_error(conn, 503, "Passkey status could not be checked.")
     end
   end
 
@@ -178,7 +187,6 @@ defmodule CoffeeLabWeb.OIDCAccess do
       case {matching_sign_in(conn, scope, state), matching_passkey_check(conn, scope, state),
             matching_verification(conn, scope, state)} do
         {{:ok, generation, params, target}, :error, :error} ->
-          conn = delete_resp_cookie(conn, @flow_cookie, cookie_options(0))
           sign_in_callback(conn, settings, origin, access, scope, generation, params, target)
 
         {:error, {:ok, generation, digest, params}, :error} ->
@@ -245,6 +253,8 @@ defmodule CoffeeLabWeb.OIDCAccess do
   defp sign_in_callback(conn, settings, origin, access, scope, generation, params, target) do
     with true <- valid_flow?(generation, params),
          true <- valid_callback_params?(conn),
+         {:ok, previous_digest} <- previous_digest(conn, access),
+         {:ok, ^generation} <- OwnerSessions.generation(scope),
          {:ok, %{user: %{"sub" => subject} = user}} <-
            OIDC.callback(settings, origin, params, conn.query_params),
          true <- subject == settings.owner_sub,
@@ -252,14 +262,23 @@ defmodule CoffeeLabWeb.OIDCAccess do
            OwnerSessions.issue(
              scope,
              generation,
-             previous_digest(conn, access),
-             user["reset_authorized_until"]
+             previous_digest,
+             user["reset_authorized_until"],
+             user["recovery_email_verified"],
+             BrowserProfile.from_headers(get_req_header(conn, "user-agent"))
            ) do
       conn
+      |> delete_resp_cookie(@flow_cookie, cookie_options(0))
       |> put_resp_cookie(@cookie, token, cookie_options(OwnerSessions.lifetime()))
       |> redirect(target)
     else
-      _ -> login_error(conn, 403, "Sign-in could not be completed.")
+      {:error, :session_unavailable} ->
+        session_unavailable(conn)
+
+      _ ->
+        conn
+        |> delete_resp_cookie(@flow_cookie, cookie_options(0))
+        |> login_error(403, "Sign-in could not be completed.")
     end
   end
 
@@ -268,11 +287,19 @@ defmodule CoffeeLabWeb.OIDCAccess do
          {:ok, ^digest} <- session(conn, access),
          true <- valid_callback_params?(conn),
          :ok <- OwnerSessions.claim_verification(digest, scope, generation, params.state),
-         {:ok, %{user: %{"sub" => subject, "reset_authorized_until" => %DateTime{} = expiry}}} <-
+         {:ok,
+          %{user: %{"sub" => subject, "reset_authorized_until" => %DateTime{} = expiry} = user}} <-
            OIDC.callback(settings, origin, params, conn.query_params, :password_verification),
          true <- subject == settings.owner_sub,
          {:ok, token} <-
-           OwnerSessions.complete_verification(digest, scope, generation, params.state, expiry) do
+           OwnerSessions.complete_verification(
+             digest,
+             scope,
+             generation,
+             params.state,
+             expiry,
+             user["recovery_email_verified"]
+           ) do
       # A newer verification may replace the cookie while this callback waits
       # for the provider. Only a successful session rotation consumes it.
       conn
@@ -280,6 +307,9 @@ defmodule CoffeeLabWeb.OIDCAccess do
       |> put_resp_cookie(@cookie, token, cookie_options(OwnerSessions.lifetime()))
       |> redirect("/account")
     else
+      {:error, :session_unavailable} ->
+        session_unavailable(conn)
+
       _ ->
         recovery_error(
           conn,
@@ -293,16 +323,15 @@ defmodule CoffeeLabWeb.OIDCAccess do
     with true <- PasskeyStatus.enabled?(settings),
          true <- valid_flow?(generation, params),
          {:ok, ^digest} <- session(conn, access),
-         true <- OwnerSessions.valid_for_generation?(digest, scope, generation),
+         :ok <- OwnerSessions.check_generation(digest, scope, generation),
          true <- valid_status_response?(conn, params.state),
-         :ok <- OwnerSessions.claim_passkey_check(digest, scope, generation, params.state) do
-      result = read_passkey_status(conn, settings, origin, scope, generation, digest, params)
-
-      case OwnerSessions.save_passkey_status(digest, scope, generation, params.state, result) do
-        :ok -> redirect(conn, "/account")
-        _ -> account_error(conn, 403, "Account verification could not be completed.")
-      end
+         :ok <- OwnerSessions.claim_passkey_check(digest, scope, generation, params.state),
+         {:ok, result} <-
+           read_passkey_status(conn, settings, origin, scope, generation, digest, params),
+         :ok <- OwnerSessions.save_passkey_status(digest, scope, generation, params.state, result) do
+      redirect(conn, "/account")
     else
+      {:error, :session_unavailable} -> session_unavailable(conn)
       _ -> account_error(conn, 403, "Account verification could not be completed.")
     end
   end
@@ -312,10 +341,11 @@ defmodule CoffeeLabWeb.OIDCAccess do
          {:ok, %{user: %{"sub" => subject}, token: token}} <-
            OIDC.callback(settings, origin, params, conn.query_params, :passkey_status),
          true <- subject == settings.owner_sub,
-         true <- OwnerSessions.valid_for_generation?(digest, scope, generation) do
-      PasskeyStatus.fetch(settings, token)
+         :ok <- OwnerSessions.check_generation(digest, scope, generation) do
+      {:ok, PasskeyStatus.fetch(settings, token)}
     else
-      _ -> :unavailable
+      {:error, :session_unavailable} = error -> error
+      _ -> {:ok, :unavailable}
     end
   end
 
@@ -368,6 +398,7 @@ defmodule CoffeeLabWeb.OIDCAccess do
       |> clear_browser_session()
       |> redirect("/auth/signed-out")
     else
+      {:error, :session_unavailable} -> session_unavailable(conn)
       _ -> login_error(conn, 401, "Sign-out could not be completed.")
     end
   end
@@ -387,8 +418,40 @@ defmodule CoffeeLabWeb.OIDCAccess do
 
   defp previous_digest(conn, access) do
     case session(conn, access) do
-      {:ok, digest} -> digest
-      :error -> nil
+      {:ok, digest} -> {:ok, digest}
+      :error -> {:ok, nil}
+      {:error, :session_unavailable} = error -> error
+    end
+  end
+
+  @doc "Fail closed without invalidating an existing browser session."
+  def session_unavailable(conn) do
+    conn =
+      conn
+      |> put_resp_header("cache-control", "no-store")
+      |> put_resp_header("retry-after", "5")
+
+    if conn.request_path == "/auth/callback" do
+      # An exchanged authorization code cannot be replayed. Reenter through
+      # the ordinary session gate rather than refreshing the callback URL.
+      page(
+        conn,
+        503,
+        "Temporarily unavailable",
+        "Coffee Lab could not check your session. Return to Account to try again.",
+        {"/account", "Return to Account"}
+      )
+    else
+      message =
+        if conn.method in ["GET", "HEAD"],
+          do: "Coffee Lab is temporarily unavailable. Refresh the page in a moment.",
+          else:
+            "Coffee Lab is temporarily unavailable. Return to the previous page and try again."
+
+      conn
+      |> put_resp_content_type("text/plain")
+      |> send_resp(503, message)
+      |> halt()
     end
   end
 

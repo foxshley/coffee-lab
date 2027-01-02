@@ -236,8 +236,15 @@
   }
 
   function seek(seconds: number) {
-    clock?.seek(seconds);
+    if (!clock || !simulation) return;
+
+    clock.seek(seconds);
     running = false;
+
+    // Publish the selected sample before the renderer's next animation frame.
+    // Navigation can hand off the paused clock before that frame is drawn.
+    const selectedFrame = replayState(simulation, clock.position(performance.now()));
+    if (!selectedFrame.idle) frame = selectedFrame;
     scene?.wake();
   }
 
@@ -350,6 +357,13 @@
     event.stopImmediatePropagation();
   }
 
+  function guardSignOut(event: SubmitEvent) {
+    if (event.defaultPrevented || !(event.currentTarget instanceof HTMLFormElement)) return;
+
+    const form = event.currentTarget;
+    if (guardNavigation(() => form.requestSubmit())) event.preventDefault();
+  }
+
   function guardLiveHistory(event: Event) {
     const { pop, direction } = (event as CustomEvent<{ pop: boolean; direction: string }>).detail;
     if (!pop) return;
@@ -459,12 +473,21 @@
     document.addEventListener('click', guardLink, true);
     if (!localLibrary) window.addEventListener('phx:before-navigate', guardLiveHistory);
 
+    // The native form belongs to the static root layout, so LiveView cannot
+    // detach it by unmounting this Studio before the browser submits it.
+    const signOutForm =
+      ownerSignOut && !localLibrary
+        ? document.querySelector<HTMLFormElement>('#owner-sign-out-form')
+        : null;
+    signOutForm?.addEventListener('submit', guardSignOut);
+
     return () => {
       handoffPlayback();
       abort.abort();
       saver.dispose();
       document.removeEventListener('click', guardLink, true);
       window.removeEventListener('phx:before-navigate', guardLiveHistory);
+      signOutForm?.removeEventListener('submit', guardSignOut);
     };
   });
 </script>

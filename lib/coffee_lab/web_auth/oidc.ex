@@ -33,7 +33,9 @@ defmodule CoffeeLab.WebAuth.OIDC do
       {:ok,
        %{
          "sub" => claims["sub"],
-         "reset_authorized_until" => reset_expiry(config, claims)
+         "reset_authorized_until" => reset_expiry(config, claims),
+         "recovery_email_verified" =>
+           PasswordReset.email_verified(Keyword.get(config, :password_reset), claims)
        }}
     else
       _ -> {:error, :invalid_identity}
@@ -102,7 +104,8 @@ defmodule CoffeeLab.WebAuth.OIDC do
   defp authorization_params(settings, :passkey_status) do
     [
       audience: settings.issuer <> "me/",
-      scope: "read:me:authentication_methods"
+      scope: "read:me:authentication_methods",
+      prompt: "none"
     ]
   end
 
