@@ -3,6 +3,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
 
   import Ecto.Query
   alias CoffeeLab.Repo
+  alias CoffeeLab.WebAuth.PasskeySnapshot
 
   @lifetime 7 * 24 * 60 * 60
   @reset_cooldown 15 * 60
@@ -27,6 +28,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
       field :passkey_count, :integer
       field :passkey_summaries, {:array, :map}
       field :passkey_checked_at, :utc_datetime
+      field :passkey_verified_snapshot, :map
       field :passkey_check_hash, :binary
       field :passkey_check_claimed, :boolean, default: false
       field :verification_hash, :binary
@@ -262,21 +264,17 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
     _ -> {:error, :session_unavailable}
   end
 
-  @doc "Return the latest verified passkey summary and whether a silent refresh is due."
+  @doc "Return the latest passkey status and whether a silent refresh is due."
   def passkey_snapshot(digest, scope) do
     case Repo.one(
-           from s in Session,
-             where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^now(),
-             select: {s.passkey_count, s.passkey_summaries, s.passkey_checked_at}
+           from s in active_session(digest, scope, now()),
+             select:
+               {s.passkey_count, s.passkey_summaries, s.passkey_checked_at,
+                s.passkey_verified_snapshot}
          ) do
-      {count, summaries, %DateTime{} = checked_at} when is_integer(count) ->
-        {{:checked, count, summaries || [], checked_at}, refresh_due?(checked_at)}
-
-      {nil, _, %DateTime{} = checked_at} ->
-        {{:unavailable, checked_at}, refresh_due?(checked_at)}
-
-      {nil, _, nil} ->
-        {:unknown, true}
+      {count, summaries, attempted_at, verified_snapshot} ->
+        {PasskeySnapshot.status(count, summaries, attempted_at, verified_snapshot),
+         is_nil(attempted_at) or refresh_due?(attempted_at)}
 
       _ ->
         {:unknown, false}
@@ -311,18 +309,34 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
       scope,
       generation,
       fn query ->
-        Repo.update_all(
-          from(s in query,
-            where: is_nil(s.passkey_checked_at) or s.passkey_checked_at <= ^cutoff
-          ),
-          set: [
-            passkey_count: nil,
-            passkey_summaries: nil,
-            passkey_checked_at: current,
-            passkey_check_hash: hash(state),
-            passkey_check_claimed: false
-          ]
-        )
+        due =
+          from s in query, where: is_nil(s.passkey_checked_at) or s.passkey_checked_at <= ^cutoff
+
+        case Repo.one(
+               from s in due,
+                 select:
+                   {s.passkey_count, s.passkey_summaries, s.passkey_checked_at,
+                    s.passkey_verified_snapshot}
+             ) do
+          nil ->
+            {0, nil}
+
+          {count, summaries, checked_at, previous} ->
+            # Capture any latest successful legacy result before clearing the
+            # current status. The generation lock also serializes old writers.
+            verified = PasskeySnapshot.capture(count, summaries, checked_at) || previous
+
+            Repo.update_all(due,
+              set: [
+                passkey_count: nil,
+                passkey_summaries: nil,
+                passkey_checked_at: current,
+                passkey_verified_snapshot: verified,
+                passkey_check_hash: hash(state),
+                passkey_check_claimed: false
+              ]
+            )
+        end
       end,
       :passkey_not_due
     )
@@ -346,29 +360,38 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
   # responding. Recheck the exact claim before storing its result. A status
   # refresh never creates a browser session or authorizes password recovery.
   def save_passkey_status(digest, scope, generation, state, result) do
-    {count, summaries} =
+    current = now()
+    state_hash = hash(state)
+
+    # Maintain the legacy attempt fields and write a coherent historical
+    # snapshot only when the provider supplied a validated result.
+    changes =
       case result do
         {:ok, count, summaries} when count in 0..20 and length(summaries) == count ->
-          {count, summaries}
+          case PasskeySnapshot.capture(count, summaries, current) do
+            nil ->
+              [passkey_count: nil, passkey_summaries: nil]
+
+            snapshot ->
+              [
+                passkey_count: count,
+                passkey_summaries: summaries,
+                passkey_verified_snapshot: snapshot
+              ]
+          end
 
         :unavailable ->
-          {nil, nil}
+          [passkey_count: nil, passkey_summaries: nil]
       end
-
-    state_hash = hash(state)
 
     update_current_session(digest, scope, generation, fn query ->
       Repo.update_all(
         from(s in query,
           where: s.passkey_check_hash == ^state_hash and s.passkey_check_claimed
         ),
-        set: [
-          passkey_count: count,
-          passkey_summaries: summaries,
-          passkey_checked_at: now(),
-          passkey_check_hash: nil,
-          passkey_check_claimed: false
-        ]
+        set:
+          changes ++
+            [passkey_checked_at: current, passkey_check_hash: nil, passkey_check_claimed: false]
       )
     end)
   end
@@ -420,13 +443,14 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
               s.verification_hash == ^state_hash and s.verification_claimed,
           select:
             {s.browser_id, s.browser, s.operating_system, s.started_at, s.last_active_at,
-             s.passkey_count, s.passkey_summaries, s.passkey_checked_at}
+             s.passkey_count, s.passkey_summaries, s.passkey_checked_at,
+             s.passkey_verified_snapshot}
 
       case Repo.delete_all(query) do
         {1,
          [
            {browser_id, browser, operating_system, started_at, last_active_at, passkey_count,
-            passkey_summaries, passkey_checked_at}
+            passkey_summaries, passkey_checked_at, passkey_verified_snapshot}
          ]} ->
           Repo.insert!(%Session{
             token_hash: hash(token),
@@ -441,7 +465,8 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
             recovery_email_verified: email_verified,
             passkey_count: passkey_count,
             passkey_summaries: passkey_summaries,
-            passkey_checked_at: passkey_checked_at
+            passkey_checked_at: passkey_checked_at,
+            passkey_verified_snapshot: passkey_verified_snapshot
           })
 
         _ ->

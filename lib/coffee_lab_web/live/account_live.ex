@@ -67,24 +67,40 @@ defmodule CoffeeLabWeb.AccountLive do
   defp session_time(nil), do: "Unknown"
   defp session_time(%DateTime{} = time), do: Calendar.strftime(time, "%d %b %Y, %H:%M UTC")
 
-  defp passkey_summary({:checked, 0, _, _}), do: "No passkeys registered."
-  defp passkey_summary({:checked, 1, _, _}), do: "1 passkey registered."
-  defp passkey_summary({:checked, count, _, _}), do: "#{count} passkeys registered."
+  defp passkey_summary({:checked, count, _, _}), do: passkey_count_text(count)
+  defp passkey_summary({:stale, _, _, _, _}), do: "Current passkey status unavailable."
   defp passkey_summary({:unavailable, _}), do: "Passkey status unavailable."
+  defp passkey_summary(:never_checked), do: "Passkeys have not been checked yet."
   defp passkey_summary(:unknown), do: "Passkey status unavailable."
 
-  defp passkey_checked_at({:checked, _, _, checked_at}), do: checked_at
-  defp passkey_checked_at({:unavailable, checked_at}), do: checked_at
-  defp passkey_checked_at(:unknown), do: nil
+  defp passkey_count_text(0), do: "No passkeys registered."
+  defp passkey_count_text(1), do: "1 passkey registered."
+  defp passkey_count_text(count), do: "#{count} passkeys registered."
 
-  defp passkey_timestamp_label({:checked, _, _, _}), do: "Last checked"
-  defp passkey_timestamp_label(_), do: "Last attempted"
+  defp stale_passkey_count({:stale, count, _, _, _}), do: passkey_count_text(count)
+  defp stale_passkey_count(_), do: nil
 
-  defp passkey_details({:checked, _, summaries, _}) do
-    if Enum.any?(summaries, &(map_size(&1) > 0)), do: Enum.with_index(summaries, 1), else: []
-  end
+  defp passkey_verified_at({:checked, _, _, checked_at}), do: checked_at
+  defp passkey_verified_at({:stale, _, _, verified_at, _}), do: verified_at
+  defp passkey_verified_at(_), do: nil
 
+  defp passkey_attempted_at({:stale, _, _, _, attempted_at}), do: attempted_at
+  defp passkey_attempted_at({:unavailable, attempted_at}), do: attempted_at
+  defp passkey_attempted_at(_), do: nil
+
+  defp passkey_details({:checked, count, summaries, _}), do: numbered_passkeys(count, summaries)
+  defp passkey_details({:stale, count, summaries, _, _}), do: numbered_passkeys(count, summaries)
   defp passkey_details(_), do: []
+
+  defp numbered_passkeys(count, summaries) do
+    if Enum.any?(summaries, &(map_size(&1) > 0)) do
+      # Count-only records need no invented details. When some details exist,
+      # show generic labels for the remaining verified passkeys instead.
+      Enum.with_index(summaries ++ List.duplicate(%{}, count - length(summaries)), 1)
+    else
+      []
+    end
+  end
 
   defp device_type("single_device"), do: "Single-device passkey"
   defp device_type("multi_device"), do: "Multi-device passkey"
