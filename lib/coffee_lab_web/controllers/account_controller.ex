@@ -9,6 +9,7 @@ defmodule CoffeeLabWeb.AccountController do
     case authorized(conn) do
       {:ok, access, _settings, _scope, _digest} -> OIDCAccess.reauthenticate(conn, access)
       :error -> unavailable(conn)
+      {:error, :session_unavailable} -> OIDCAccess.session_unavailable(conn)
     end
   end
 
@@ -17,6 +18,7 @@ defmodule CoffeeLabWeb.AccountController do
          true <- PasskeyStatus.enabled?(settings) do
       OIDCAccess.check_passkeys(conn, access)
     else
+      {:error, :session_unavailable} -> OIDCAccess.session_unavailable(conn)
       _ -> unavailable(conn)
     end
   end
@@ -28,6 +30,9 @@ defmodule CoffeeLabWeb.AccountController do
           :ok ->
             signed_out(conn, scope, "/auth/reset-requested")
 
+          {:error, :session_unavailable} ->
+            OIDCAccess.session_unavailable(conn)
+
           {:error, reason} ->
             conn
             |> put_flash(:error, reset_error(reason))
@@ -36,6 +41,9 @@ defmodule CoffeeLabWeb.AccountController do
 
       :error ->
         unavailable(conn)
+
+      {:error, :session_unavailable} ->
+        OIDCAccess.session_unavailable(conn)
     end
   end
 
@@ -44,6 +52,7 @@ defmodule CoffeeLabWeb.AccountController do
          :ok <- OwnerSessions.revoke_all(digest, scope) do
       signed_out(conn, scope, "/auth/signed-out")
     else
+      {:error, :session_unavailable} -> OIDCAccess.session_unavailable(conn)
       _ -> unavailable(conn)
     end
   end
@@ -52,9 +61,10 @@ defmodule CoffeeLabWeb.AccountController do
     with {:cloud, _, _, %{method: :oidc} = settings} = access <- OwnerAccess.mode(),
          digest when is_binary(digest) <- conn.private[:coffee_lab_oidc_session],
          scope = OwnerAccess.oidc_scope(access),
-         true <- OwnerSessions.valid?(digest, scope) do
+         :ok <- OwnerSessions.check(digest, scope) do
       {:ok, access, settings, scope, digest}
     else
+      {:error, :session_unavailable} = error -> error
       _ -> :error
     end
   end

@@ -26,7 +26,9 @@ defmodule CoffeeLabWeb.Router do
     post "/account/password-reset", AccountController, :password_reset
     post "/account/sign-out-all", AccountController, :sign_out_all
 
-    live_session :owner, on_mount: [{CoffeeLabWeb.OwnerAccess, :ensure_owner}] do
+    live_session :owner,
+      session: {CoffeeLabWeb.OwnerAccess, :owner_live_session, []},
+      on_mount: [{CoffeeLabWeb.OwnerAccess, :ensure_owner}] do
       live "/brew", BrewLive, :show
       live "/brew/:slug/:revision", BrewLive, :show
       live "/timer", TimerLive, :reference

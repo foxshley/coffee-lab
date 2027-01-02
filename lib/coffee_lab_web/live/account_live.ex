@@ -26,6 +26,9 @@ defmodule CoffeeLabWeb.AccountLive do
 
       :error ->
         {:ok, redirect(socket, to: ~p"/brew")}
+
+      {:error, :session_unavailable} ->
+        {:ok, OwnerAccess.retry_owner(socket)}
     end
   end
 
