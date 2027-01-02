@@ -226,6 +226,14 @@ try {
     });
 
     try {
+      const tracksPageSwap = await evaluate(`(() => {
+        if (!("PageSwapEvent" in window)) return false;
+        sessionStorage.removeItem("owner-logout-snapshot");
+        window.addEventListener("pageswap", event => {
+          sessionStorage.setItem("owner-logout-snapshot", String(!!event.viewTransition));
+        }, { once: true });
+        return true;
+      })()`);
       await trigger();
       await until(
         () =>
@@ -234,6 +242,14 @@ try {
           ),
         'native sign-out request reached the server'
       );
+      if (tracksPageSwap) {
+        assert.equal(
+          await evaluate(`sessionStorage.getItem("owner-logout-snapshot")`),
+          'false',
+          'native sign-out must not carry a private page snapshot across documents'
+        );
+        await evaluate(`sessionStorage.removeItem("owner-logout-snapshot")`);
+      }
       return ownerLogoutRequests;
     } finally {
       ownerLogoutRequests = undefined;
