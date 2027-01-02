@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest an improvement to Coffee Lab.
+body:
+  - type: markdown
+    attributes:
+      value: Search existing issues before suggesting a feature. Avoid sharing personal data or private recipe records.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the task or workflow that could be improved.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe how the feature should work and what a successful outcome looks like.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and context
+      description: Optional workarounds, references or constraints.

@@ -23,6 +23,18 @@ service workers.
 Use a separate origin from the authenticated server-backed app. The offline build
 does not require server credentials and contains only generic starting templates.
 
+## Local preview
+
+Build the app, then serve it with Python from the repository root:
+
+```sh
+python3 -m http.server --bind 127.0.0.1 --directory assets/public-dist
+```
+
+Open the loopback address and port printed in the terminal. This local preview
+supports service workers and does not need PostgreSQL or an account. Stop the
+server with Ctrl+C.
+
 ## Storage
 
 Recipes and brew observations are kept in IndexedDB per browser and origin.
