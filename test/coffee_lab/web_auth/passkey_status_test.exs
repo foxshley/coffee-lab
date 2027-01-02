@@ -68,7 +68,9 @@ defmodule CoffeeLab.WebAuth.PasskeyStatusTest do
 
   test "lists only passkeys and counts confirmed primary passkeys with or without confirmed field" do
     methods([entry("first"), Map.put(entry("second"), "confirmed", true)])
-    assert PasskeyStatus.fetch(@settings, @token) == {:ok, 2}
+
+    assert PasskeyStatus.fetch(@settings, @token) ==
+             {:ok, 2, [%{"created_on" => "2026-12-01"}, %{"created_on" => "2026-12-01"}]}
 
     assert {"https://auth.example.invalid/me/v1/authentication-methods?type=passkey", headers} =
              Process.get(:requested)
@@ -77,10 +79,28 @@ defmodule CoffeeLab.WebAuth.PasskeyStatusTest do
     assert {"accept", "application/json"} in headers
 
     methods([Map.put(entry("unconfirmed"), "confirmed", false)])
-    assert PasskeyStatus.fetch(@settings, @token) == {:ok, 0}
+    assert PasskeyStatus.fetch(@settings, @token) == {:ok, 0, []}
 
     methods([])
-    assert PasskeyStatus.fetch(@settings, @token) == {:ok, 0}
+    assert PasskeyStatus.fetch(@settings, @token) == {:ok, 0, []}
+  end
+
+  test "retains only bounded, provider-documented summary fields" do
+    methods([
+      Map.merge(entry("first"), %{
+        "credential_device_type" => "single_device",
+        "user_agent" => "private browser details",
+        "key_id" => "private key ID",
+        "name" => "untrusted name"
+      }),
+      Map.merge(entry("second"), %{
+        "created_at" => "malformed",
+        "credential_device_type" => "other type"
+      })
+    ])
+
+    assert PasskeyStatus.fetch(@settings, @token) ==
+             {:ok, 2, [%{"created_on" => "2026-12-01", "device_type" => "single_device"}, %{}]}
   end
 
   test "rejects malformed, duplicate, unsupported and overlong lists instead of guessing zero" do
@@ -132,6 +152,6 @@ defmodule CoffeeLab.WebAuth.PasskeyStatusTest do
     refute Process.get(:requested)
 
     # RFC 6749 permits the provider to omit scope when unchanged.
-    assert PasskeyStatus.fetch(@settings, Map.delete(@token, "scope")) == {:ok, 0}
+    assert PasskeyStatus.fetch(@settings, Map.delete(@token, "scope")) == {:ok, 0, []}
   end
 end

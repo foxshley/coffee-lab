@@ -128,7 +128,10 @@ runtime settings. Leave both unset to keep this optional feature disabled.
 
 Use the exact database owner identified by the configured `sub`. When
 recovery is enabled, sign-in requests the email claim and fresh authentication
-timestamp. Coffee Lab authorizes one reset request only when a signed ID
+timestamp. Account displays the pinned recovery address and the verification
+status reported by a matching signed ID token. Missing or mismatched claims
+leave the status unavailable. Coffee Lab stores only the verification flag.
+Coffee Lab authorizes one reset request only when a signed ID
 token matches the pinned email and exact owner subject, with an authentication
 timestamp less than five minutes old. It never accepts an email address from
 a browser form. Account password verification requests a provider authentication
@@ -136,8 +139,8 @@ no more than four minutes old. It reuses an eligible provider session or asks
 for sign-in. The reset authorization expires five minutes after the original
 authentication, regardless of token issue time.
 
-Apply the owner security-actions, session-generation and verification-state migrations before
-enabling the feature. Changing either optional recovery setting changes the
+Apply the owner security-actions, session-generation, verification-state
+and account-summary migrations before enabling the feature. Changing either optional recovery setting changes the
 web authentication scope and requires a fresh sign-in. The
 database allows at most one attempted reset every fifteen minutes per owner,
 including unsuccessful provider requests, and preserves this cooldown across
@@ -165,19 +168,19 @@ and grant the web application's **user-delegated** access to
 access, write permissions, or Management API access. Confirm that your
 provider plan supports this capability.
 
-Set `COFFEE_LAB_WEB_OIDC_PASSKEY_STATUS=1` after applying the owner passkey-status
-migration. Omitting the setting or setting it to `0` disables the check.
-The separate **Check passkeys** action requests the read scope for the
-provider's My Account API. It can reuse the current provider session and
-may prompt for sign-in or consent. Regular
-sign-in and password recovery do not request that scope.
+Set `COFFEE_LAB_WEB_OIDC_PASSKEY_STATUS=1` after applying the owner
+passkey-status and account-summary migrations. Omitting the setting or setting
+it to `0` disables the lookup. Visiting Account automatically requests the
+read scope with `prompt=none`, without requesting interactive login or consent.
+Regular sign-in and password recovery do not request that scope.
 
-Coffee Lab reads the authenticated owner's passkeys and keeps only the
-count and check time in the existing browser session. It does not retain
-access tokens, credential identifiers or keys. A failed check is unavailable,
-not an empty passkey list. Repeat the check to refresh the snapshot. Turning
-the feature off does not invalidate otherwise valid web sessions.
-Passkey enrollment and removal from Coffee Lab are not implemented.
+Coffee Lab retains the count, check time and optional creation dates and
+credential types in the existing browser session. It does not retain access
+tokens, raw credential identifiers, keys or browser user agents. A failed
+check is unavailable, not an empty passkey list. Each browser session makes
+at most one lookup attempt every fifteen minutes, even if the response never
+arrives. Turning the feature off does not invalidate otherwise valid web
+sessions. Passkey enrollment and removal from Coffee Lab are not implemented.
 
 After applying the session-table migration and starting the service, open
 the private web app. Complete the first sign-in and enroll a passkey on

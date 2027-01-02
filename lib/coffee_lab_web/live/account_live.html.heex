@@ -25,14 +25,12 @@
         <div :if={@reset_enabled} class="account-setting">
           <div>
             <h3>Password recovery</h3>
-            <p>Send a recovery link to your account email.</p>
-            <p :if={!@reset_ready} class="library-note">
-              A recent sign-in can authorize recovery. You may need to sign in again.
-              You can also use Forgot password during sign-in.
-            </p>
+            <p id="recovery-email">{@recovery_email}</p>
+            <p class="library-note">{email_verification(@recovery_email_verified)}</p>
+            <p :if={!@reset_ready} class="library-note">You may need to verify your identity.</p>
           </div>
           <.form :if={!@reset_ready} for={%{}} action={~p"/account/verify"} method="post">
-            <button type="submit" class="library-button">Verify to reset password</button>
+            <button type="submit" class="library-button">Reset password</button>
           </.form>
           <.form :if={@reset_ready} for={%{}} action={~p"/account/password-reset"} method="post">
             <button
@@ -49,17 +47,21 @@
             <h3>Passkeys</h3>
             <p :if={@passkey_status_enabled}>{passkey_summary(@passkey_status)}</p>
             <p :if={!@passkey_status_enabled}>Enrollment status is not available here.</p>
+            <ul :if={passkey_details(@passkey_status) != []} class="library-note">
+              <li :for={{details, number} <- passkey_details(@passkey_status)}>
+                <span>Passkey {number}</span>
+                <span :if={details["device_type"]}> · {device_type(details["device_type"])}</span>
+                <span :if={details["created_on"]}> · Registered {details["created_on"]}</span>
+              </li>
+            </ul>
             <p
               :if={@passkey_status_enabled && passkey_checked_at(@passkey_status)}
               class="library-note"
             >
-              Last checked
+              {passkey_timestamp_label(@passkey_status)}
               <time datetime={DateTime.to_iso8601(passkey_checked_at(@passkey_status))}>
                 {Calendar.strftime(passkey_checked_at(@passkey_status), "%d %b %Y, %H:%M UTC")}
               </time>
-            </p>
-            <p :if={@passkey_status_enabled} class="library-note">
-              Checking passkeys may require signing in or granting permission.
             </p>
             <p class="library-note">
               Use a saved passkey when signing in. If you do not have one, the sign-in provider may
@@ -69,16 +71,29 @@
               To recover your password, choose Forgot password during sign-in.
             </p>
           </div>
-          <.form
-            :if={@passkey_status_enabled}
-            for={%{}}
+          <form
+            :if={@refresh_passkeys}
+            id="account-passkey-refresh"
             action={~p"/account/passkey-status"}
             method="post"
+            phx-hook=".SilentPasskeyRefresh"
+            hidden
           >
-            <button type="submit" class="library-button">
-              {if @passkey_status == :unknown, do: "Check passkeys", else: "Check again"}
-            </button>
-          </.form>
+            <input
+              type="hidden"
+              name="_csrf_token"
+              value={Plug.CSRFProtection.get_csrf_token_for(~p"/account/passkey-status")}
+            />
+          </form>
+          <script :type={Phoenix.LiveView.ColocatedHook} name=".SilentPasskeyRefresh">
+            export default {
+              mounted() {
+                // A native same-origin POST uses Phoenix's CSRF protection.
+                // The server reserves the lookup before navigating to Auth0.
+                this.el.requestSubmit()
+              }
+            }
+          </script>
         </div>
         <div class="account-setting">
           <div>

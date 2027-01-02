@@ -6,6 +6,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
 
   @lifetime 7 * 24 * 60 * 60
   @reset_cooldown 15 * 60
+  @passkey_cooldown 15 * 60
 
   defmodule Session do
     use Ecto.Schema
@@ -16,7 +17,9 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
       field :browser_id, :binary
       field :expires_at, :utc_datetime
       field :reset_authorized_until, :utc_datetime
+      field :recovery_email_verified, :boolean
       field :passkey_count, :integer
+      field :passkey_summaries, {:array, :map}
       field :passkey_checked_at, :utc_datetime
       field :passkey_check_hash, :binary
       field :passkey_check_claimed, :boolean, default: false
@@ -53,7 +56,13 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
     _ -> {:error, :session_unavailable}
   end
 
-  def issue(scope, generation, previous_digest \\ nil, reset_authorized_until \\ nil) do
+  def issue(
+        scope,
+        generation,
+        previous_digest \\ nil,
+        reset_authorized_until \\ nil,
+        recovery_email_verified \\ nil
+      ) do
     token = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
     now = now()
 
@@ -74,7 +83,8 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
         scope: scope,
         browser_id: :crypto.strong_rand_bytes(32),
         expires_at: DateTime.add(now, @lifetime, :second),
-        reset_authorized_until: reset_authorized_until
+        reset_authorized_until: reset_authorized_until,
+        recovery_email_verified: recovery_email_verified
       })
     end)
     |> case do
@@ -124,33 +134,70 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
     _ -> {:error, :session_unavailable}
   end
 
-  @doc "Return the last successful passkey count or the most recent failed check."
-  def passkey_status(digest, scope) do
+  @doc "Return the latest verified passkey summary and whether a silent refresh is due."
+  def passkey_snapshot(digest, scope) do
     case Repo.one(
            from s in Session,
              where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^now(),
-             select: {s.passkey_count, s.passkey_checked_at}
+             select: {s.passkey_count, s.passkey_summaries, s.passkey_checked_at}
          ) do
-      {count, %DateTime{} = checked_at} when is_integer(count) ->
-        {:checked, count, checked_at}
+      {count, summaries, %DateTime{} = checked_at} when is_integer(count) ->
+        {{:checked, count, summaries || [], checked_at}, refresh_due?(checked_at)}
 
-      {nil, %DateTime{} = checked_at} ->
-        {:unavailable, checked_at}
+      {nil, _, %DateTime{} = checked_at} ->
+        {{:unavailable, checked_at}, refresh_due?(checked_at)}
+
+      {nil, _, nil} ->
+        {:unknown, true}
 
       _ ->
-        :unknown
+        {:unknown, false}
     end
   rescue
-    _ -> :unknown
+    _ -> {:unknown, false}
   end
 
-  @doc "Reserve one pending status check for this session, replacing any earlier request."
+  def passkey_status(digest, scope), do: elem(passkey_snapshot(digest, scope), 0)
+
+  @doc "Read the pinned recovery address's verification status from the signed-in session."
+  def recovery_email_verified(digest, scope) do
+    Repo.one(
+      from s in Session,
+        where: s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^now(),
+        select: s.recovery_email_verified
+    )
+  rescue
+    _ -> nil
+  end
+
+  defp refresh_due?(checked_at),
+    do: DateTime.diff(now(), checked_at, :second) >= @passkey_cooldown
+
+  @doc "Reserve a silent lookup within the cooldown, even if the provider never returns."
   def begin_passkey_check(digest, scope, generation, state) do
-    update_current_session(digest, scope, generation, fn query ->
-      Repo.update_all(query,
-        set: [passkey_check_hash: hash(state), passkey_check_claimed: false]
-      )
-    end)
+    current = now()
+    cutoff = DateTime.add(current, -@passkey_cooldown, :second)
+
+    update_current_session(
+      digest,
+      scope,
+      generation,
+      fn query ->
+        Repo.update_all(
+          from(s in query,
+            where: is_nil(s.passkey_checked_at) or s.passkey_checked_at <= ^cutoff
+          ),
+          set: [
+            passkey_count: nil,
+            passkey_summaries: nil,
+            passkey_checked_at: current,
+            passkey_check_hash: hash(state),
+            passkey_check_claimed: false
+          ]
+        )
+      end,
+      :passkey_not_due
+    )
   end
 
   @doc "Consume a matching status authorization once before contacting the provider."
@@ -171,10 +218,13 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
   # responding. Recheck the exact claim before storing its result. A status
   # refresh never creates a browser session or authorizes password recovery.
   def save_passkey_status(digest, scope, generation, state, result) do
-    count =
+    {count, summaries} =
       case result do
-        {:ok, count} when count in 0..20 -> count
-        :unavailable -> nil
+        {:ok, count, summaries} when count in 0..20 and length(summaries) == count ->
+          {count, summaries}
+
+        :unavailable ->
+          {nil, nil}
       end
 
     state_hash = hash(state)
@@ -186,6 +236,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
         ),
         set: [
           passkey_count: count,
+          passkey_summaries: summaries,
           passkey_checked_at: now(),
           passkey_check_hash: nil,
           passkey_check_claimed: false
@@ -216,7 +267,14 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
   end
 
   @doc "Rotate the initiating session only if its claimed verification is still valid."
-  def complete_verification(digest, scope, generation, state, %DateTime{} = expiry) do
+  def complete_verification(
+        digest,
+        scope,
+        generation,
+        state,
+        %DateTime{} = expiry,
+        email_verified
+      ) do
     token = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
     state_hash = hash(state)
 
@@ -232,17 +290,19 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
           where:
             s.token_hash == ^digest and s.scope == ^scope and s.expires_at > ^current and
               s.verification_hash == ^state_hash and s.verification_claimed,
-          select: {s.browser_id, s.passkey_count, s.passkey_checked_at}
+          select: {s.browser_id, s.passkey_count, s.passkey_summaries, s.passkey_checked_at}
 
       case Repo.delete_all(query) do
-        {1, [{browser_id, passkey_count, passkey_checked_at}]} ->
+        {1, [{browser_id, passkey_count, passkey_summaries, passkey_checked_at}]} ->
           Repo.insert!(%Session{
             token_hash: hash(token),
             scope: scope,
             browser_id: browser_id,
             expires_at: DateTime.add(current, @lifetime, :second),
             reset_authorized_until: expiry,
+            recovery_email_verified: email_verified,
             passkey_count: passkey_count,
+            passkey_summaries: passkey_summaries,
             passkey_checked_at: passkey_checked_at
           })
 
@@ -259,7 +319,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
   end
 
   # Account flow mutations use the same generation lock as scope revocation.
-  defp update_current_session(digest, scope, generation, update) do
+  defp update_current_session(digest, scope, generation, update, no_match \\ :invalid_session) do
     Repo.transaction(fn ->
       if lock_generation(scope).value != generation, do: Repo.rollback(:stale_login)
 
@@ -271,7 +331,7 @@ defmodule CoffeeLab.WebAuth.OwnerSessions do
 
       case update.(query) do
         {1, _} -> :ok
-        _ -> Repo.rollback(:invalid_session)
+        _ -> Repo.rollback(no_match)
       end
     end)
     |> case do

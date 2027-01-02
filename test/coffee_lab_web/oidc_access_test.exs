@@ -880,7 +880,14 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
     account = account_page(signed_in)
     assert account.resp_body =~ "Send reset email"
-    refute account.resp_body =~ @owner_email
+    assert account.resp_body =~ @owner_email
+    assert account.resp_body =~ "Not verified"
+    assert OwnerSessions.recovery_email_verified(digest, scope) == false
+    refute inspect(Repo.get!(OwnerSessions.Session, digest)) =~ @owner_email
+
+    assert account
+           |> get_resp_header("cache-control")
+           |> Enum.any?(&String.contains?(&1, "no-store"))
 
     assert account.resp_body =~
              ~s(data-confirm="Send reset email and sign out everywhere? Your saved recipes will remain.")
@@ -929,6 +936,40 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
   end
 
   @tag :database
+  test "recovery email status is only derived from a typed signed pinned-email claim", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @reset_mode)
+
+    for {claims, expected, text} <- [
+          {Map.put(fresh_claims(), "email_verified", true), true, "Verified"},
+          {Map.put(fresh_claims(), "email_verified", false), false, "Not verified"},
+          {Map.delete(fresh_claims(), "email_verified"), nil, "Verification status unavailable"},
+          {Map.put(fresh_claims(), "email_verified", "true"), nil,
+           "Verification status unavailable"},
+          {Map.merge(fresh_claims(), %{
+             "email" => "other@example.invalid",
+             "email_verified" => true
+           }), nil, "Verification status unavailable"}
+        ] do
+      signed_in = sign_in(key, claims)
+      scope = OwnerAccess.oidc_scope(@reset_mode)
+
+      assert {:ok, digest} =
+               OwnerSessions.authenticate(signed_in.resp_cookies[@cookie].value, scope)
+
+      assert OwnerSessions.recovery_email_verified(digest, scope) == expected
+      assert account_page(signed_in).resp_body =~ @owner_email
+      assert account_page(signed_in).resp_body =~ text
+      refute account_page(signed_in).resp_body =~ "other@example.invalid"
+    end
+
+    # Sessions created before the additive migration have no verification status.
+    scope = OwnerAccess.oidc_scope(@reset_mode)
+    assert {:ok, token} = issue_session(scope)
+    assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
+    assert OwnerSessions.recovery_email_verified(digest, scope) == nil
+  end
+
+  @tag :database
   test "expired or mismatched identity cannot reset; verified sign-in enables only one rate-limited attempt",
        %{key: key} do
     Application.put_env(:coffee_lab, :web_access, @reset_mode)
@@ -937,7 +978,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
       sign_in(key, Map.put(fresh_claims(), "auth_time", System.system_time(:second) - 301))
       |> account_page()
 
-    assert account.resp_body =~ "Verify to reset password"
+    assert account.resp_body =~ "Reset password"
     refute account.resp_body =~ "Send reset email"
     assert post_action(account, "/account/password-reset").status == 303
     refute Process.get(:reset_requests)
@@ -945,7 +986,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     account =
       sign_in(key, Map.put(fresh_claims(), "email", "other@example.invalid")) |> account_page()
 
-    assert account.resp_body =~ "Verify to reset password"
+    assert account.resp_body =~ "Reset password"
     refute account.resp_body =~ "Send reset email"
     assert post_action(account, "/account/password-reset").status == 303
     refute Process.get(:reset_requests)
@@ -1060,6 +1101,16 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     end
   end
 
+  defp expire_passkey_cache(digest) do
+    Repo.update_all(
+      from(s in OwnerSessions.Session, where: s.token_hash == ^digest),
+      set: [
+        passkey_checked_at:
+          DateTime.utc_now() |> DateTime.add(-901, :second) |> DateTime.truncate(:second)
+      ]
+    )
+  end
+
   defp begin_passkey_check(account) do
     flow = post_action(account, "/account/passkey-status")
     assert flow.status == 303
@@ -1074,6 +1125,9 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
       "id" => "passkey|" <> id,
       "type" => "passkey",
       "usage" => ["primary"],
+      "created_at" => "2026-12-01T10:00:00Z",
+      "credential_device_type" => "multi_device",
+      "user_agent" => "fixture-device-never-persist",
       "public_key" => "fixture-key-never-persist",
       "user_handle" => "fixture-handle-never-display"
     }
@@ -1096,7 +1150,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     assert {:ok, digest} = OwnerSessions.authenticate(token, scope)
 
     account = account_page(signed_in)
-    assert account.resp_body =~ "Passkey status not checked."
+    assert account.resp_body =~ "Passkey status unavailable."
     refute account.resp_body =~ "Sign in to set up a passkey"
     assert {:ok, live_account, _html} = live(account)
 
@@ -1122,13 +1176,32 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     assert params["audience"] == @issuer <> "me/"
     assert params["code_challenge_method"] == "S256"
     refute Map.has_key?(params, "max_age")
-    refute Map.has_key?(params, "prompt")
+    assert params["prompt"] == "none"
+    refute account.resp_body =~ "Check passkeys"
+    assert has_element?(live_account, ~s(form#account-passkey-refresh[hidden]))
+    refute has_element?(live_account, ~s(form#account-passkey-refresh button))
+
+    # A parallel tab or replay of the same automatic POST must not redirect
+    # to Auth0, even while a provider response remains pending.
+    {_, generation} = OwnerSessions.generation(scope)
+    pending_record = Repo.get!(OwnerSessions.Session, digest)
+    duplicate = post_action(account, "/account/passkey-status")
+    assert duplicate.status == 303
+    assert get_resp_header(duplicate, "location") == ["/account"]
+    refute Map.has_key?(duplicate.resp_cookies, @passkey_flow)
+
+    assert Repo.get!(OwnerSessions.Session, digest).passkey_check_hash ==
+             pending_record.passkey_check_hash
+
+    assert {:ok, ^generation} = OwnerSessions.generation(scope)
     install_token(key, params)
 
     Process.put(:passkey_list, %{
       "authentication_methods" => [
         passkey_entry(),
-        Map.put(passkey_entry("second"), "confirmed", true),
+        passkey_entry("second")
+        |> Map.put("confirmed", true)
+        |> Map.drop(["created_at", "credential_device_type"]),
         Map.put(passkey_entry("unconfirmed"), "confirmed", false)
       ]
     })
@@ -1141,9 +1214,14 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     refute Map.has_key?(result.resp_cookies, @cookie)
     assert OwnerSessions.valid?(digest, scope)
     assert OwnerSessions.reset_authorized?(digest, scope)
-    assert {:checked, 2, %DateTime{}} = OwnerSessions.passkey_status(digest, scope)
+    assert {:checked, 2, summaries, %DateTime{}} = OwnerSessions.passkey_status(digest, scope)
+
+    assert summaries ==
+             [%{"created_on" => "2026-12-01", "device_type" => "multi_device"}, %{}]
+
     record = Repo.get!(OwnerSessions.Session, digest)
     assert record.passkey_count == 2
+    assert record.passkey_summaries == summaries
     assert is_nil(record.passkey_check_hash)
     refute record.passkey_check_claimed
     assert Repo.aggregate(OwnerSessions.Session, :count) == 1
@@ -1156,12 +1234,22 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     view = account_page(signed_in)
     assert view.resp_body =~ "2 passkeys registered."
     assert view.resp_body =~ "Last checked"
-    assert view.resp_body =~ "Check again"
+    assert view.resp_body =~ "Multi-device passkey"
+    assert view.resp_body =~ "2026-12-01"
+    assert view.resp_body =~ "Passkey 1"
+    assert view.resp_body =~ "Passkey 2"
+    refute view.resp_body =~ "Check again"
+    refute view.resp_body =~ "account-passkey-refresh"
+
+    assert get_resp_header(post_action(view, "/account/passkey-status"), "location") == [
+             "/account"
+           ]
 
     for forbidden <- [
           "unused-test-token",
           "fixture-key-never-persist",
-          "fixture-handle-never-display"
+          "fixture-handle-never-display",
+          "fixture-device-never-persist"
         ] do
       refute view.resp_body =~ forbidden
       refute inspect(result.resp_cookies) =~ forbidden
@@ -1170,7 +1258,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
     # Reusing the original encrypted flow cannot change the stored status.
     assert callback(pending, params["state"]).status == 403
-    assert {:checked, 2, _} = OwnerSessions.passkey_status(digest, scope)
+    assert {:checked, 2, _, _} = OwnerSessions.passkey_status(digest, scope)
     assert length(Process.get(:passkey_requests)) == 1
   end
 
@@ -1187,8 +1275,9 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     install_token(key, params)
     Process.put(:passkey_list, %{"authentication_methods" => [passkey_entry()]})
     assert callback(pending, params["state"]).status == 303
-    assert {:checked, 1, _} = OwnerSessions.passkey_status(digest, scope)
+    assert {:checked, 1, _, _} = OwnerSessions.passkey_status(digest, scope)
 
+    expire_passkey_cache(digest)
     {pending, params} = begin_passkey_check(account_page(signed_in))
     install_token(key, params)
     Process.put(:passkey_list_status, 403)
@@ -1200,16 +1289,22 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
     account = account_page(signed_in)
     assert account.resp_body =~ "Passkey status unavailable."
+    assert account.resp_body =~ "Last attempted"
+    refute account.resp_body =~ "Last checked"
     refute account.resp_body =~ "No passkeys registered."
     refute account.resp_body =~ "1 passkey registered."
 
+    expire_passkey_cache(digest)
     {pending, params} = begin_passkey_check(account)
-    denied = request("/auth/callback?error=access_denied&state=#{params["state"]}")
+    denied = request("/auth/callback?error=login_required&state=#{params["state"]}")
     denied = denied |> Plug.Test.recycle_cookies(pending) |> gate()
     assert denied.status == 303
     assert OwnerSessions.valid?(digest, scope)
     assert length(Process.get(:passkey_requests)) == 2
+    assert {:unavailable, _} = OwnerSessions.passkey_status(digest, scope)
+    refute account_page(signed_in).resp_body =~ "account-passkey-refresh"
 
+    expire_passkey_cache(digest)
     {pending, params} = begin_passkey_check(account_page(signed_in))
     install_token(key, params, %{"sub" => "auth0|other"})
     assert callback(pending, params["state"]).status == 303
@@ -1243,6 +1338,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     refute Map.has_key?(anonymous.resp_cookies, @cookie)
     refute Process.get(:passkey_requests)
 
+    expire_passkey_cache(digest)
     {newer, newer_params} = begin_passkey_check(account_page(signed_in))
     assert callback(pending, params["state"]).status == 403
 
@@ -1258,9 +1354,10 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     refute Process.get(:passkey_requests)
     install_token(key, newer_params)
     assert callback(newer, newer_params["state"]).status == 303
-    assert {:checked, 0, _} = OwnerSessions.passkey_status(digest, scope)
+    assert {:checked, 0, [], _} = OwnerSessions.passkey_status(digest, scope)
     assert account_page(signed_in).resp_body =~ "No passkeys registered."
 
+    expire_passkey_cache(digest)
     {pending, params} = begin_passkey_check(account_page(signed_in))
     install_token(key, params)
 
@@ -1281,11 +1378,17 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
   test "late passkey callback preserves a newer flow cookie", %{key: key} do
     Application.put_env(:coffee_lab, :web_access, @passkey_mode)
     signed_in = sign_in(key)
+    scope = OwnerAccess.oidc_scope(@passkey_mode)
+
+    assert {:ok, digest} =
+             OwnerSessions.authenticate(signed_in.resp_cookies[@cookie].value, scope)
+
     account = account_page(signed_in)
     {first, first_params} = begin_passkey_check(account)
     install_token(key, first_params)
 
     Process.put(:before_passkey_list, fn ->
+      expire_passkey_cache(digest)
       Process.put(:newer_passkey, begin_passkey_check(account))
     end)
 
@@ -1298,6 +1401,36 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     install_token(key, newer_params)
     assert callback(newer, newer_params["state"]).status == 303
     assert callback(newer, newer_params["state"]).status == 403
+  end
+
+  @tag :database
+  test "an abandoned optional lookup is bounded and doesn't expire the owner session", %{key: key} do
+    Application.put_env(:coffee_lab, :web_access, @passkey_mode)
+    signed_in = sign_in(key)
+    scope = OwnerAccess.oidc_scope(@passkey_mode)
+
+    assert {:ok, digest} =
+             OwnerSessions.authenticate(signed_in.resp_cookies[@cookie].value, scope)
+
+    account = account_page(signed_in)
+    assert account.resp_body =~ "account-passkey-refresh"
+    {_pending, _params} = begin_passkey_check(account)
+
+    # Opening the Account page after an abandoned redirect is safe and
+    # cannot kick off another lookup during the cooldown.
+    reopened = account_page(signed_in)
+    assert reopened.status == 200
+    assert reopened.resp_body =~ "Passkey status unavailable."
+    assert reopened.resp_body =~ "Last attempted"
+    refute reopened.resp_body =~ "Last checked"
+    refute reopened.resp_body =~ "account-passkey-refresh"
+    assert OwnerSessions.valid?(digest, scope)
+
+    assert get_resp_header(post_action(reopened, "/account/passkey-status"), "location") == [
+             "/account"
+           ]
+
+    refute Process.get(:passkey_requests)
   end
 
   @tag :database
@@ -1338,7 +1471,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     refute Map.has_key?(checked.resp_cookies, @flow)
     refute Map.has_key?(checked.resp_cookies, @verification_flow)
     refute Map.has_key?(checked.resp_cookies, @cookie)
-    assert {:checked, 0, _} = OwnerSessions.passkey_status(digest, scope)
+    assert {:checked, 0, [], _} = OwnerSessions.passkey_status(digest, scope)
 
     install_token(key, verification_params, fresh_claims())
 
@@ -1359,7 +1492,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
              OwnerSessions.authenticate(refreshed.resp_cookies[@cookie].value, scope)
 
     assert OwnerSessions.reset_authorized?(new_digest, scope)
-    assert {:checked, 0, _} = OwnerSessions.passkey_status(new_digest, scope)
+    assert {:checked, 0, [], _} = OwnerSessions.passkey_status(new_digest, scope)
     refute OwnerSessions.valid?(digest, scope)
   end
 
@@ -1578,6 +1711,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
     refute Process.get(:passkey_requests)
     assert account_page(refreshed).status == 200
 
+    expire_passkey_cache(new_digest)
     {pending, params} = begin_passkey_check(account_page(refreshed))
 
     signed_out =
@@ -1611,7 +1745,7 @@ defmodule CoffeeLabWeb.OIDCAccessTest do
 
     Application.put_env(:coffee_lab, :web_access, @passkey_mode)
     account = account_page(signed_in)
-    assert account.resp_body =~ "Passkey status not checked."
+    assert account.resp_body =~ "Passkey status unavailable."
     {pending, params} = begin_passkey_check(account)
     install_token(key, params)
     Application.put_env(:coffee_lab, :web_access, @reset_mode)
