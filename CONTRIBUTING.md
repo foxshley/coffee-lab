@@ -1,9 +1,21 @@
 # Contributing to Coffee Lab
 
-Code should be understandable without knowing the conversation that produced it.
-A reader should be able to see what a function does, why it does it and what
-can go wrong. Prefer ordinary language and established patterns over clever
-shortcuts.
+Bug reports, documentation improvements and code contributions are welcome.
+Please follow the [code of conduct](CODE_OF_CONDUCT.md) and use the
+[security policy](SECURITY.md) for vulnerability reports.
+
+## Getting started
+
+1. Check [open issues](https://github.com/foxshley/coffee-lab/issues) for related work.
+2. Fork the repository, clone your fork and create a topic branch from `staging`.
+3. Follow the [development guide](docs/development.md) to run the app locally.
+4. Make a focused change, update the relevant documentation and run the tests.
+5. Open a pull request targeting `staging`. Describe what changed, how it was
+   tested and any known limitations or unverified environments.
+
+Discuss larger changes in an issue before starting. Keep names, layout and
+comments clear enough to explain the code without outside context. Prefer
+ordinary language and established patterns over clever shortcuts.
 
 ## Formatting
 
@@ -90,13 +102,14 @@ consecutive_failures += 1
 
 Document public interfaces, assumptions, invariants and failure conditions.
 Keep comments accurate as code changes. Use plain technical English, complete
-sentences and concrete terms. Avoid vague jargon, semicolons in prose, and
-references to past prompts or development conversations.
+sentences and concrete terms. Avoid vague jargon and references to development
+discussions.
 
 The README explains usage. The [recipe contract](docs/recipe-contract.md),
 [water model](docs/physics.md) and [deployment guide](deploy/README.md) explain
-the relevant behavior in more detail. Keep progress reports, screenshots and
-temporary test evidence in the ignored `docs/_archive/` directory.
+the relevant behavior in more detail. Keep temporary screenshots and test
+evidence in the ignored `docs/_archive/` directory. Store curated documentation
+images in `docs/images/`. Use sample data and remove personal information.
 
 ## Architecture
 
@@ -175,7 +188,7 @@ Do not remove pins to resolve a failed dependency update. Run the relevant
 source checks and packaged browser tests before merging, then verify the
 staging deployment. See the [release build guide](deploy/build/README.md).
 
-## Releases
+## Releases (maintainers)
 
 Promote a verified staging commit to `main`. Create a signed `vX.Y.Z` tag on
 that commit, matching the application and frontend package versions.
@@ -203,7 +216,8 @@ scripts/check.sh --fixtures
 ```
 
 Run `scripts/check.sh --full` with an isolated disposable PostgreSQL instance
-for persistence and concurrency changes. See the [development instructions](README.md#tests).
+for persistence and concurrency changes. See the
+[development guide](docs/development.md#testing).
 Fixture-only runs do not validate database behavior. Never run destructive tests
 against real recipe data.
 
@@ -212,7 +226,6 @@ flow or integration. Review the changed code as a reader would: can the names,
 layout and comments explain the intended behavior on their own? Keep fixes
 small enough to review and note any tests or deployment targets that remain
 unverified.
-
 
 ## Source and license
 

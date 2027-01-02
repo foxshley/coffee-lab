@@ -1,0 +1,59 @@
+name: Bug report
+description: Report a reproducible problem in Coffee Lab.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check existing issues first. Report suspected vulnerabilities privately through the [security policy](https://github.com/foxshley/coffee-lab/blob/main/SECURITY.md).
+        Remove personal data, recipe records, credentials and tokens from all attachments and logs.
+  - type: input
+    id: version
+    attributes:
+      label: Coffee Lab version
+      description: Release version or commit if running from source.
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation
+      options:
+        - Hosted offline web app
+        - Self-hosted offline web app
+        - Server-backed web app
+        - Development checkout
+        - Other or unknown
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, device, browser and version where applicable.
+      placeholder: "Android 15, Chrome 140"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use a sample recipe or synthetic data if the problem involves a recipe.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Additional context
+      description: Optional screenshots or redacted logs that help explain the problem.
